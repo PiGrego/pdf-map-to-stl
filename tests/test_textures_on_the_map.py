@@ -141,8 +141,8 @@ def navile_build(tmp_path_factory):
 def test_description_says_where_the_pattern_is_smaller(navile_build):
     out, r = navile_build
     text = (out / "description.txt").read_text(encoding="utf-8")
-    assert "generalize.narrow_texture" in text
-    forest_line = next(ln for ln in text.splitlines() if ln.startswith("- bosco:"))
+    assert "generalize.narrow_texture" in (out / "build_notes.txt").read_text(encoding="utf-8")
+    forest_line = next(ln for ln in text.splitlines() if ln.startswith("- bosco,"))
     assert "nei pezzi più stretti il motivo è più piccolo" in forest_line
     assert r["textures"]["forest"]["fitted"] > 0  # report.json has the counts
 

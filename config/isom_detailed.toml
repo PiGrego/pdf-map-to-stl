@@ -46,7 +46,7 @@ line_spacing_mm = 10.0
 #       "ignore"  = not part of the tactile model (course, contours, grid lines).
 # height_mm: top of the feature above the base plate. Negative = recessed into it.
 # min_width_mm (objects): lines are widened to at least this on the model.
-# label: Braille label in the legend (short; no accents).
+# label: Braille label in the legend, short: { it = "...", en = "..." }, one per language.
 # texture: raised pattern on top of the area, so classes at the same height can still
 #   be told apart: { kind = "dots" | "lines", pitch_mm, size_mm, height_mm, angle_deg }.
 #
@@ -56,93 +56,93 @@ line_spacing_mm = 10.0
 [class.paved]                       # level 0: smooth
 role = "terrain"
 height_mm = 0.0
-label = "paved"
+label = { it = "pavimentato", en = "paved" }
 [class.paved_alt]                   # level 0: ridges
 role = "terrain"
 height_mm = 0.0
-label = "paved 2"
+label = { it = "pavimentato 2", en = "paved 2" }
 texture = { kind = "lines", pitch_mm = 3.0, size_mm = 1.0, height_mm = 0.5, angle_deg = 45 }
 [class.canopy]                      # level 0: dots
 role = "terrain"
 height_mm = 0.0
-label = "canopy"
+label = { it = "portici", en = "canopy" }
 texture = { kind = "dots", pitch_mm = 4.0, size_mm = 1.5, height_mm = 0.5 }
 [class.open_land]                   # level 0.5: smooth
 role = "terrain"
 height_mm = 0.5
-label = "open"
+label = { it = "prato", en = "open" }
 [class.open_land_scattered_trees]   # level 0.5: dots
 role = "terrain"
 height_mm = 0.5
-label = "open trees"
+label = { it = "prato alberato", en = "open trees" }
 texture = { kind = "dots", pitch_mm = 3.0, size_mm = 1.2, height_mm = 0.5 }
 [class.rough_open]                  # level 0.5: ridges
 role = "terrain"
 height_mm = 0.5
-label = "rough open"
+label = { it = "incolto", en = "rough open" }
 texture = { kind = "lines", pitch_mm = 3.0, size_mm = 1.0, height_mm = 0.5, angle_deg = 45 }
 [class.forest]                      # level 1.0
 role = "terrain"
 height_mm = 1.0
-label = "forest"
+label = { it = "bosco", en = "forest" }
 [class.vegetation_slow]             # level 1.5: smooth
 role = "terrain"
 height_mm = 1.5
-label = "slow green"
+label = { it = "corsa lenta", en = "slow green" }
 [class.vegetation_difficult]        # level 1.5: ridges
 role = "terrain"
 height_mm = 1.5
-label = "hard green"
+label = { it = "corsa difficile", en = "hard green" }
 texture = { kind = "lines", pitch_mm = 3.0, size_mm = 1.0, height_mm = 0.5, angle_deg = 45 }
 [class.vegetation_impassable]       # level 2.0
 role = "terrain"
 height_mm = 2.0
-label = "thicket"
+label = { it = "impenetrabile", en = "thicket" }
 [class.out_of_bounds]               # level 2.5: ridges ("do not enter")
 role = "terrain"
 height_mm = 2.5
-label = "no entry"
+label = { it = "vietato", en = "no entry" }
 texture = { kind = "lines", pitch_mm = 3.0, size_mm = 1.0, height_mm = 0.5, angle_deg = -45 }
 [class.building]                    # level 3.0
 role = "terrain"
 height_mm = 3.0
-label = "building"
+label = { it = "edificio", en = "building" }
 [class.water]                       # recessed
 role = "terrain"
 height_mm = -0.8
-label = "water"
+label = { it = "acqua", en = "water" }
 
 [class.wall]
 role = "object"
 height_mm = 3.5
 min_width_mm = 1.0
-label = "wall"
+label = { it = "muro", en = "wall" }
 [class.hedge]
 role = "object"
 height_mm = 2.5
 min_width_mm = 1.2
-label = "hedge"
+label = { it = "siepe", en = "hedge" }
 [class.tree]
 role = "object"
 height_mm = 2.0
 min_width_mm = 2.0
-label = "tree"
+label = { it = "albero", en = "tree" }
 merge_gaps = false        # trees stay separate bumps
 [class.vegetation_line]
 role = "object"
 height_mm = 2.0
 min_width_mm = 1.0
-label = "green line"
+label = { it = "limite verde", en = "green line" }
 
 [class.orchard]                     # ISOM 412
 role = "terrain"
 height_mm = 1.0
-label = "orchard"
+label = { it = "frutteto", en = "orchard" }
 texture = { kind = "dots", pitch_mm = 4.0, size_mm = 1.5, height_mm = 0.5 }
 [class.cultivated_land]             # ISOM 415
 role = "terrain"
 height_mm = 0.5
-label = "cultivated"
+label = { it = "coltivato", en = "cultivated" }
 texture = { kind = "lines", pitch_mm = 3.0, size_mm = 1.0, height_mm = 0.5, angle_deg = 0 }
 [class.man_made_object]
 role = "object"
@@ -151,26 +151,35 @@ min_width_mm = 0.9
 shape = "cross"
 size_mm = 3.5
 merge_gaps = false
-label = "object"
+label = { it = "oggetto", en = "object" }
 
 [class.outline]
 role = "ignore"
+label = { it = "contorno", en = "outline" }
 [class.footpath]
 role = "ignore"
+label = { it = "sentiero", en = "path" }
 [class.dotted_line]
 role = "ignore"
+label = { it = "linea punteggiata", en = "dotted line" }
 [class.black_dots]
 role = "ignore"
+label = { it = "puntini neri", en = "black dots" }
 [class.contour]
 role = "ignore"
+label = { it = "curva di livello", en = "contour" }
 [class.course]
 role = "ignore"
+label = { it = "percorso di gara", en = "course" }
 [class.north_line]
 role = "ignore"
+label = { it = "linee del nord", en = "north lines" }
 [class.grey_line]
 role = "ignore"
+label = { it = "linea grigia", en = "grey line" }
 [class.unclassified]
 role = "ignore"
+label = { it = "non riconosciuti", en = "unclassified" }
 
 # ---------------------------------------------------------------- symbol rules
 # kind: "fill" | "stroke" | "dots" | "any". rgb matched within rgb_tol (default 3).

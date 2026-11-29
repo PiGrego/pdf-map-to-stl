@@ -60,6 +60,22 @@ qr_quiet_modules = 2      # flat border around the code, in squares (phone camer
 qr_height_mm = 0.6        # how high the dark squares stand (print the qr part dark, the plate light)
 qr_frame_mm = 1.0         # width of the raised frame around the code, to find it by touch
 qr_frame_height_mm = 1.0
+coordinates_full_width = true  # where the coordinates need fewer Braille lines across the whole
+                          # margin than beside the QR code, the code moves below them (false = always beside).
+                          # A point that does not fit on one line has its longitude on the next line, indented.
+
+# ---------------------------------------------------------------- description
+# description.txt is for whoever reads the plate: how to hold it, the legend, an overview
+# and where it is. The operator's notes (every automatic change, the tactile check) are
+# in build_notes.txt. The overview splits the map into thirds across and down and says
+# where each item of the legend mostly is.
+[description]
+overview = true           # false = no overview
+overview_near = 0.5       # name every third holding at least this share of what the largest one holds
+overview_cover = 0.6      # ...and more thirds, until they together hold this share of an item
+overview_max_places = 3   # an item that needs more thirds than this is "all over the map"
+overview_spread = 2.0     # ...as is one that no third holds more than this many times its even share of
+overview_only = 0.9       # thirds holding this share of an item or more are "almost only" where it is
 
 # ---------------------------------------------------------------- slopes (experimental)
 # Off by default. On: every band between two contour lines is raised step_mm above the
@@ -311,20 +327,28 @@ label = { it = "curva di livello", en = "contour" }
 # Not shown on the tactile map (no tactile use, or decoration of other symbols).
 [class.outline]
 role = "ignore"
+label = { it = "contorno", en = "outline" }
 [class.dotted_line]
 role = "ignore"
+label = { it = "linea punteggiata", en = "dotted line" }
 [class.black_dots]
 role = "ignore"
+label = { it = "puntini neri", en = "black dots" }
 [class.vegetation_line]
 role = "ignore"
+label = { it = "limite di vegetazione", en = "vegetation boundary" }
 [class.course]
 role = "ignore"
+label = { it = "percorso di gara", en = "course" }
 [class.north_line]
 role = "ignore"
+label = { it = "linee del nord", en = "north lines" }
 [class.grey_line]
 role = "ignore"
+label = { it = "linea grigia", en = "grey line" }
 [class.unclassified]
 role = "ignore"
+label = { it = "non riconosciuti", en = "unclassified" }
 
 # ---------------------------------------------------------------- symbol rules
 # kind: "fill" | "stroke" | "dots" | "any". rgb matched within rgb_tol (default 3).

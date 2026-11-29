@@ -127,6 +127,16 @@ class TactileModel:
         """Terrain and object layers (the map's content, without textures and Braille)."""
         return [lyr for lyr in self.layers if lyr.role in ("terrain", "object")]
 
+    @property
+    def title_lines(self) -> list[str]:
+        """The Braille title, one string per line on the plate (``title`` joins them with " / ")."""
+        return self.title.split(" / ") if self.title else []
+
+    @property
+    def plain_title(self) -> str:
+        """The title as one line of text, for headings that are read aloud (no "/")."""
+        return " ".join(self.title_lines)
+
 
 # ----------------------------------------------------------------------------- layers
 
@@ -205,7 +215,8 @@ class Margins:
     bar_where: str = ""  # "top": under the title; "bottom": beside the bottom-left north symbol
     bar_x: float = 0.0  # left edge of the bar's band
     bar_y: float = 0.0  # top edge of the band: down from the plate's top ("top"), up from its bottom ("bottom")
-    qr: dict | None = None  # the QR code of point 1, bottom right: link, matrix, x, block, side, label_x
+    qr: dict | None = None  # the QR code of point 1, bottom right: link, matrix, x, block, side, label_x, down
+    geo_point_lines: list[int] = field(default_factory=list)  # Braille lines of each point's coordinates
 
 
 def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] = (),
@@ -235,11 +246,22 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
         x = w - EDGE_PAD_MM - block
         qr = {"link": link, "matrix": matrix, "x": x, "block": block, "side": side, "label": label,
               "label_x": x - BAR_GAP_MM - label_w, "room": block + 2 * BAR_GAP_MM + label_w}
+    texts = [] if region is not None else [p.text(cfg.position.decimals) for p in geo]
     geo_cells = _cells_that_fit(w - geo_x - EDGE_PAD_MM - (qr["room"] if qr else 0.0), spec)
-    geo_lines = [] if region is not None else [
-        line for i, p in enumerate(geo, 1) for line in braille.wrap(f"{i}: {p.text(cfg.position.decimals)}", geo_cells)
-    ]
+    full_cells = _cells_that_fit(w - geo_x - EDGE_PAD_MM, spec)
+    # Each point's coordinates on as few lines as possible: if they need fewer lines across
+    # the whole margin than beside the QR code, the code goes below them
+    # (position.coordinates_full_width).
+    per_point = [coordinate_lines(i, s, geo_cells) for i, s in enumerate(texts, 1)]
+    wide = [coordinate_lines(i, s, full_cells) for i, s in enumerate(texts, 1)]
+    below = bool(qr and cfg.position.coordinates_full_width and texts
+                 and max(map(len, wide)) < max(map(len, per_point)))
+    if below:
+        per_point = wide
+    geo_lines = [line for lines in per_point for line in lines]
     geo_h = (len(geo_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm if geo_lines else 0.0
+    if qr:
+        qr["down"] = geo_h + BAR_GAP_MM if below and geo_lines else 0.0  # from the top of the bottom margin
     # The scale bar, where the plate does not have to grow for it: under the title, beside
     # the top-right north symbol; under a long title, beside the bottom-left north symbol
     # (if no coordinates are there); else under the title, in a taller top margin.
@@ -251,10 +273,28 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
         where = "bottom" if north and not geo_lines and under_title > NORTH_H_MM else "top"
     left_h = under_title if where == "top" else title_h
     top = 2 * EDGE_PAD_MM + max(left_h, NORTH_H_MM if north else 0.0) if (lines or north or where) else 0.0
-    qr_h = qr["block"] if qr else 0.0
+    qr_h = qr["down"] + qr["block"] if qr else 0.0
     bottom = 2 * EDGE_PAD_MM + max(NORTH_H_MM if north else 0.0, geo_h, qr_h) if (north or geo_lines or qr) else 0.0
     bar_x, bar_y = (EDGE_PAD_MM, under_title - band_h + EDGE_PAD_MM) if where == "top" else (geo_x, bottom - EDGE_PAD_MM)
-    return Margins(top, bottom, north, lines, geo_lines, geo_x, bar, where, bar_x, bar_y, qr)
+    return Margins(top, bottom, north, lines, geo_lines, geo_x, bar, where, bar_x, bar_y, qr,
+                   [len(lines) for lines in per_point])
+
+
+def coordinate_lines(point: int, text: str, cells: int) -> list[str]:
+    """A point's number and coordinates in Braille lines of at most ``cells`` cells: one
+    line if they fit; else latitude and longitude on two lines, the second indented under
+    the first, so the number still starts each point."""
+    def n(s: str) -> int:
+        return len(braille.to_cells(s))
+
+    head = f"{point}: "
+    line = head + text
+    words = text.split()
+    if n(line) <= cells or len(words) < 2:
+        return braille.wrap(line, cells)
+    k = min(range(1, len(words)), key=lambda k: max(n(" ".join(words[:k])), n(" ".join(words[k:]))))
+    first, second = head + " ".join(words[:k]), " " * n(head) + " ".join(words[k:])
+    return [first, second] if max(n(first), n(second)) <= cells else braille.wrap(line, cells)
 
 
 def build_layers(
@@ -359,7 +399,8 @@ def build_layers(
             raise ValueError(f"position point {i} ({p.x_mm:g}, {p.y_mm:g} mm on the page) lies outside the window")
         pin_shapes.append(pins(i, px, py, cfg.position.pin_mm))
         positions.append({"point": i, "pins": i, "x_mm": round(px, 1), "y_mm": round(py, 1),
-                          "lat": p.lat, "lon": p.lon, "text": p.text(cfg.position.decimals)})
+                          "lat": p.lat, "lon": p.lon, "text": p.text(cfg.position.decimals),
+                          "braille_lines": mg.geo_point_lines[i - 1] if mg.geo_point_lines else 0})
     if pin_shapes:
         layers.append(Layer("position", "pin", cfg.position.pin_height_mm, unary_union(pin_shapes)))
     if north:
@@ -371,7 +412,7 @@ def build_layers(
     qr_info = {}
     if mg.qr:
         q, pr = mg.qr, cfg.position
-        y_top = bottom - EDGE_PAD_MM
+        y_top = bottom - EDGE_PAD_MM - q["down"]
         outer = box(q["x"], y_top - q["block"], q["x"] + q["block"], y_top)
         layers.append(Layer("qr frame", "qr_frame", pr.qr_frame_height_mm, outer.difference(outer.buffer(-pr.qr_frame_mm))))
         m = pr.qr_module_mm

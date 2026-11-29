@@ -79,7 +79,7 @@ def test_build_uses_the_suggested_size_unless_told_otherwise(tmp_path):
     assert r["model"]["tactile_scale"] == 800
     used = tomllib.loads((tmp_path / "a" / "settings_used.toml").read_text(encoding="utf-8"))
     assert used["output"]["width_mm"] == pytest.approx(r["size"]["used_width_mm"], abs=1e-3)  # rebuilds the same
-    assert "DIMENSIONI" in (tmp_path / "a" / "description.txt").read_text(encoding="utf-8")
+    assert "DIMENSIONI" in (tmp_path / "a" / "build_notes.txt").read_text(encoding="utf-8")
 
     r = build(BuildOptions(NAVILE, tmp_path / "b", crop_mm=CROP_MM, region_mm=tile, scale=1000, validate=False))
     assert r["size"]["source"] == "--scale" and r["model"]["tactile_scale"] == 1000

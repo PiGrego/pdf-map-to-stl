@@ -28,6 +28,7 @@ from .model3d import (
     EDGE_PAD_MM,
     Layer,
     TactileModel,
+    recess_depth,
     standard_symbol,
     texture_geometry,
     texture_levels,
@@ -165,7 +166,11 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
         size = t("legend.across", size=num(tc.size_mm)) if shape else t("legend.min_wide", width=num(tc.min_width_mm))
         return t("legend.object", name=t(f"legend.{kind}"), size=size, height=num(tc.height_mm))
     if tc.height_mm < 0:
-        return t("legend.recessed", depth=num(-tc.height_mm), texture=tex)
+        levels = texture_levels(tc.height_mm, pattern, cfg) if pattern else None
+        if levels:  # the floor is cut deeper than the class height when the height is the pattern's top
+            _, floor, top = levels
+            return t("legend.recessed_texture", depth=num(-floor), texture=tex, top=num(-top))
+        return t("legend.recessed", depth=num(recess_depth(tc.height_mm, cfg.base_mm)), texture=tex)
     if tc.height_mm == 0:
         framed = t("legend.framed") if cfg.features.legend_frames else ""
         return t("legend.flat", texture=tex, framed=framed)
@@ -175,7 +180,7 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
 def legend_text(classes: list[str], cfg: Config, tm: TactileModel, sources: dict[str, set[str]] | None = None) -> str:
     n_cols = _layout(len(classes), cfg, tm.title)[2]
     lines = [
-        t("legend.heading", title=tm.title or t("describe.untitled")),
+        t("legend.heading", title=tm.plain_title or t("describe.untitled")),
         "",
         t("legend.plate", w=num(tm.width_mm, ".0f"), h=num(tm.height_mm, ".0f"), base=num(tm.base_mm)),
         t("legend.reading", order=t("legend.order_rows") if n_cols > 1 else t("legend.order_column")),

@@ -174,6 +174,6 @@ def test_build_writes_settings_used_and_explains_its_changes(tmp_path):
     used = tomllib.loads((tmp_path / "settings_used.toml").read_text(encoding="utf-8"))
     assert used["smoothing"]["line_join"] == "mitre"
     assert used["class"]["canopy"]["enabled"] is True and used["output"]["language"] == "it"
-    text = (tmp_path / "description.txt").read_text(encoding="utf-8")
-    assert "SCELTE AUTOMATICHE" in text and "angoli mitre" in text
+    text = (tmp_path / "build_notes.txt").read_text(encoding="utf-8")
+    assert "SCELTE AUTOMATICHE" in text and "angoli a punta" in text and "smoothing.line_join = mitre" in text
     assert "--set smoothing.line_join=mitre" in text

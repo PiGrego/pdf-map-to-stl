@@ -47,9 +47,11 @@ Every model also has:
   widened, areas narrower than 1 mm widened, walls closer than 3 mm merged. Walls are
   redrawn along their centre line at least 1 mm wide, with round ends and corners.
 - **A tactile check** of what is still too thin, too close or too similar to feel,
-  with locations (`description.txt`, `tactile_check.png`).
-- **A plain-text description** (`description.txt`): how to hold the model, the legend
-  in words, the scale, every automatic change, the check results.
+  with locations (`build_notes.txt`, `tactile_check.png`).
+- **A plain-text description for the reader** (`description.txt`): how to hold the
+  plate, the legend in words, an overview of what is where, the scale, where it is.
+- **Build notes for whoever prints it** (`build_notes.txt`): every automatic change
+  with its setting, the check results, the files.
 
 ## Everything is a setting
 
@@ -81,8 +83,9 @@ pdf-map-to-stl build MAP.pdf --crop ... --geo 80,200,44.51500,11.34000 --geo "11
 web map copies them, or degrees, minutes and seconds. On the plate each point gets tall
 pins, higher than anything else (point 1: one pin, point 2: two pins side by side), and
 its coordinates are written in Braille in the bottom margin, in decimal degrees: the form
-navigation apps accept. `description.txt` lists them with a web-map link, and with two
-points it checks that their distance agrees with the map (a typing mistake shows there).
+navigation apps accept. `description.txt` lists them for the reader; `build_notes.txt`
+gives a web-map link of each and, with two points, checks that their distance agrees
+with the map (a typing mistake shows there).
 
 ## Slopes (experimental)
 
@@ -172,7 +175,8 @@ It builds at the suggested size (see **Size and scale** above), or at `--scale 1
 | `model.stl` | the tactile map as one body (one-material prints) |
 | `parts\*.stl` | the same map, one STL per layer: see **Printing** below |
 | `legend.stl`, `legend_parts\*.stl` | the tactile legend, as one body and per layer |
-| `description.txt` | how to hold it, the legend in words, scale, every automatic change, tactile check |
+| `description.txt` | for the reader: how to hold it, the legend in words, an overview, scale, where it is |
+| `build_notes.txt` | for whoever prints it: size, every automatic change with its setting, tactile check |
 | `settings_used.toml` | every setting used; `--settings settings_used.toml` builds the same model again |
 | `tactile_check.png` | where the model is still too thin, too close or too similar to feel |
 | `relief_preview.png`, `legend_preview.png` | quick look at the models |

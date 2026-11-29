@@ -31,8 +31,9 @@ height_mm = 0.3
 
 Every build writes **`settings_used.toml`**: all the values it used, and in what order
 they were applied. Build the same model again with `--settings settings_used.toml`.
-**`description.txt`** has an *Automatic changes* section: what the tool changed on this
+**`build_notes.txt`** has an *Automatic changes* section: what the tool changed on this
 map (how many passages it widened, which symbols it merged…) and the setting behind each.
+`description.txt` is for whoever reads the plate and names no settings.
 
 A misspelt setting or an unknown class is an error that names the known values; it is
 never silently ignored. `--no-textures` is a shortcut for `--set features.textures=false`.
@@ -69,9 +70,9 @@ How it is found, on the map as drawn (before any generalisation):
 3. With a known map scale it is rounded to a round tactile scale (1:900, 1:1000…),
    otherwise the width is rounded up to 10 mm.
 4. The plate (map plus about 60 mm for the title and north symbols) is kept between
-   `min_mm` and `max_mm` on its longer side. When the maximum decides, the description
+   `min_mm` and `max_mm` on its longer side. When the maximum decides, `build_notes.txt`
    says how big the map would need to be, and what share of the details survive.
-5. If the plate is larger than `bed_mm`, the description also gives the `--scale` (or
+5. If the plate is larger than `bed_mm`, `build_notes.txt` also gives the `--scale` (or
    `--width`) that fits the printer bed in one piece, and the share of details at that size.
 
 On the Navile sample: the 50 × 37 mm part used by the tests gets 1:900 (map 278 mm wide,
@@ -108,8 +109,36 @@ navigation app.
 | `qr_height_mm` | `0.6` | how high the dark squares stand; print the `qr` part dark and the plate light |
 | `qr_frame_mm`, `qr_frame_height_mm` | `1.0`, `1.0` | the raised frame around the code, to find it by touch; print it in the plate's light colour |
 
+| `coordinates_full_width` | `true` | where the coordinates need fewer Braille lines across the whole bottom margin than beside the QR code, the code moves below them, and the margin grows; `false` = always beside |
+
+Each point starts its own Braille line with its number. A point whose coordinates do not
+fit on one line has the latitude on its first line and the longitude on the next,
+indented under the latitude (on a 170 mm plate with the QR code, every point does).
+
 The bottom margin grows to hold the code; with `--plate` the plate keeps its size and
 the map gets less height.
+
+### `[description]`: what the reader is told
+
+Every build writes two texts. **`description.txt`** is for whoever reads the plate,
+read aloud or on a Braille display: its size and scale, how to hold it, the legend in
+words, an overview of what is where, and where it is on Earth. One sentence per line,
+no setting names, file names or links. **`build_notes.txt`** is for whoever makes and
+prints it: the window, the size, web-map links of the position points, every automatic
+change with its setting, the tactile check and the files.
+
+The overview splits the map into thirds across and down (nine parts: "at the top
+left", "in the centre"…) and says, for each item of the legend, which parts hold most
+of it. Three parts in a row or a column are said as one band ("along the top").
+
+| Setting | Default | What it does |
+|---|---|---|
+| `overview` | `true` | write the overview; `false` = leave it out |
+| `overview_near` | `0.5` | name every part that holds at least this share of what the largest part holds (so parts holding about the same are named together) |
+| `overview_cover` | `0.6` | ...and more parts, largest first, until they together hold this share of the item |
+| `overview_max_places` | `3` | an item that needs more parts than this is "all over the map" |
+| `overview_only` | `0.9` | parts that hold this share of an item or more are "almost only" where it is (otherwise "mostly") |
+| `overview_spread` | `2.0` | an item that no part holds more than this many times its even share of (1/9) is "all over the map" too |
 
 ### `[relief]`: slopes as terraces (experimental, off by default)
 
@@ -331,7 +360,7 @@ reports them as a problem.
 The `[[symbol]]` rules match the exact colours and sizes of the map they were made on.
 The same map exported by another program, or printed at another scale, has slightly other
 colours and proportionally thicker or thinner lines. These settings let the rules still
-work. Every symbol they affect is marked in `symbols.csv` and `description.txt`, and the
+work. Every symbol they affect is marked in `symbols.csv` and `build_notes.txt`, and the
 build prints a warning, so check those rows.
 
 | Setting | Default | What it does |
@@ -358,7 +387,7 @@ A low result means something is wrong with the input, not with the map.
 | `width_mm` | `"auto"` | printed width of the map in mm; `"auto"` = the suggested size (`[size]`); `--width` and `--scale` override it |
 | `base_mm` | `2.2` | base plate thickness; recesses always leave 0.4 mm of plate (2.2 + buildings 2.4 = 4.6 mm) |
 | `heights_include_texture` | `true` | a class height is the top of its texture: open land at 0.6 mm is a surface at 0.1 mm with 0.5 mm dots on it; `false`: the texture stands on the area (`config/isom_detailed.toml` uses `false`: its levels are those of the areas) |
-| `language` | `"it"` | language of the Braille, the legend, `description.txt`, `legend.txt`, the pages and the messages: `"it"` (Italian) or `"en"` (English); `--lang` on the command line. Texts are in `src/pdf_map_to_stl/locales/` |
+| `language` | `"it"` | language of the Braille, the legend, `description.txt`, `build_notes.txt`, `legend.txt`, the pages and the messages: `"it"` (Italian) or `"en"` (English); `--lang` on the command line. Texts are in `src/pdf_map_to_stl/locales/` |
 | `top_skin_mm` | `0.6` | per-layer parts: each area owns this much of the plate under it |
 | `north_height_mm` | `1.0` | height of the north symbols |
 | `window_edge_mm`, `window_edge_height_mm` | `1.5`, `1.0` | width and height of the line along a polygon window's edge |

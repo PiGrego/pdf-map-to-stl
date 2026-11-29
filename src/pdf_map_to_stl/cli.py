@@ -84,7 +84,7 @@ def _settings_args(p: argparse.ArgumentParser) -> None:
                         "repeatable, applied last")
     p.add_argument("--no-textures", action="store_true", help="all areas smooth (same as --set features.textures=false)")
     p.add_argument("--lang", choices=i18n.languages(),
-                   help="language of the Braille, the legend, description.txt and the messages "
+                   help="language of the Braille, the legend, description.txt, build_notes.txt and the messages "
                         "(default: output.language, Italian)")
 
 
@@ -199,11 +199,12 @@ def _run(a: argparse.Namespace) -> None:
     print(tr("cli.parts_written", path=out / "parts", n=len(r["parts"]), scale=scale))
     print(tr("cli.legend_written", stl=out / "legend.stl", parts=out / "legend_parts"))
     print(tr("cli.description_written", path=out / "description.txt"))
+    print(tr("cli.notes_written", path=out / "build_notes.txt"))
     print(tr("cli.settings_written", path=out / "settings_used.toml"))
-    problems = [f"{c[k]['count']} {tr(f'check.{k}')}" for k in ("thin_parts", "narrow_gaps", "narrow_passages",
-                                                                 "low_steps", "hidden_objects") if c[k]["count"]]
+    problems = [tr(f"check.count_{k}", n=c[k]["count"]) for k in ("thin_parts", "narrow_gaps", "narrow_passages",
+                                                                   "low_steps", "hidden_objects") if c[k]["count"]]
     if c.get("smooth_textures", {}).get("lowered"):
-        problems.append(f"{c['smooth_textures']['lowered']} {tr('check.smooth_textures_lowered')}")
+        problems.append(tr("check.count_smooth_textures_lowered", n=c["smooth_textures"]["lowered"]))
     print(tr("check.summary", problems=", ".join(problems)) if problems else tr("check.passed"))
     print(tr("cli.tuner", path=out / "tuner.html"))
     if r["validation"]:

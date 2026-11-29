@@ -62,7 +62,8 @@ def test_position_points_become_pins_and_braille(geo_build):
     assert any(lyr["role"] == "pin" for lyr in r["layers"]) and any(p["kind"] == "pin" for p in r["parts"])
     assert r["stl"]["genus"] == 0
     text = (o.out / "description.txt").read_text(encoding="utf-8")
-    assert "DOVE SI TROVA" in text and "openstreetmap.org/?mlat=44.515000" in text
+    notes = (o.out / "build_notes.txt").read_text(encoding="utf-8")
+    assert "DOVE SI TROVA" in text and "openstreetmap.org/?mlat=44.515000" in notes
     # The QR code of point 1, in a frame at the bottom right: its own parts, to print dark on light.
     assert r["qr"]["link"] == "https://maps.google.com/?q=44.51500,11.34000" and r["qr"]["modules"] >= 21
     assert {"qr", "qr_frame"} <= {p["kind"] for p in r["parts"]} and "QR code" in text

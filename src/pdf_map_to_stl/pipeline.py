@@ -5,7 +5,7 @@
         ──model3d──▶ tactile layers (mm): generalised, textures, Braille title, north symbols
         ──▶ model.stl (one body) + parts/*.stl (one per layer, for the slicer)
         ──legend───▶ legend.stl + legend_parts/*.stl
-        ──tactile_check──▶ can it be read by touch? ──▶ description.txt, tactile_check.png
+        ──tactile_check──▶ can it be read by touch? ──▶ description.txt, build_notes.txt, tactile_check.png
         ──▶ tuner.html, previews, report
 
 ``build`` makes a tactile map; ``build_legend_sample`` makes a stand-alone legend with
@@ -39,11 +39,11 @@ from .validate import class_colours, validate
 Rect = tuple[float, float, float, float]
 MIN_PLATE_MAP_MM = 10.0  # a fixed plate (--plate) must leave at least this much height for the map
 
-OUTPUT_FILES = ("model", "parts", "legend", "description", "settings", "tuner", "symbols", "previews", "check", "report")
+OUTPUT_FILES = ("model", "parts", "legend", "description", "notes", "settings", "tuner", "symbols", "previews", "check", "report")
 
 
 def output_files() -> list[str]:
-    """The files a build writes, in words (the FILES list of description.txt)."""
+    """The files a build writes, in words (the FILES list of build_notes.txt)."""
     return [i18n.t(f"pipeline.file_{f}") for f in OUTPUT_FILES]
 
 
@@ -157,7 +157,7 @@ def _set_size(cfg: Config, o: BuildOptions, scene_width_pt: float, sg: SizeSugge
 def _write_model(t: TactileModel, out: Path, name: str, parts_dir: str, cfg: Config) -> tuple[dict, list[dict]]:
     stl = write_stl(build_solid(t), out / f"{name}.stl")
     colours = class_colours(cfg, "forest")
-    parts = write_parts(build_parts(t, cfg.top_skin_mm, colours), out / parts_dir, t.title or name)
+    parts = write_parts(build_parts(t, cfg.top_skin_mm, colours), out / parts_dir, t.plain_title or name)
     return stl, parts
 
 
@@ -270,8 +270,10 @@ def build(o: BuildOptions) -> dict:
     colours = class_colours(cfg, m.background_class)
     source = i18n.t("pipeline.source", pdf=o.pdf.name, page=o.page + 1) + (
         f", {describe_window(o.crop_mm)}" if o.crop_mm else "")
-    write_description(describe(t, cfg, check.summary, source, output_files(), m.items, size_lines,
-                               check_points(list(o.geo), cfg.map_scale), relief), o.out / "description.txt")
+    reader, notes = describe(t, cfg, check.summary, source, output_files(), m.items, size_lines,
+                             check_points(list(o.geo), cfg.map_scale), relief)
+    write_description(reader, o.out / "description.txt")  # for whoever reads the plate
+    write_description(notes, o.out / "build_notes.txt")  # for whoever makes and prints it
     if t.relief:
         terraces_image(t, colours).save(o.out / "relief_levels.png")
     relief_image(t, colours).save(o.out / "relief_preview.png")

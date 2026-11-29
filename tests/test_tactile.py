@@ -141,7 +141,7 @@ def test_description_tells_how_to_hold_the_model(built):
     out, _ = built
     text = (out / "description.txt").read_text(encoding="utf-8")
     assert "I simboli del nord sono negli angoli in alto a destra e in basso a sinistra" in text
-    assert "LEGENDA" in text and "CONTROLLO TATTILE" in text
+    assert "LEGENDA" in text and "CONTROLLO TATTILE" in (out / "build_notes.txt").read_text(encoding="utf-8")
 
 
 def test_generalisation_leaves_few_problems_on_the_sample(built):

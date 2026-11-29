@@ -1,15 +1,22 @@
-"""``description.txt``: the model explained in plain text, in the build's language.
+"""The model explained in plain text, in the build's language, in two files:
 
-Written for screen readers and for sighted helpers alike: short lines, lists rather
-than tables, no colours. It says how to hold the model, what each height and texture
-means (the legend), the scale, every change the tool made on its own (and the setting
-that controls it), and what the tactile check found. The texts are in ``locales/``.
+* ``description.txt``, for whoever reads the plate: its size and scale, how to hold it,
+  the legend, an overview of what is where, and where it is on Earth. One sentence per
+  line, no setting names, file names or links, numbers a listener can follow.
+* ``build_notes.txt``, for whoever makes and prints it: the window, the size, every change
+  the tool made on its own (and the setting that controls it), the tactile check, links
+  and the files.
+
+Both are written for screen readers and for sighted helpers alike: short lines, lists
+rather than tables, no colours. The texts are in ``locales/``.
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from shapely.geometry import box
 
 from .compose import Classified
 from .config import Config
@@ -27,7 +34,7 @@ def tactile_scale(cfg: Config, tm: TactileModel) -> float:
 
 def _name(cfg: Config, cls: str) -> str:
     tc = cfg.classes.get(cls)
-    return tc.legend_label if tc and tc.role != "ignore" else cls.replace("_", " ")
+    return tc.legend_label if tc else cls.replace("_", " ")
 
 
 def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) -> list[str]:
@@ -86,7 +93,8 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
         widths = "; ".join(t("describe.width_item", name=_name(cfg, c), width=num(cfg.classes[c].min_width_mm))
                            for c in drawn)
         how = t("describe.widened", widths=widths) if gen.widen_objects else t("describe.not_widened")
-        lines.append(t("describe.lines", how=how, cap=sm.line_cap, join=sm.line_join))
+        lines.append(t("describe.lines", how=how, cap=t(f"describe.cap.{sm.line_cap}"), cap_value=sm.line_cap,
+                       join=t(f"describe.join.{sm.line_join}"), join_value=sm.line_join))
     lines.append(t("describe.curves", step=num(sm.curve_step_mm), segments=sm.arc_segments))
     outline = t("describe.simplified", mm=num(sm.simplify_mm)) if sm.simplify_mm else t("describe.exact")
     corners = t("describe.rounded", mm=num(sm.round_corners_mm)) if sm.round_corners_mm else t("describe.as_drawn")
@@ -153,19 +161,78 @@ def narrow_note(cfg: Config, tm: TactileModel, cls: str) -> str:
     return out
 
 
-def position_lines(tm: TactileModel, geo_check: list[str]) -> list[str]:
-    """Where the position points are, on the plate and on Earth."""
+def position_lines(tm: TactileModel) -> list[str]:
+    """For the reader: where the position points are, on the plate and on Earth."""
     lines = []
     for p in tm.positions:
         pins = t("describe.one_pin") if p["pins"] == 1 else t("describe.n_pins", n=p["pins"])
-        url = f"https://www.openstreetmap.org/?mlat={p['lat']:.6f}&mlon={p['lon']:.6f}&zoom=18"
-        lines.append(t("describe.point", point=p["point"], pins=pins, x=num(p["x_mm"]), y=num(p["y_mm"]), text=p["text"],
-                       url=url))
+        lines.append(t("describe.point", point=p["point"], pins=pins, x=num(p["x_mm"]), y=num(p["y_mm"]), text=p["text"]))
     if lines:
-        lines.append(t("describe.coordinates_in_braille"))
+        split = any(p.get("braille_lines", 1) > 1 for p in tm.positions)
+        lines.append(t("describe.coordinates"))
+        lines.append(t("describe.coordinates_split" if split else "describe.coordinates_in_braille"))
     if tm.qr:
-        lines.append(t("describe.qr", link=tm.qr["link"]))
+        lines.append(t("describe.qr"))
+    return lines
+
+
+def position_notes(tm: TactileModel, geo_check: list[str]) -> list[str]:
+    """For the operator: the points on a web map, what the QR code holds, and the check
+    of the two points' distance."""
+    lines = [t("describe.point_link", point=p["point"],
+               url=f"https://www.openstreetmap.org/?mlat={p['lat']:.6f}&mlon={p['lon']:.6f}&zoom=18")
+             for p in tm.positions]
+    if tm.qr:
+        lines.append(t("describe.qr_link", link=tm.qr["link"]))
     return lines + geo_check
+
+
+PLACES = ("top_left", "top", "top_right", "left", "centre", "right", "bottom_left", "bottom", "bottom_right")
+BANDS = {  # three thirds in a row or a column are said as one band (locales: overview.band_*)
+    frozenset(PLACES[0:3]): "band_top", frozenset(PLACES[3:6]): "band_row", frozenset(PLACES[6:9]): "band_bottom",
+    frozenset(PLACES[0::3]): "band_left", frozenset(PLACES[1::3]): "band_column", frozenset(PLACES[2::3]): "band_right",
+}
+
+
+def where_on_map(g, map_box: tuple[float, float, float, float], cfg: Config) -> str:
+    """Where a shape mostly is on the map, in words. The map is split into thirds across
+    and down; the parts named are those holding nearly as much of the shape as the
+    largest (``description.overview_near``), and more until they hold
+    ``overview_cover`` of it. Too many parts, or none standing out, is "all over the map"."""
+    x0, y0, x1, y1 = map_box
+    dx, dy = (x1 - x0) / 3, (y1 - y0) / 3
+    total = g.area
+    share = []
+    for i, place in enumerate(PLACES):
+        row, col = divmod(i, 3)  # row 0 at the top (model y points up)
+        cell = box(x0 + col * dx, y1 - (row + 1) * dy, x0 + (col + 1) * dx, y1 - row * dy)
+        share.append((g.intersection(cell).area / total, place))
+    share.sort(reverse=True)
+    rules = cfg.description
+    top = share[0][0]
+    places = [p for s, p in share if s >= rules.overview_near * top]
+    held = sum(s for s, p in share if p in places)
+    for s, p in share[len(places):]:
+        if held >= rules.overview_cover:
+            break
+        places.append(p)
+        held += s
+    if len(places) > rules.overview_max_places or top <= rules.overview_spread / 9:
+        return t("overview.everywhere")
+    band = BANDS.get(frozenset(places))
+    names = [t(f"overview.{band}")] if band else [t(f"overview.{p}") for p in places]
+    words = names[0] if len(names) == 1 else ", ".join(names[:-1]) + t("overview.and") + names[-1]
+    return t("overview.only" if held >= rules.overview_only else "overview.mostly", places=words)
+
+
+def overview_lines(cfg: Config, tm: TactileModel, classes: list[str]) -> list[str]:
+    """For the reader: where each item of the legend is, the largest areas first."""
+    layers = {lyr.cls: lyr.geom for lyr in tm.tactile_layers()}
+    shown = [c for c in classes if c in layers and layers[c].area > 0]
+    shown.sort(key=lambda c: (cfg.classes[c].role != "terrain", -layers[c].area))
+    lines = [t("overview.line", label=cfg.classes[c].legend_label, where=where_on_map(layers[c], tm.map_box, cfg))
+             for c in shown]
+    return [t("overview.intro")] + lines if lines else []
 
 
 def relief_lines(relief, cfg: Config, tm: TactileModel) -> list[str]:
@@ -179,13 +246,85 @@ def relief_lines(relief, cfg: Config, tm: TactileModel) -> list[str]:
             t("relief.direction", ticks=relief.ticks)]
 
 
+def _share(cfg: Config, tm: TactileModel, cls: str, area: float) -> str:
+    """How much of the map a terrain class covers, as a listener can take it in."""
+    if cfg.classes[cls].role != "terrain":
+        return ""
+    map_area = (tm.map_box[2] - tm.map_box[0]) * (tm.map_box[3] - tm.map_box[1])
+    pct = 100 * area / map_area
+    return t("describe.share_small") if pct < 1 else t("describe.share", pct=num(pct, ".0f"))
+
+
+def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
+    """How to hold the plate and what is in its margins, one sentence per line."""
+    hold = [t("describe.north_up")]
+    if any(lyr.role == "edge" for lyr in tm.layers):
+        hold.append(t("describe.edge"))
+    if any(lyr.role == "north" for lyr in tm.layers):
+        hold.append(t("describe.north_symbols"))
+    if tm.corner_mm:
+        hold.append(t("describe.corner"))
+    if tm.title:
+        lines = tm.title_lines
+        title = lines[0] if len(lines) == 1 else t("describe.then").join(f'"{s}"' for s in lines)
+        hold.append(t("describe.title", title=title, n=len(lines)))
+    if tm.scale_bar:
+        b = tm.scale_bar
+        where = t(f"bar.{b['where']}")
+        ticks = t("describe.bar_ticks", metres=num(b["metres"] / b["divisions"])) if b["divisions"] > 1 else ""
+        hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks))
+    elif cfg.features.scale_bar and not cfg.map_scale:
+        hold.append(t("describe.no_bar"))
+    return hold
+
+
 def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],
              items: list[Classified] | None = None, size_lines: list[str] | None = None,
-             geo_check: list[str] | None = None, relief=None) -> str:
+             geo_check: list[str] | None = None, relief=None) -> tuple[str, str]:
+    """The two texts: (description.txt for the reader, build_notes.txt for the operator)."""
+    return reader_text(tm, cfg, check, relief), notes_text(tm, cfg, check, source, files, items, size_lines,
+                                                           geo_check or [])
+
+
+def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
+    """description.txt: what whoever reads the plate needs, and nothing else."""
+    lines = [t("describe.heading", title=tm.plain_title or t("describe.untitled")), "",
+             t("describe.reader_plate", w=num(tm.width_mm, ".0f"), h=num(tm.height_mm, ".0f"),
+               top=num(check["total_height_mm"]))]
+    if cfg.map_scale:
+        ts = tactile_scale(cfg, tm)
+        lines.append(t("describe.reader_scale", scale=f"{ts:.0f}", metres=num(ts / 100, ".0f")))
+    else:
+        lines.append(t("describe.reader_scale_unknown"))
+
+    lines += ["", t("describe.hold_heading")] + _hold_lines(cfg, tm)
+
+    lines += ["", t("describe.legend_heading")]
+    classes = classes_in_model(tm, cfg)
+    areas = {lyr.cls: lyr.geom.area for lyr in tm.tactile_layers()}
+    for cls in classes:
+        lines.append(t("describe.legend_line", label=cfg.classes[cls].legend_label, feel=feel(cfg, cls, tm.textures),
+                       share=_share(cfg, tm, cls, areas[cls]), narrow=narrow_note(cfg, tm, cls)))
+
+    if cfg.description.overview:
+        overview = overview_lines(cfg, tm, classes)
+        if overview:
+            lines += ["", t("overview.heading")] + overview
+    if tm.positions:
+        lines += ["", t("describe.where_heading")] + position_lines(tm)
+    if relief is not None:
+        lines += ["", t("describe.slopes_heading")] + relief_lines(relief, cfg, tm)
+    return "\n".join(lines) + "\n"
+
+
+def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],
+               items: list[Classified] | None, size_lines: list[str] | None, geo_check: list[str]) -> str:
+    """build_notes.txt: how the plate was made, every automatic change, the tactile check."""
     enlarge = tm.scale / PT_TO_MM  # model mm per PDF mm
     lines = [
-        t("describe.heading", title=tm.title or t("describe.untitled")),
+        t("describe.notes_heading", title=tm.plain_title or t("describe.untitled")),
         "",
+        t("describe.reader_file"),
         t("describe.made_from", source=source),
         t("describe.plate", w=num(tm.width_mm, ".0f"), h=num(tm.height_mm, ".0f"), base=num(tm.base_mm),
           top=num(check["total_height_mm"])),
@@ -198,38 +337,9 @@ def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: lis
         lines.append(t("describe.scale_unknown", enlarge=num(enlarge, ".2f")))
     if size_lines:
         lines += ["", t("describe.size_heading")] + size_lines
-
-    lines += ["", t("describe.hold_heading")]
-    hold = [t("describe.north_up")]
-    if any(lyr.role == "edge" for lyr in tm.layers):
-        hold.append(t("describe.edge"))
-    if any(lyr.role == "north" for lyr in tm.layers):
-        hold.append(t("describe.north_symbols"))
-    if tm.corner_mm:
-        hold.append(t("describe.corner"))
-    if tm.title:
-        hold.append(t("describe.title", title=tm.title))
-    if tm.scale_bar:
-        b = tm.scale_bar
-        where = t(f"bar.{b['where']}")
-        ticks = t("describe.bar_ticks", metres=num(b["metres"] / b["divisions"])) if b["divisions"] > 1 else ""
-        hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks))
-    elif cfg.features.scale_bar and not cfg.map_scale:
-        hold.append(t("describe.no_bar"))
-    lines.append(" ".join(hold))
-    if tm.positions:
-        lines += ["", t("describe.where_heading")] + position_lines(tm, geo_check or [])
-    if relief is not None:
-        lines += ["", t("describe.slopes_heading")] + relief_lines(relief, cfg, tm)
-
-    lines += ["", t("describe.legend_heading")]
-    classes = classes_in_model(tm, cfg)
-    map_area = (tm.map_box[2] - tm.map_box[0]) * (tm.map_box[3] - tm.map_box[1])
-    areas = {lyr.cls: lyr.geom.area for lyr in tm.tactile_layers()}
-    for cls in classes:
-        share = t("describe.share", pct=num(100 * areas[cls] / map_area, ".0f")) if cfg.classes[cls].role == "terrain" else ""
-        lines.append(t("describe.legend_line", label=cfg.classes[cls].legend_label, feel=feel(cfg, cls, tm.textures),
-                       share=share, narrow=narrow_note(cfg, tm, cls)))
+    position = position_notes(tm, geo_check)
+    if position:
+        lines += ["", t("describe.position_heading")] + position
 
     if items is not None:
         lines += ["", t("describe.changes_heading")]
@@ -245,7 +355,7 @@ def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: lis
     if examples:
         lines.append(t("describe.examples"))
         for k, pts in examples:
-            lines.append(f"- {t(f'check.{k}')}: " + "; ".join(f"{num(x)}, {num(y)}" for x, y in pts))
+            lines.append(f"- {t(f'check.{k}')}: " + _points(pts))
     if not check["ok"]:
         lines.append(t("describe.to_fix"))
 
