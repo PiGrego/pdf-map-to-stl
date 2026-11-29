@@ -124,6 +124,7 @@ const $ = id => document.getElementById(id);
 const img = $("page"), wrap = $("wrap"), svg = $("overlay");
 let zoom = 1, mode = "rect", rect = null, pts = [], closed = false, drag = null;
 let geo = [], placing = false;  // position points: {x, y, text}
+let focusOnRelease = null;  // id of the field that gets the focus when the click ends
 let centre = null, moving = false;  // fixed size: the middle of the plate on the page (mm)
 
 // Texts in the page's language (locales/<lang>.toml, section [pick]).
@@ -223,11 +224,15 @@ wrap.addEventListener("pointerdown", ev => {
   const p = toMm(ev);
   if (placing) {
     placing = false;
+    ev.preventDefault();
+    wrap.setPointerCapture(ev.pointerId);  // the pointerup comes back here even off the map
     geo.push({ x: p[0], y: p[1], text: "" });
     $("geoStatus").textContent = T("geo_placed", { n: geo.length, x: f(p[0]), y: f(p[1]) });
     geoRows();
     update(false);
-    $(`geoText${geo.length - 1}`).focus();
+    // The browser moves the focus after this event (to the page, as the map cannot take
+    // it), so the coordinates field gets it when the button is released.
+    focusOnRelease = `geoText${geo.length - 1}`;
     return;
   }
   if (mode === "fixed") { centre = p; moving = true; wrap.setPointerCapture(ev.pointerId); update(); return; }
@@ -247,8 +252,14 @@ wrap.addEventListener("pointermove", ev => {
   rect = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.max(drag[0], p[0]), Math.max(drag[1], p[1])];
   update();
 });
+function releaseFocus() {
+  if (focusOnRelease && $(focusOnRelease)) $(focusOnRelease).focus();
+  focusOnRelease = null;
+}
+wrap.addEventListener("pointercancel", releaseFocus);
 wrap.addEventListener("pointerup", () => {
   moving = false;
+  releaseFocus();
   if (!drag) return;
   drag = null;
   if (rect && (rect[2] - rect[0] < 2 || rect[3] - rect[1] < 2)) rect = null;   // a click, not a drag

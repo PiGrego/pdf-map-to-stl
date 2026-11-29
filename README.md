@@ -268,5 +268,9 @@ pdf-map-to-stl legend MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [-c CONFIG.t
 .venv\Scripts\ruff check src tests
 ```
 
+The tests that click in `pick.html` with a real browser need Playwright and its Chromium
+(`.venv\Scripts\pip install playwright`, then `.venv\Scripts\playwright install chromium`).
+Without them those tests are skipped.
+
 Version 0.1 (V15: hybrid vector + raster, DXF for Creo) is in the Git history on `main`
 before the `rebuild/vector-native` branch.
