@@ -62,11 +62,22 @@ def language() -> str:
     return _current
 
 
-def t(key: str, **values) -> str:
-    """The text ``key`` in the current language, with its placeholders filled in."""
+def _text(key: str) -> str | None:
     text = catalogue(_current).get(key)
+    return catalogue(FALLBACK).get(key) if text is None else text
+
+
+def t(key: str, **values) -> str:
+    """The text ``key`` in the current language, with its placeholders filled in.
+
+    A text that depends on a count is a table with a form for one and a form for the
+    other numbers, ``key = { one = "{n} parte", other = "{n} parti" }``; the value ``n``
+    chooses the form."""
+    text = _text(key)
+    if text is None and "n" in values:
+        text = _text(f"{key}.{'one' if values['n'] == 1 else 'other'}")
     if text is None:
-        text = catalogue(FALLBACK)[key]
+        raise KeyError(f"no text {key!r} in locales/{_current}.toml or locales/{FALLBACK}.toml")
     return text.format(**values) if values else text
 
 

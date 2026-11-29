@@ -318,6 +318,21 @@ class PositionRules:
     qr_height_mm: float = 0.6  # how high the dark squares stand (print them in a dark colour)
     qr_frame_mm: float = 1.0  # width of the raised frame around the code, to find it by touch
     qr_frame_height_mm: float = 1.0
+    # where the coordinates need fewer Braille lines across the whole bottom margin than
+    # beside the QR code, the code moves below them (the margin grows); false = always beside
+    coordinates_full_width: bool = True
+
+
+@dataclass(frozen=True)
+class DescriptionRules:
+    """description.txt (describe.py): the overview of what is where on the map."""
+
+    overview: bool = True  # a few lines on where each item of the legend is, the map split into thirds
+    overview_near: float = 0.5  # name every third holding at least this share of what the largest one holds
+    overview_cover: float = 0.6  # ...and more thirds, until they together hold this share of an item
+    overview_max_places: int = 3  # an item that needs more thirds than this is "all over the map"
+    overview_spread: float = 2.0  # ...as is one that no third holds more than this many times its even share of
+    overview_only: float = 0.9  # thirds holding this share of an item or more are "almost only" where it is
 
 
 @dataclass(frozen=True)
@@ -356,6 +371,7 @@ class Config:
     scale_bar: ScaleBarRules = field(default_factory=ScaleBarRules)
     validate: CheckRules = field(default_factory=CheckRules)
     recognition: Recognition = field(default_factory=Recognition)
+    description: DescriptionRules = field(default_factory=DescriptionRules)
     size_scale_used: float = 1.0  # set per map by estimate_size_scale (compose.classify)
     size_scale_note: str = ""
     textures: dict[str, Texture] = field(default_factory=dict)  # the texture library
@@ -537,7 +553,7 @@ def _section(kind, d: dict, name: str):
 
 
 TOP_SECTIONS = ("output", "size", "position", "scale_bar", "relief", "features", "smoothing", "generalize", "tactile", "validate",
-                "recognition", "braille", "texture", "class", "symbol")
+                "recognition", "braille", "description", "texture", "class", "symbol")
 
 
 def from_dict(data: dict, sources: list[str] | None = None) -> Config:
@@ -600,6 +616,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         scale_bar=_scale_bar(data.get("scale_bar", {})),
         validate=_section(CheckRules, data.get("validate", {}), "validate"),
         recognition=_recognition(data.get("recognition", {})),
+        description=_description(data.get("description", {})),
         textures=library,
         orientation_corner_mm=float(out.orientation_corner_mm),
         title=str(out.title),
@@ -639,6 +656,14 @@ def _position(d: dict) -> PositionRules:
     if min(pr.qr_module_mm, pr.qr_height_mm, pr.qr_frame_mm, pr.qr_frame_height_mm) <= 0 or pr.qr_quiet_modules < 0:
         raise ValueError("position: the QR sizes must be above 0 (qr_quiet_modules at least 0)")
     return pr
+
+
+def _description(d: dict) -> DescriptionRules:
+    r = _section(DescriptionRules, d, "description")
+    if not (0 < r.overview_cover <= 1 and 0 < r.overview_near <= 1 and 0 < r.overview_only <= 1) or r.overview_max_places < 1 or r.overview_spread < 1:
+        raise ValueError("description: overview_near, overview_cover and overview_only are above 0 and at most 1, "
+                         "overview_max_places at least 1, overview_spread at least 1")
+    return r
 
 
 def _language(code) -> str:
@@ -771,6 +796,7 @@ def settings_dict(cfg: Config) -> dict:
         "validate": asdict(cfg.validate),
         "recognition": asdict(cfg.recognition),
         "braille": asdict(cfg.braille),
+        "description": asdict(cfg.description),
         "texture": {name: _texture_dict(t) for name, t in cfg.textures.items()},
         "class": classes,
     }

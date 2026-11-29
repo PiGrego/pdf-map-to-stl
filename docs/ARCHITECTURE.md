@@ -51,8 +51,8 @@ and a tactile legend, and checks what is still too fine. Pixels are used only to
    ├─ parts.py          parts/*.stl    (one STL per layer, aligned, non-overlapping)
    ├─ legend.py         legend.stl     (tactile key: samples + Braille labels)
    ├─ tactile_check.py  can it be read by touch? thin parts, gaps, height steps…
-   ├─ describe.py       description.txt (plain text: holding, legend, scale, automatic
-   │                    changes, check)
+   ├─ describe.py       description.txt (for the reader: holding, legend, overview, where)
+   │                    and build_notes.txt (automatic changes, check, files)
    ├─ config.py         settings_used.toml (every setting the build used)
    ├─ preview.py    relief_preview.png, legend_preview.png, tactile_check.png,
    │                relief_levels.png (slopes)
@@ -85,7 +85,7 @@ arguments.
 | `legend.py` | the tactile legend plate and its text | `build_legend`, `classes_in_map` |
 | `parts.py` | one STL per layer for slicers, with a README | `build_parts`, `write_parts` |
 | `tactile_check.py` | readability-by-touch checks | `check_model` |
-| `describe.py` | plain-text description, including every automatic change | `describe`, `automatic_changes` |
+| `describe.py` | the reader's description and the operator's build notes | `describe`, `reader_text`, `notes_text`, `automatic_changes` |
 | `validate.py` | pixel check against the PDF | `validate` |
 | `preview.py`, `report.py` | images, CSV, SVG, JSON | |
 | `tuner.py` + `tuner_template.html` | interactive tuner: heights, switches, textures, shapes | `write_tuner` |
@@ -128,7 +128,7 @@ heights, minimum widths. Supporting a new map should normally need no code chang
 corners, smoothing, each generalisation step, and whether a class is shown at all have a
 default in the config and can be changed per build (`--settings`, `--set`, the tuner),
 without editing it. Settings are checked key by key, so a typo is an error. Each build
-writes `settings_used.toml` and lists its automatic changes in `description.txt`, so
+writes `settings_used.toml` and lists its automatic changes in `build_notes.txt`, so
 nothing happens without a trace. All settings: [SETTINGS.md](SETTINGS.md).
 
 **Switching a class off keeps the map whole.** A terrain class that is off (canopy, by
