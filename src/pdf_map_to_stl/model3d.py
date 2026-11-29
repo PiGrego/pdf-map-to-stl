@@ -25,12 +25,15 @@ from __future__ import annotations
 
 import math
 import struct
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 import shapely
 from manifold3d import CrossSection, FillRule, Manifold, Mesh, OpType
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
@@ -52,6 +55,9 @@ MIN_PRINT_AREA_MM2 = 0.05  # polygons smaller than this are numerical dust, not 
 # Writing the STL (printable_mesh): far below what a printer or a finger can resolve.
 MERGE_MM = 1e-4  # edges shorter than this are collapsed
 SEPARATE_MM = 0.002  # volumes that touch along an edge are moved at most this far apart there
+WELD_MM = 1e-5  # vertices closer than this are one vertex for a slicer that welds nearby vertices
+FIT_SCALE_STEP = 0.2  # narrow pieces: the pattern is tried this much smaller at each step
+FIT_SHIFTS = 4  # narrow pieces: positions of the pattern tried per pitch, in each direction
 LIFT_CUT_MM = 0.2  # slopes (relief): everything above this height moves up with its band
 
 
@@ -64,6 +70,37 @@ class Layer:
     z0_mm: float = 0.0  # bottom above the base plate (textures sit on their class)
     on: str = ""  # for textures: the class they belong to
     profile: str = "flat"  # objects: "flat" or "dome" (rounded, see object_solid)
+
+
+@dataclass
+class TextureUse:
+    """What the texture of one class became on the model, piece by piece
+    (``generalize.narrow_texture``). The legend, the description and the tactile check
+    use this, not the texture as set: they describe what the reader will feel."""
+
+    pattern: Texture  # the texture as set for the class
+    pieces: int = 0  # separate pieces of the class on the model
+    normal: int = 0  # pieces with the pattern as set
+    fitted: int = 0  # narrow pieces with the pattern moved or made smaller to fit
+    smooth: int = 0  # pieces with no pattern
+    smooth_area_mm2: float = 0.0
+    smooth_where: list = field(default_factory=list)  # [x, y] mm of the largest smooth pieces
+    scales: list = field(default_factory=list)  # size of each fitted pattern, as a share of the one set
+    smooth_at: str = ""  # smooth pieces: "full" (at the height of the class) or "lowered" (under it)
+    flat: bool = False  # a flat class whose height includes its texture: no room for the texture
+
+    @property
+    def smallest_scale(self) -> float:
+        return min(self.scales, default=1.0)
+
+    def shown(self, min_size_mm: float = 0.0) -> Texture | None:
+        """The pattern a reader finds on this map: the one set if any piece has it, else
+        the largest fitted one, else None (the class is smooth everywhere)."""
+        if self.normal:
+            return self.pattern
+        if self.fitted:
+            return scaled_texture(self.pattern, max(self.scales), min_size_mm)
+        return None
 
 
 @dataclass
@@ -84,6 +121,7 @@ class TactileModel:
     relief: list[tuple[BaseGeometry, float]] = field(default_factory=list)  # slopes: (area, lift in mm)
     scale_bar: dict = field(default_factory=dict)  # the scale bar: metres, length_mm, divisions, label, where
     qr: dict = field(default_factory=dict)  # the QR code of position point 1: link, x_mm, y_mm, size_mm
+    textures: dict = field(default_factory=dict)  # class -> TextureUse: what each texture became
 
     def tactile_layers(self) -> list[Layer]:
         """Terrain and object layers (the map's content, without textures and Braille)."""
@@ -277,15 +315,32 @@ def build_layers(
     layers = [_clip_layer(lyr, plate) for lyr in layers]
     layers = [lyr for lyr in layers if not lyr.geom.is_empty]
 
-    # Textures on top of the classes that have one (on the floor of recessed ones).
+    # Textures on top of the classes that have one (on the floor of recessed ones). The
+    # pattern grid is anchored to the map's own origin, so test tiles line up with each other.
+    origin = (-x0, -y0 + bottom)
+    textures: dict[str, TextureUse] = {}
     for layer in list(layers):
         pattern = cfg.texture(layer.cls)
-        if pattern is not None:
-            tex = texture_geometry(layer.geom, pattern)
-            levels = None if tex.is_empty else texture_levels(layer.height_mm, pattern, cfg)
-            if levels is not None:
-                layer.height_mm, z0, top = levels
-                layers.append(Layer(f"{layer.cls} texture", "texture", top, tex, z0_mm=z0, on=layer.cls))
+        if pattern is None:
+            continue
+        levels = texture_levels(layer.height_mm, pattern, cfg)
+        if levels is None:  # a flat class whose height includes its texture: no room for it
+            textures[layer.cls] = smooth_use(pattern, layer.geom, flat=True)
+            continue
+        tex, smooth, use = place_texture(layer.geom, pattern, cfg, origin)
+        textures[layer.cls] = use
+        if tex.is_empty:  # no piece can hold a pattern: the class keeps its full height, smooth
+            use.smooth_at = "full"
+            continue
+        layer.height_mm, z0, top = levels
+        if not smooth.is_empty:
+            if cfg.generalize.narrow_texture == "lowered" and cfg.heights_include_texture:
+                use.smooth_at = "lowered"
+            else:
+                use.smooth_at = "full"
+                if cfg.heights_include_texture:
+                    tex = unary_union([tex, smooth])  # smooth pieces rise to the full height of the class
+        layers.append(Layer(f"{layer.cls} texture", "texture", top, tex, z0_mm=z0, on=layer.cls))
     if m.scene.is_polygon and cfg.features.window_edge:
         # A raised line just outside a polygon window, so the edge of the map can be felt
         # (outside it the plate is flat, like paved ground).
@@ -355,7 +410,7 @@ def build_layers(
 
     return TactileModel(
         w, total_h, cfg.base_mm, scale, layers, plate, (0.0, bottom, w, bottom + h), dots, spec, " / ".join(lines), c,
-        report.as_dict(), positions, terraces, bar_info, qr_info,
+        report.as_dict(), positions, terraces, bar_info, qr_info, textures,
     )
 
 
@@ -471,47 +526,149 @@ def _cells_that_fit(width: float, spec: braille.BrailleSpec) -> int:
     return max(1, int((width - spec.dot_spacing_mm - spec.dot_diameter_mm) // spec.cell_spacing_mm) + 1)
 
 
-def _grid_points(inner: BaseGeometry, p: float) -> np.ndarray:
+def _grid_points(inner: BaseGeometry, p: float, ox: float = 0.0, oy: float = 0.0) -> np.ndarray:
     minx, miny, maxx, maxy = inner.bounds
-    xs = np.arange(math.floor(minx / p) * p + p / 2, maxx + p, p)
-    ys = np.arange(math.floor(miny / p) * p + p / 2, maxy + p, p)
+    xs = np.arange(math.floor((minx - ox) / p) * p + p / 2 + ox, maxx + p, p)
+    ys = np.arange(math.floor((miny - oy) / p) * p + p / 2 + oy, maxy + p, p)
     gx, gy = np.meshgrid(xs, ys)
     inside = shapely.contains_xy(inner, gx.ravel(), gy.ravel())
     return np.column_stack([gx.ravel()[inside], gy.ravel()[inside]])
 
 
-def texture_geometry(area: BaseGeometry, tex: Texture) -> BaseGeometry:
+def _elements(tex: Texture, pts) -> BaseGeometry:
+    """Dots or rings of ``tex`` centred on ``pts``."""
+    r = tex.size_mm / 2
+    if tex.kind == "dots":
+        return unary_union([Point(x, y).buffer(r, 4) for x, y in pts])
+    hole = max(r - tex.line_mm, 0.2)
+    return unary_union([Point(x, y).buffer(r, 8).difference(Point(x, y).buffer(hole, 8)) for x, y in pts])
+
+
+def texture_geometry(area: BaseGeometry, tex: Texture, origin: tuple[float, float] = (0.0, 0.0)) -> BaseGeometry:
     """Raised pattern inside ``area``, kept clear of its edges so the edge stays crisp.
-    The pattern grid is anchored to the model origin, so neighbouring pieces line up."""
+    The pattern grid is anchored to ``origin``: the map's own origin on the plate, so
+    neighbouring pieces and test tiles of the same map line up."""
     inner = area.buffer(-(tex.size_mm / 2 + 0.3))
     if inner.is_empty:
         return Polygon()
     p = tex.pitch_mm
+    ox, oy = origin
     if tex.kind in ("dots", "rings"):
-        pts = _grid_points(inner, p)
-        if not len(pts):
-            return Polygon()
-        r = tex.size_mm / 2
-        if tex.kind == "dots":
-            return unary_union([Point(x, y).buffer(r, 4) for x, y in pts])
-        hole = max(r - tex.line_mm, 0.2)
-        return unary_union([Point(x, y).buffer(r, 8).difference(Point(x, y).buffer(hole, 8)) for x, y in pts])
+        pts = _grid_points(inner, p, ox, oy)
+        return _elements(tex, pts) if len(pts) else Polygon()
     if tex.kind in ("lines", "waves"):
-        rot = affinity.rotate(inner, -tex.angle_deg, origin=(0, 0))
+        rot = affinity.rotate(inner, -tex.angle_deg, origin=(ox, oy))
         rminx, rminy, rmaxx, rmaxy = rot.bounds
-        ys = np.arange(math.floor(rminy / p) * p, rmaxy + p, p)
+        ys = np.arange(math.floor((rminy - oy) / p) * p + oy, rmaxy + p, p)
         if tex.kind == "lines":
             ridges = unary_union([box(rminx - 1, y, rmaxx + 1, y + tex.size_mm) for y in ys])
         else:
             xs = np.arange(rminx - 1, rmaxx + 1.25, 0.25)
             amp, wavelength = p / 4, 2 * p
             ridges = unary_union([
-                LineString(np.column_stack([xs, y + amp * np.sin(2 * np.pi * xs / wavelength)])).buffer(tex.size_mm / 2, 4)
+                LineString(np.column_stack([xs, y + amp * np.sin(2 * np.pi * (xs - ox) / wavelength)]))
+                .buffer(tex.size_mm / 2, 4)
                 for y in ys
             ])
-        ridges = affinity.rotate(rot.intersection(ridges), tex.angle_deg, origin=(0, 0))
+        ridges = affinity.rotate(rot.intersection(ridges), tex.angle_deg, origin=(ox, oy))
         return _drop_small(ridges, 2 * tex.size_mm**2)  # no stubs too short to feel
     raise ValueError(f"unknown texture kind {tex.kind!r}")
+
+
+def scaled_texture(tex: Texture, s: float, min_size_mm: float = 0.0) -> Texture:
+    """The same pattern ``s`` times smaller (pitch and size), at the same height: the
+    height still tells the class. Dots, rings and ridges, and the gaps between them, stay
+    at least ``min_size_mm`` wide (unless the pattern as set is already finer)."""
+    if s >= 1:
+        return tex
+    size = max(tex.size_mm * s, min(min_size_mm, tex.size_mm))
+    gap = min(min_size_mm, tex.pitch_mm - tex.size_mm)
+    pitch = max(tex.pitch_mm * s, size + gap)
+    return replace(tex, pitch_mm=round(pitch, 4), size_mm=round(size, 4))
+
+
+def _fit_scales(min_scale: float) -> list[float]:
+    scales, s = [1.0], 1.0
+    while s - FIT_SCALE_STEP > min_scale + 1e-9:
+        s = round(s - FIT_SCALE_STEP, 6)
+        scales.append(s)
+    if min_scale < 1:
+        scales.append(min_scale)
+    return scales
+
+
+def fit_texture(piece: BaseGeometry, pattern: Texture, cfg: Config,
+                origin: tuple[float, float] = (0.0, 0.0)) -> tuple[BaseGeometry, float]:
+    """A pattern for a piece too narrow to get one on the map's grid: first the same
+    pattern moved, then smaller ones down to ``generalize.narrow_texture_min_scale``; a
+    single dot or ring when only one fits. (pattern, its size as a share of the one set),
+    or an empty geometry when nothing fits."""
+    gen = cfg.generalize
+    scales = _fit_scales(gen.narrow_texture_min_scale)
+    for s in scales:
+        tex = scaled_texture(pattern, s, gen.narrow_texture_min_size_mm)
+        step = tex.pitch_mm / FIT_SHIFTS
+        best = Polygon()
+        for i in range(FIT_SHIFTS):
+            for j in range(FIT_SHIFTS if tex.kind in ("dots", "rings") else 1):
+                g = texture_geometry(piece, tex, (origin[0] + j * step, origin[1] + i * step))
+                if g.area > best.area:
+                    best = g
+        if not best.is_empty:
+            return best, s
+    tex = scaled_texture(pattern, scales[-1], gen.narrow_texture_min_size_mm)
+    if tex.kind in ("dots", "rings"):  # room for one element, but no grid position hits it
+        inner = piece.buffer(-(tex.size_mm / 2 + 0.3))
+        if not inner.is_empty:
+            c = inner.representative_point()
+            return _elements(tex, [(c.x, c.y)]), scales[-1]
+    return Polygon(), 1.0
+
+
+SMOOTH_EXAMPLES = 5  # smooth pieces whose place is listed (the largest)
+
+
+def smooth_use(pattern: Texture, area: BaseGeometry, flat: bool = False) -> TextureUse:
+    """A class with no pattern on any of its pieces."""
+    pieces = list(polygons(area))
+    return TextureUse(pattern, pieces=len(pieces), smooth=len(pieces), smooth_area_mm2=round(area.area, 1),
+                      smooth_where=_where(pieces), smooth_at="full", flat=flat)
+
+
+def _where(pieces: list) -> list[list[float]]:
+    biggest = sorted(pieces, key=lambda p: -p.area)[:SMOOTH_EXAMPLES]
+    return [[round(p.centroid.x, 1), round(p.centroid.y, 1)] for p in biggest]
+
+
+def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config,
+                  origin: tuple[float, float] = (0.0, 0.0)) -> tuple[BaseGeometry, BaseGeometry, TextureUse]:
+    """The texture of one class, piece by piece: the pattern on the map's grid; on pieces
+    it misses, a fitted pattern (``generalize.narrow_texture = "smaller"``). Returns the
+    pattern, the pieces left smooth, and what was done (``TextureUse``)."""
+    pieces = list(polygons(area))
+    use = TextureUse(pattern, pieces=len(pieces))
+    tex = texture_geometry(area, pattern, origin)
+    if tex.is_empty or not pieces:
+        has = np.zeros(len(pieces), dtype=bool)
+    else:
+        shapely.prepare(tex)
+        has = shapely.intersects(np.array(pieces, dtype=object), tex)
+    use.normal = int(has.sum())
+    extra, smooth = [], []
+    for piece in (p for p, h in zip(pieces, has) if not h):
+        g, s = fit_texture(piece, pattern, cfg, origin) if cfg.generalize.narrow_texture == "smaller" else (Polygon(), 1.0)
+        if g.is_empty:
+            smooth.append(piece)
+        else:
+            extra.append(g)
+            use.scales.append(s)
+    use.fitted = len(extra)
+    use.smooth = len(smooth)
+    use.smooth_area_mm2 = round(sum(p.area for p in smooth), 1)
+    use.smooth_where = _where(smooth)
+    if extra:
+        tex = unary_union([tex, *extra])
+    return tex, unary_union(smooth) if smooth else Polygon(), use
 
 
 # ----------------------------------------------------------------------------- solid
@@ -649,13 +806,22 @@ def _recess_fills(t: TactileModel) -> list[Manifold]:
     return fills
 
 
+def _near_pairs(pos: np.ndarray, tol: float) -> np.ndarray:
+    """Pairs of vertex indices closer than ``tol`` (same position included)."""
+    if len(pos) < 2:
+        return np.zeros((0, 2), dtype=np.int64)
+    return cKDTree(pos).query_pairs(tol, output_type="ndarray")
+
+
 def _separate_touching(pos: np.ndarray, tri: np.ndarray, step: float) -> tuple[np.ndarray, int]:
-    """Move every vertex that shares its float32 position with another vertex a little
-    toward the middle of its own triangles. manifold3d keeps volumes that touch along an
-    edge (two areas meeting at one corner) apart with such duplicate vertices; an STL
-    reader merges them by position, and the edge would then belong to 4 faces."""
-    _, inv, counts = np.unique(pos.astype(np.float32), axis=0, return_inverse=True, return_counts=True)
-    shared = counts[inv.reshape(-1)] > 1
+    """Move every vertex that shares its float32 position with another vertex, or lies
+    closer than ``WELD_MM`` to one, a little toward the middle of its own triangles.
+    manifold3d keeps volumes that touch along an edge (two areas meeting at one corner)
+    apart with such duplicate vertices; an STL reader merges them by position (a slicer
+    may also weld nearby ones), and the edge would then belong to 4 faces."""
+    used = np.unique(tri)
+    shared = np.zeros(len(pos), dtype=bool)
+    shared[used[_near_pairs(pos[used].astype(np.float32).astype(np.float64), WELD_MM).ravel()]] = True
     if not shared.any():
         return pos, 0
     near = tri[shared[tri].any(axis=1)]  # triangles around the shared vertices
@@ -676,20 +842,43 @@ def _separate_touching(pos: np.ndarray, tri: np.ndarray, step: float) -> tuple[n
     return out, len(v)
 
 
+def _collapse_short_edges(pos: np.ndarray, tri: np.ndarray, tol: float) -> tuple[np.ndarray, int]:
+    """Merge the two ends of every edge shorter than ``tol`` (in float32), as a slicer that
+    welds nearby vertices would, and drop the triangles that become slivers. Such edges
+    can survive ``simplify`` along sharp features. Returns the triangles and how many
+    edges were collapsed."""
+    p32 = pos.astype(np.float32).astype(np.float64)
+    e = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1), axis=0)
+    short = e[np.linalg.norm(p32[e[:, 0]] - p32[e[:, 1]], axis=1) < tol]
+    if not len(short):
+        return tri, 0
+    n = len(pos)
+    graph = coo_matrix((np.ones(len(short)), (short[:, 0], short[:, 1])), shape=(n, n))
+    _, group = connected_components(graph, directed=False)
+    first = np.full(group.max() + 1, n)
+    np.minimum.at(first, group, np.arange(n))
+    t = first[group][tri]
+    keep = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])
+    return t[keep], len(short)
+
+
 def printable_mesh(solid: Manifold, rounds: int = 3) -> tuple[Manifold, int]:
     """The solid as it can be written to STL (float32) and read back closed by any program.
 
-    Collapses edges shorter than ``MERGE_MM``, moves apart the duplicate vertices where two
-    volumes touch along an edge (``SEPARATE_MM``), and rebuilds the solid from the float32
-    coordinates, until no two vertices share a position. Returns the solid and how many
-    vertices were moved. If a rebuild fails, the solid is returned as it was."""
+    Collapses edges shorter than ``MERGE_MM`` (and, in float32, shorter than ``WELD_MM``),
+    moves apart the duplicate vertices where two volumes touch along an edge
+    (``SEPARATE_MM``), and rebuilds the solid from the float32 coordinates, until no two
+    vertices share a position or lie closer than ``WELD_MM``. Returns the solid and how many
+    vertices were moved or merged. If a rebuild fails, the solid is returned as it was."""
     moved = 0
     s = solid.simplify(MERGE_MM)
     for _ in range(rounds):
         m = s.to_mesh64()
         pos = np.asarray(m.vert_properties)[:, :3].astype(np.float64)
         tri = np.asarray(m.tri_verts, dtype=np.int64)
+        tri, collapsed = _collapse_short_edges(pos, tri, WELD_MM)
         pos, n = _separate_touching(pos, tri, SEPARATE_MM)
+        n += collapsed
         if n == 0:
             return s, moved
         moved += n
@@ -702,9 +891,18 @@ def printable_mesh(solid: Manifold, rounds: int = 3) -> tuple[Manifold, int]:
 
 def open_edges(tri_xyz: np.ndarray) -> int:
     """Edges not shared by exactly two triangles, after merging vertices by position as an
-    STL reader does (0 = closed, watertight)."""
-    _, inv = np.unique(tri_xyz.reshape(-1, 3), axis=0, return_inverse=True)
+    STL reader does, and welding those closer than ``WELD_MM`` as some slicers do
+    (0 = closed, watertight)."""
+    uniq, inv = np.unique(tri_xyz.reshape(-1, 3), axis=0, return_inverse=True)
+    inv = inv.reshape(-1)
+    pairs = _near_pairs(uniq, WELD_MM)
+    if len(pairs):
+        n = len(uniq)
+        graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
+        _, group = connected_components(graph, directed=False)
+        inv = group[inv]
     f = inv.reshape(-1, 3)
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]  # welded to a sliver: gone
     e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
     _, n = np.unique(e, axis=0, return_counts=True)
     return int((n != 2).sum())

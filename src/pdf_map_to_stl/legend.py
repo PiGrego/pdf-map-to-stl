@@ -22,7 +22,7 @@ from shapely.ops import unary_union
 
 from . import braille
 from .compose import Classified
-from .config import Config
+from .config import Config, Texture
 from .i18n import num, t
 from .model3d import (
     EDGE_PAD_MM,
@@ -78,7 +78,17 @@ def _sample(cls: str, cfg: Config, x0: float, cy: float):
     return box(x0, cy - width / 2, x0 + SWATCH_W_MM, cy + width / 2), None
 
 
-def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TITLE) -> TactileModel:
+def shown_pattern(cfg: Config, cls: str, textures: dict | None = None) -> Texture | None:
+    """The pattern a class has: as it came out on the map when ``textures`` (the model's
+    ``TextureUse`` per class) knows it, otherwise as set."""
+    use = textures.get(cls) if textures else None
+    return use.shown(cfg.generalize.narrow_texture_min_size_mm) if use is not None else cfg.texture(cls)
+
+
+def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TITLE,
+                 textures: dict | None = None) -> TactileModel:
+    """The tactile legend. With ``textures`` (from the map's model) each sample has the
+    texture the reader finds on that map: none if no piece of the class has one there."""
     if title is None:
         title = t("legend.title")
     spec = cfg.braille
@@ -114,7 +124,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         geom = unary_union(samples[cls])
         area = Layer(cls, tc.role, tc.height_mm, geom, profile=tc.profile)
         layers.append(area)
-        pattern = cfg.texture(cls)
+        pattern = shown_pattern(cfg, cls, textures)
         if pattern is not None:
             tex = texture_geometry(geom, pattern)
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
@@ -142,10 +152,10 @@ def _layout(n: int, cfg: Config, title: str) -> tuple[list[str], float, int, int
     return title_lines, title_h, n_cols, n_rows
 
 
-def feel(cfg: Config, cls: str) -> str:
-    """How a class feels, in words."""
+def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
+    """How a class feels, in words (with ``textures``: as it came out on the map)."""
     tc = cfg.classes[cls]
-    pattern = cfg.texture(cls)
+    pattern = shown_pattern(cfg, cls, textures)
     tex = t("legend.with", pattern=pattern.describe()) if pattern else t("legend.smooth")
     if tc.role == "object":
         shape = cfg.shape(cls)

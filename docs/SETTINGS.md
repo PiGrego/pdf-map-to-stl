@@ -236,9 +236,25 @@ direction, 0 = east-west), `line_mm` (ring wall). Add your own as `[texture.my_n
 a settings file and use it with `texture = "my_name"`.
 
 Textures keep half their size plus 0.3 mm away from the edge of their area (0.9 mm for
-the dots), so the edge stays crisp, and
-their grid is anchored to the plate, so neighbouring pieces line up. Pieces of ridge too
-short to feel are dropped. On a recessed area (water) the texture stands on the floor.
+the dots), so the edge stays crisp. Their grid is anchored to the map's own origin, so
+neighbouring pieces line up, and so do test tiles of the same map (`--region`). Pieces of
+ridge too short to feel are dropped. On a recessed area (water) the texture stands on the
+floor.
+
+**Narrow pieces.** A piece of an area can be too narrow for its texture: the grid misses
+it, or there is no room for a whole dot, ring or ridge. What happens then is
+`generalize.narrow_texture` (below). With the default, the same pattern is first moved
+to fit the piece, then made smaller step by step (pitch and size, never below
+`narrow_texture_min_scale` and `narrow_texture_min_size_mm`), at the same height, so the
+height still tells the class. A piece where even the smallest pattern does not fit stays
+smooth, at the full height of its class. If no piece of a class gets a pattern, the whole
+class stays at its full height, smooth (with every value of the setting).
+
+The legend, `description.txt` and the tactile check describe the textures as they came
+out on the map: a class smooth everywhere has a smooth legend sample, and the description
+says how many pieces have a smaller pattern or none, and where (`report.json`,
+`textures`). With `output.heights_include_texture`, a flat class (height 0) has no room for
+a texture: it is smooth, and the description says so.
 
 ### `[smoothing]`: how outlines are drawn
 
@@ -280,6 +296,12 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `merge_gap_mm` | `3.0` | |
 | `widen_objects` | `true` | lines and small objects are widened to their class `min_width_mm`; `false` = drawn width |
 | `min_area_mm2` | `0.4` | pieces smaller than this are dropped (too small to feel or print) |
+| `narrow_texture` | `"smaller"` | a piece of a textured area too narrow for its texture: `"smaller"` = the pattern moved or made smaller to fit, and smooth at the full height of its class if even that does not fit; `"full_height"` = smooth, at the full height of its class; `"lowered"` = smooth, at the height of the area under the texture (as before 29 November 2026: it can feel like a lower class, and the tactile check reports it) |
+| `narrow_texture_min_scale` | `0.6` | the smallest pattern, as a share of its pitch and size (forest rings: 1.44 mm every 2.4 mm) |
+| `narrow_texture_min_size_mm` | `0.8` | dots, rings and ridges of a smaller pattern, and the gaps between them, stay at least this wide, so they can be printed |
+
+Whether smaller patterns are still told apart from open-land dots and from Braille has
+to be checked by touch (tester list T7 and T8 of the 27 November evaluation).
 
 ### `[tactile]`: the tactile check
 
@@ -297,6 +319,12 @@ The check also reports **narrow passages**: lower ground narrower than `min_gap_
 between raised parts of different classes (a wall next to a strip of grass), at least
 `min_height_step_mm` below them. A finger cannot follow such a passage. Same-class gaps
 are counted as narrow gaps, not here.
+
+It compares textures as they came out on the map, not as set: two neighbouring classes
+whose textures are both missing feel the same. It also counts the pieces of textured
+areas that came out smooth (`smooth_textures` in `report.json`); with
+`generalize.narrow_texture = "lowered"` they stand lower than their class, and the check
+reports them as a problem.
 
 ### `[recognition]`: other exports of a map
 
@@ -329,7 +357,7 @@ A low result means something is wrong with the input, not with the map.
 |---|---|---|
 | `width_mm` | `"auto"` | printed width of the map in mm; `"auto"` = the suggested size (`[size]`); `--width` and `--scale` override it |
 | `base_mm` | `2.2` | base plate thickness; recesses always leave 0.4 mm of plate (2.2 + buildings 2.4 = 4.6 mm) |
-| `heights_include_texture` | `true` | a class height is the top of its texture: open land at 0.6 mm is a surface at 0.1 mm with 0.5 mm dots on it; `false`: the texture stands on the area |
+| `heights_include_texture` | `true` | a class height is the top of its texture: open land at 0.6 mm is a surface at 0.1 mm with 0.5 mm dots on it; `false`: the texture stands on the area (`config/isom_detailed.toml` uses `false`: its levels are those of the areas) |
 | `language` | `"it"` | language of the Braille, the legend, `description.txt`, `legend.txt`, the pages and the messages: `"it"` (Italian) or `"en"` (English); `--lang` on the command line. Texts are in `src/pdf_map_to_stl/locales/` |
 | `top_skin_mm` | `0.6` | per-layer parts: each area owns this much of the plate under it |
 | `north_height_mm` | `1.0` | height of the north symbols |
@@ -345,9 +373,16 @@ Fixed layout, not settings: 5 mm margins, north symbols 7 × 20 mm, legend sampl
 
 Fixed, not settings, because they are far below what a printer or a finger resolves:
 before an STL is written, edges shorter than 0.0001 mm are collapsed, and where two
-volumes touch along an edge (two areas meeting at one corner) they are moved up to
-0.002 mm apart, so the file is closed (watertight) for every program that reads it.
-`report.json` gives `open_edges` (0 = closed) and `separated_vertices` for each STL.
+volumes touch along an edge (two areas meeting at one corner), or have corners closer
+than 0.00001 mm, they are moved up to 0.002 mm apart. So the file is closed (watertight)
+for every program that reads it, also for slicers that weld corners closer than that.
+`report.json` gives `open_edges` (0 = closed, counted with that welding) for the model,
+the legend and every file in `parts/` and `legend_parts/`, and `separated_vertices` for
+the model and the legend; the build warns about any file that is not closed.
+
+Fixed, not settings, for the same reason: on a piece too narrow for its texture
+(`generalize.narrow_texture`), the pattern is tried in 4 × 4 positions per pitch (4 for
+ridges) and 0.2 smaller at each step.
 
 ### `[braille]`: Braille size
 

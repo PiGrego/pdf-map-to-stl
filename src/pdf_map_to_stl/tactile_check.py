@@ -52,8 +52,11 @@ def _examples(spots: list[Polygon]) -> list[list[float]]:
     return [[round(p.centroid.x, 1), round(p.centroid.y, 1)] for p in biggest]
 
 
-def _texture_key(cfg: Config, cls: str):
-    tex = cfg.texture(cls)
+def _texture_key(t: TactileModel, cfg: Config, cls: str):
+    """What the texture of a class feels like: as built on the model when the model
+    knows it (``TactileModel.textures``), otherwise as set."""
+    use = t.textures.get(cls)
+    tex = use.shown(cfg.generalize.narrow_texture_min_size_mm) if use is not None else cfg.texture(cls)
     return None if tex is None else (tex.kind, tex.pitch_mm, tex.size_mm, tex.angle_deg)
 
 
@@ -82,7 +85,7 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
     step_lines = []
     for i, a in enumerate(terrain):
         for b in terrain[i + 1 :]:
-            if abs(a.height_mm - b.height_mm) >= step or _texture_key(cfg, a.cls) != _texture_key(cfg, b.cls):
+            if abs(a.height_mm - b.height_mm) >= step or _texture_key(t, cfg, a.cls) != _texture_key(t, cfg, b.cls):
                 continue
             edge = a.geom.boundary.intersection(b.geom.buffer(0.05))
             if edge.length > 1.0:
@@ -121,12 +124,14 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
         "low_steps": {"count": len(low_steps), "pairs": low_steps},
         "hidden_objects": block(hidden),
         "small_areas": block(small),
+        "smooth_textures": _smooth_textures(t),
         "total_height_mm": round(t.base_mm + max_top, 2),
         "orientation_corner_mm": round(t.corner_mm, 1),
         "braille_title": t.title,
     }
     summary["ok"] = all(summary[k]["count"] == 0
-                        for k in ("thin_parts", "narrow_gaps", "narrow_passages", "low_steps", "hidden_objects"))
+                        for k in ("thin_parts", "narrow_gaps", "narrow_passages", "low_steps", "hidden_objects")
+                        ) and summary["smooth_textures"]["lowered"] == 0
     problems = {
         "thin_parts": unary_union([p for ps in thin.values() for p in ps]) if thin else Polygon(),
         "narrow_gaps": unary_union([p for ps in narrow.values() for p in ps] + passages),
@@ -135,6 +140,21 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
         "small_areas": unary_union([p for ps in small.values() for p in ps]) if small else Polygon(),
     }
     return CheckResult(summary, problems)
+
+
+def _smooth_textures(t: TactileModel) -> dict:
+    """Pieces of textured areas that came out with no texture (too narrow for one, or a
+    flat class with no room for it). Those standing lower than their class
+    (``generalize.narrow_texture = "lowered"``) can feel like another class: a problem."""
+    uses = {cls: u for cls, u in sorted(t.textures.items()) if u.smooth}
+    return {
+        "count": sum(u.smooth for u in uses.values()),
+        "lowered": sum(u.smooth for u in uses.values() if u.smooth_at == "lowered"),
+        "by_class": {cls: u.smooth for cls, u in uses.items()},
+        "area_mm2": round(sum(u.smooth_area_mm2 for u in uses.values()), 1),
+        "fitted": {cls: u.fitted for cls, u in sorted(t.textures.items()) if u.fitted},
+        "examples_mm": [p for u in uses.values() for p in u.smooth_where][:MAX_EXAMPLES],  # the largest of each class
+    }
 
 
 def _cross_class_passages(layers, terrain, narrow: dict, gap: float, step: float) -> list[Polygon]:
@@ -169,6 +189,10 @@ def summary_lines(s: dict) -> list[str]:
         t("check.hidden", mm=num(r["min_height_step_mm"]), n=s["hidden_objects"]["count"]),
         t("check.small", mm2=num(r["min_symbol_area_mm2"]), n=s["small_areas"]["count"]),
     ]
+    smooth = s.get("smooth_textures", {})
+    if smooth.get("count"):
+        out.append(t("check.smooth_lowered" if smooth["lowered"] else "check.smooth",
+                     n=smooth["count"], area=num(smooth["area_mm2"], ".0f")))
     for p in s["low_steps"]["pairs"]:
         out.append(t("check.pair", a=p["a"], b=p["b"], step=num(p["step_mm"]), edge=num(p["shared_edge_mm"])))
     return out
