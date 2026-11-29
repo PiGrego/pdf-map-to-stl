@@ -14,6 +14,13 @@ htmlcov/
 !.vscode/launch.json
 outputs/*
 !outputs/.gitkeep
+# kept on this computer only: private maps and project notes
+maps/*
+!maps/README.md
+notes/
+# third-party documents kept next to the sample map, never committed
+samples/tactile_guidebook.pdf
+samples/isom2000_symbols_italian_edition.pdf
 output/
 build/
 dist/
