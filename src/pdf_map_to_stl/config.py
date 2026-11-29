@@ -42,6 +42,7 @@ SHAPES = ("dot", "ring", "cross")  # standard symbols; "" or "as_drawn" = as on 
 TEXTURE_KINDS = ("dots", "rings", "lines", "waves")
 JOINS = ("round", "mitre", "bevel")
 CAPS = ("round", "flat", "square")
+NARROW_TEXTURE = ("smaller", "full_height", "lowered")
 
 
 @dataclass(frozen=True)
@@ -229,6 +230,13 @@ class Generalize:
     merge_gap_mm: float = 3.0
     widen_objects: bool = True  # widen lines and small objects to their class min_width_mm
     min_area_mm2: float = 0.4  # drop pieces smaller than this (cannot be felt or printed)
+    # A piece of a textured area too narrow for its texture: "smaller" (a smaller pattern,
+    # moved to fit; if even that does not fit, as "full_height"), "full_height" (smooth, at
+    # the full height of its class) or "lowered" (smooth, at the height of the area under
+    # the texture: the behaviour before 29 November 2026).
+    narrow_texture: str = "smaller"
+    narrow_texture_min_scale: float = 0.6  # the smallest pattern: this share of its pitch and size
+    narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
 
 
 @dataclass(frozen=True)
@@ -567,6 +575,13 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         raise ValueError(f"smoothing: line_join is one of {JOINS}, line_cap one of {CAPS}")
     if out.width_mm != "auto" and not isinstance(out.width_mm, (int, float)):
         raise ValueError(f"output.width_mm is a number of mm or \"auto\", not {out.width_mm!r}")
+    generalize_rules = _section(Generalize, data.get("generalize", {}), "generalize")
+    if generalize_rules.narrow_texture not in NARROW_TEXTURE:
+        raise ValueError(f"generalize.narrow_texture must be one of {NARROW_TEXTURE}, "
+                         f"not {generalize_rules.narrow_texture!r}")
+    if not 0 < generalize_rules.narrow_texture_min_scale <= 1:
+        raise ValueError("generalize.narrow_texture_min_scale is a share between 0 and 1, "
+                         f"not {generalize_rules.narrow_texture_min_scale!r}")
     return Config(
         width_mm=0.0 if out.width_mm == "auto" else float(out.width_mm),
         base_mm=float(out.base_mm),
@@ -578,7 +593,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         braille=_braille(data.get("braille", {})),
         features=_section(Features, data.get("features", {}), "features"),
         smoothing=smoothing,
-        generalize=_section(Generalize, data.get("generalize", {}), "generalize"),
+        generalize=generalize_rules,
         size=_section(SizeRules, data.get("size", {}), "size"),
         position=_position(data.get("position", {})),
         relief=_relief(data.get("relief", {})),

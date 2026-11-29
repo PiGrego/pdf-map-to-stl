@@ -13,6 +13,7 @@
 [output]
 width_mm = "auto"         # printed map width in mm; "auto" = the suggested size
 base_mm = 2.0             # base plate thickness
+heights_include_texture = false  # the class heights below are of the areas; textures stand on them ("level 0: ridges")
 orientation_corner_mm = 8.0  # the top-right corner is cut off so the reader finds "up"; 0 = no cut
 title = "auto"            # Braille title at the top left: "auto" = map file name, "" = none
 map_scale = 0             # map scale denominator (e.g. 4000) for the text description; 0 = unknown

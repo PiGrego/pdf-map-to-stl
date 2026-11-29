@@ -119,6 +119,13 @@ merge_close_objects = true # merge objects closer than merge_gap_mm (double wall
 merge_gap_mm = 3.0
 widen_objects = true      # widen lines and small objects to their class min_width_mm
 min_area_mm2 = 0.4        # drop pieces smaller than this (cannot be felt or printed)
+# A piece of a textured area too narrow for its texture: "smaller" = the pattern moved or
+# made smaller to fit (if even that does not fit: as "full_height"); "full_height" = smooth,
+# at the full height of its class; "lowered" = smooth, at the height of the area under the
+# texture (as before 29 November 2026; it can feel like a lower class).
+narrow_texture = "smaller"
+narrow_texture_min_scale = 0.6    # the smallest pattern: this share of its pitch and size
+narrow_texture_min_size_mm = 0.8  # dots, rings, ridges and the gaps between them stay at least this wide
 
 # ---------------------------------------------------------------- tactile check
 # Thresholds of the tactile check, and the targets of generalisation. Starting values

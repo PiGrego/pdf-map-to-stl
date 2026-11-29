@@ -14,7 +14,7 @@ from pathlib import Path
 from .compose import Classified
 from .config import Config
 from .i18n import num, t
-from .legend import classes_in_model, feel
+from .legend import classes_in_model, feel, shown_pattern
 from .model3d import TactileModel
 from .scene import PT_TO_MM
 from .tactile_check import summary_lines
@@ -63,12 +63,14 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
                else _name(cfg, s) for s in sorted(hidden)]
         lines.append(t("describe.not_shown", names=", ".join(off)))
 
-    # Textures and symbols.
-    textured = [f"{_name(cfg, c)}: {cfg.texture(c).describe()}" for c in sorted(shown) if cfg.texture(c)]
+    # Textures (as they came out on the map) and symbols.
+    patterns = {c: shown_pattern(cfg, c, tm.textures) for c in sorted(shown)}
+    textured = [f"{_name(cfg, c)}: {p.describe()}" for c, p in patterns.items() if p]
     if not f.textures:
         lines.append(t("describe.textures_off"))
     elif textured:
         lines.append(t("describe.textures", list="; ".join(textured)))
+    lines += narrow_texture_lines(cfg, tm)
     counts = Counter(c.cls for c in items if c.role == "object")
     standard = [t("describe.standard_item", name=_name(cfg, c), size=num(cfg.classes[c].size_mm),
                   shape=t(f"shape.{cfg.shape(c)}"), count=counts[c])
@@ -107,6 +109,48 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
     steps.append(t("describe.min_area", mm2=num(gen.min_area_mm2)))
     lines.append(t("describe.generalisation", steps="; ".join(steps)))
     return lines
+
+
+def _points(pts: list) -> str:
+    return "; ".join(t("describe.xy", x=num(x), y=num(y)) for x, y in pts)
+
+
+def narrow_texture_lines(cfg: Config, tm: TactileModel) -> list[str]:
+    """For the operator: which textured areas have pieces with a fitted pattern or none,
+    and the setting behind it (``generalize.narrow_texture``)."""
+    gen, lines, items = cfg.generalize, [], []
+    flat = [_name(cfg, c) for c, u in sorted(tm.textures.items()) if u.flat]
+    if flat:
+        lines.append(t("describe.flat_texture", names=", ".join(flat)))
+    for cls, u in sorted(tm.textures.items()):
+        if u.flat or not (u.fitted or u.smooth):
+            continue
+        parts = []
+        if u.fitted and u.smallest_scale < 1:
+            parts.append(t("describe.narrow_fitted", n=u.fitted, pct=num(100 * u.smallest_scale, ".0f")))
+        elif u.fitted:
+            parts.append(t("describe.narrow_moved", n=u.fitted))
+        if u.smooth:
+            parts.append(t("describe.narrow_smooth", n=u.smooth, where=t(f"describe.smooth_{u.smooth_at or 'full'}"),
+                           area=num(u.smooth_area_mm2, ".0f"), points=_points(u.smooth_where[:3])))
+        items.append(t("describe.narrow_item", name=_name(cfg, cls), n=u.pieces, parts=", ".join(parts)))
+    if items:
+        lines.append(t("describe.narrow", mode=gen.narrow_texture, list="; ".join(items)))
+    return lines
+
+
+def narrow_note(cfg: Config, tm: TactileModel, cls: str) -> str:
+    """For the reader, after a legend line: pieces whose texture differs from the legend."""
+    u = tm.textures.get(cls)
+    if u is None or u.flat or not (u.normal or u.fitted):
+        return ""  # one feel everywhere (the legend line already says it)
+    out = ""
+    if u.fitted and u.normal and u.smallest_scale < 1:  # a moved pattern feels the same: nothing to say
+        out += t("describe.note_fitted", n=u.fitted)
+    if u.smooth:
+        out += t("describe.note_smooth_lowered" if u.smooth_at == "lowered" else "describe.note_smooth_full",
+                 n=u.smooth, mm=num(u.pattern.height_mm))
+    return out
 
 
 def position_lines(tm: TactileModel, geo_check: list[str]) -> list[str]:
@@ -184,7 +228,8 @@ def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: lis
     areas = {lyr.cls: lyr.geom.area for lyr in tm.tactile_layers()}
     for cls in classes:
         share = t("describe.share", pct=num(100 * areas[cls] / map_area, ".0f")) if cfg.classes[cls].role == "terrain" else ""
-        lines.append(t("describe.legend_line", label=cfg.classes[cls].legend_label, feel=feel(cfg, cls), share=share))
+        lines.append(t("describe.legend_line", label=cfg.classes[cls].legend_label, feel=feel(cfg, cls, tm.textures),
+                       share=share, narrow=narrow_note(cfg, tm, cls)))
 
     if items is not None:
         lines += ["", t("describe.changes_heading")]
@@ -194,8 +239,9 @@ def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: lis
     if check["ok"]:
         lines.append(t("describe.all_passed"))
     lines += summary_lines(check)
-    examples = [(k, check[k]["examples_mm"]) for k in ("thin_parts", "narrow_gaps", "narrow_passages", "hidden_objects")
-                if check[k]["count"]]
+    examples = [(k, check[k]["examples_mm"]) for k in ("thin_parts", "narrow_gaps", "narrow_passages", "hidden_objects",
+                                                      "smooth_textures")
+                if check.get(k, {}).get("count")]
     if examples:
         lines.append(t("describe.examples"))
         for k, pts in examples:

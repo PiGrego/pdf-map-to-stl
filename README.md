@@ -122,6 +122,9 @@ python -m venv .venv
 Below, `pdf-map-to-stl` means `.venv\Scripts\pdf-map-to-stl` (or just `pdf-map-to-stl`
 after `.venv\Scripts\activate`).
 
+Put your own maps in `maps/`: Git ignores that folder (except its README), so they stay
+on your computer.
+
 **Language.** Everything a reader touches or hears (the Braille on the plates, the
 legend, `description.txt`) and every page and message is in Italian by default, or in
 English with `--lang en` (`output.language`). Braille follows the code of the language:

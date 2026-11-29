@@ -149,7 +149,7 @@ def write_parts(parts: list[Part], folder: Path, title: str) -> list[dict]:
         name = f"{i:02d}_{p.name}.stl"
         info = write_stl(p.solid, folder / name)
         rows.append({"file": name, "kind": p.kind, "top_mm": round(p.z_top_mm, 2), "note": p.note,
-                     "colour": p.colour, "volume_mm3": info["volume_mm3"]})
+                     "colour": p.colour, "volume_mm3": info["volume_mm3"], "open_edges": info["open_edges"]})
     (folder / "README.txt").write_text(_readme(rows, title), encoding="utf-8")
     return rows
 

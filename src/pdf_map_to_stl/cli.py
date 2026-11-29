@@ -202,6 +202,8 @@ def _run(a: argparse.Namespace) -> None:
     print(tr("cli.settings_written", path=out / "settings_used.toml"))
     problems = [f"{c[k]['count']} {tr(f'check.{k}')}" for k in ("thin_parts", "narrow_gaps", "narrow_passages",
                                                                  "low_steps", "hidden_objects") if c[k]["count"]]
+    if c.get("smooth_textures", {}).get("lowered"):
+        problems.append(f"{c['smooth_textures']['lowered']} {tr('check.smooth_textures_lowered')}")
     print(tr("check.summary", problems=", ".join(problems)) if problems else tr("check.passed"))
     print(tr("cli.tuner", path=out / "tuner.html"))
     if r["validation"]:

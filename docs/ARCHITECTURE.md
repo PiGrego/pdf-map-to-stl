@@ -151,7 +151,11 @@ them, textures sit on their area, recesses own their floor.
 
 **Readable by touch, by design.** Default heights sit on levels 0.5 mm apart, and
 classes that share a level get a raised texture, so no two touching areas feel the
-same. Walkable ground is low, barriers are high, water is recessed. The thresholds in
+same. Walkable ground is low, barriers are high, water is recessed. A piece too narrow
+for its texture gets the pattern moved or made smaller, or else stands smooth at the full
+height of its class (`generalize.narrow_texture`); the model records what each texture
+became (`TextureUse`), and the legend, the description and the check use that record,
+never the settings alone, so they describe what the reader will feel. The thresholds in
 `[tactile]` (1 mm features, 3 mm gaps, 0.5 mm steps) are common tactile-graphics
 starting values; they should be confirmed with readers.
 

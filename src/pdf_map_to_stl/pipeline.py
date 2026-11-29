@@ -16,7 +16,7 @@ calls them in order and writes outputs.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from . import i18n
@@ -219,7 +219,8 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
         out.append(i18n.t("pipeline.warn_checked", pct=pct(share, ".0%"), min=pct(cfg.validate.min_checked_share, ".0%")))
     for s in stls:
         if s.get("open_edges"):
-            out.append(i18n.t("pipeline.warn_open_edges", n=s["open_edges"]))
+            out.append(i18n.t("pipeline.warn_open_edges_file", file=s["file"], n=s["open_edges"]) if "file" in s
+                       else i18n.t("pipeline.warn_open_edges", n=s["open_edges"]))
     return out
 
 
@@ -259,7 +260,7 @@ def build(o: BuildOptions) -> dict:
     relief = find_relief(m, cfg) if cfg.relief.enabled else None
     t = build_layers(m, cfg, o.region_mm, title, o.geo, relief)
     stl, parts = _write_model(t, o.out, "model", "parts", cfg)
-    legend = build_legend(classes_in_model(t, cfg), cfg)
+    legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures)  # as the textures came out on the map
     legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg)
 
     # 6. Can it be read by touch?
@@ -315,6 +316,7 @@ def build(o: BuildOptions) -> dict:
             "levels": relief.levels, "lines": relief.lines, "ticks": relief.ticks, "note": relief.note,
             "lift_mm": [round(dz, 3) for _, dz in t.relief]},
         "layers": layer_summary(t),
+        "textures": {cls: asdict(use) for cls, use in sorted(t.textures.items())},
         "stl": stl,
         "parts": parts,
         "legend_stl": legend_stl,
@@ -324,7 +326,7 @@ def build(o: BuildOptions) -> dict:
         "settings": cfg.sources,
         "validation": validation,
         "unclassified": [r for r in inventory if r["class"] == "unclassified"],
-        "warnings": input_warnings(validation, cfg, [stl, legend_stl], inventory),
+        "warnings": input_warnings(validation, cfg, [stl, legend_stl, *parts, *legend_parts], inventory),
         "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note},
         "seconds": round(time.perf_counter() - t0, 2),
     }
