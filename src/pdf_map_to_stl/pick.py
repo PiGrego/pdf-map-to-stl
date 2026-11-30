@@ -3,13 +3,15 @@
 Drag a rectangle, or click the corners of a polygon, on the page (or type the values);
 or choose "Fixed size": a plate of a given size (a printer bed) at a given scale, placed
 with a click. The page shows the ``--crop`` values (mm from the page's top-left corner)
-and the full ``build`` command to run.
+and the full ``build`` command to run. In the app (``app.py``) the same page builds the
+plate itself instead of showing a command.
 """
 
 from __future__ import annotations
 
 import base64
 import json
+from dataclasses import replace
 from importlib import resources
 from pathlib import Path
 
@@ -23,29 +25,55 @@ from .scene import PT_TO_MM, read_map_scale
 PREVIEW_LONG_SIDE_PX = 2400
 
 
-def write_picker(pdf: Path, out_html: Path, page_number: int = 0) -> None:
+def _margins_by_details() -> dict[str, list[float]]:
+    """The usual top and bottom margins (mm) of a plate, for each choice of what is on it
+    besides the map: key "TNB" with 1 or 0 for the Braille title, the north symbols and
+    the scale bar. The page uses them to size a fixed plate's window."""
+    lang = i18n.language()  # chosen by the caller (--lang); loading the config would reset it
+    cfg = load_config()
+    i18n.set_language(lang)
+    out = {}
+    for title in (1, 0):
+        for north in (1, 0):
+            for bar in (1, 0):
+                c = replace(cfg, features=replace(cfg.features, north_symbol=bool(north), scale_bar=bool(bar)))
+                m = margins(c, 1000.0, "title" if title else "", metres_per_mm=1.0)
+                out[f"{title}{north}{bar}"] = [round(m.top, 2), round(m.bottom, 2)]
+    return out
+
+
+def picker_data(pdf: Path, page_number: int = 0) -> dict:
+    """What the page needs to know about the map page (``PAGE`` in the template)."""
     with pymupdf.open(pdf) as doc:
         page = doc[page_number]
         r = page.rect
         zoom = PREVIEW_LONG_SIDE_PX / max(r.width, r.height)
         png = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False).tobytes("png")
         pages = len(doc)
-    lang = i18n.language()  # chosen by the caller (--lang); loading the config would reset it
-    usual = margins(load_config(), 1000.0, "title", metres_per_mm=1.0)  # one line of title, north symbols, bar
-    i18n.set_language(lang)
-    data = {
+    by_details = _margins_by_details()
+    return {
         "pdf": str(pdf),
         "page": page_number,
         "pages": pages,
         "width_mm": round(r.width * PT_TO_MM, 2),
         "height_mm": round(r.height * PT_TO_MM, 2),
         "map_scale": read_map_scale(pdf, page_number) or None,  # for "Fixed size"; typed if not printed
-        "margins_mm": [round(usual.top, 2), round(usual.bottom, 2)],
+        "margins_mm": by_details["111"],  # one line of title, north symbols, scale bar
+        "margins_by_details": by_details,
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)
         "languages": {code: i18n.catalogue(code)["meta.name"] for code in i18n.languages()},
         "text": {k.removeprefix("pick."): v for k, v in i18n.catalogue(i18n.language()).items() if k.startswith("pick.")},
         "image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
     }
+
+
+def picker_html(data: dict, app: dict | None = None) -> str:
+    """The page, with its data; ``app`` turns it into the first page of the app."""
     template = resources.files(__package__).joinpath("pick_template.html").read_text(encoding="utf-8")
+    html = template.replace("/*__PAGE_DATA__*/null", json.dumps(data))
+    return html.replace("/*__APP_DATA__*/null", json.dumps(app)) if app is not None else html
+
+
+def write_picker(pdf: Path, out_html: Path, page_number: int = 0) -> None:
     out_html.parent.mkdir(parents=True, exist_ok=True)
-    out_html.write_text(template.replace("/*__PAGE_DATA__*/null", json.dumps(data)), encoding="utf-8")
+    out_html.write_text(picker_html(picker_data(pdf, page_number)), encoding="utf-8")

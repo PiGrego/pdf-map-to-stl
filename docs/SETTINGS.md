@@ -118,6 +118,27 @@ indented under the latitude (on a 170 mm plate with the QR code, every point doe
 The bottom margin grows to hold the code; with `--plate` the plate keeps its size and
 the map gets less height.
 
+### `[app]`: the program in the browser
+
+`pdf-map-to-stl app` (or `Avvia mappe tattili.cmd`) opens the program in the browser:
+- page 1, the area and the details, with "Build";
+- page 2, the plate, with "Update" and "Export".
+
+Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on the page.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `start_shape` | `"fixed"` | the shape already chosen on a map not built before: `"fixed"` (a plate of fixed size, 170 × 170 mm at 1:1000, to move on the map), `"rect"` or `"poly"` |
+| `map_folders` | `["maps", "samples"]` | the folders whose PDFs make the list of maps; a PDF dropped on the page is saved in the first |
+| `work_dir` | `"outputs/app"` | where the builds go while you work; they can be deleted |
+| `memory_dir` | `"maps/.app"` | what each map remembers: the area, the details and the settings of page 2 |
+| `keep_builds` | `5` | builds kept in `work_dir` for each map; older ones are deleted |
+| `validate` | `true` | compare each build with the PDF; a few seconds more, and it warns about unusual maps |
+| `open_folder` | `true` | after Export, open the folder in the file explorer |
+
+The server answers only this computer (127.0.0.1), and only requests that carry the
+secret code of the address it opened.
+
 ### `[description]`: what the reader is told
 
 Every build writes two texts. **`description.txt`** is for whoever reads the plate,

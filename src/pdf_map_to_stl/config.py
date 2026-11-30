@@ -324,6 +324,19 @@ class PositionRules:
 
 
 @dataclass(frozen=True)
+class AppRules:
+    """The app (app.py): the program in the browser, started with ``pdf-map-to-stl app``."""
+
+    start_shape: str = "fixed"  # the shape already chosen on a map not built before: fixed | rect | poly
+    map_folders: tuple = ("maps", "samples")  # where the list of maps comes from; a dropped PDF goes in the first
+    work_dir: str = "outputs/app"  # the builds while you work (they can be deleted)
+    memory_dir: str = "maps/.app"  # what each map remembers: the area, the details and the settings
+    keep_builds: int = 5  # builds kept in work_dir for each map; older ones are deleted
+    validate: bool = True  # compare each build with the PDF (a few seconds more; warns about odd maps)
+    open_folder: bool = True  # after Export, open the folder in the file explorer
+
+
+@dataclass(frozen=True)
 class DescriptionRules:
     """description.txt (describe.py): the overview of what is where on the map."""
 
@@ -372,6 +385,7 @@ class Config:
     validate: CheckRules = field(default_factory=CheckRules)
     recognition: Recognition = field(default_factory=Recognition)
     description: DescriptionRules = field(default_factory=DescriptionRules)
+    app: AppRules = field(default_factory=AppRules)
     size_scale_used: float = 1.0  # set per map by estimate_size_scale (compose.classify)
     size_scale_note: str = ""
     textures: dict[str, Texture] = field(default_factory=dict)  # the texture library
@@ -553,7 +567,7 @@ def _section(kind, d: dict, name: str):
 
 
 TOP_SECTIONS = ("output", "size", "position", "scale_bar", "relief", "features", "smoothing", "generalize", "tactile", "validate",
-                "recognition", "braille", "description", "texture", "class", "symbol")
+                "recognition", "braille", "description", "app", "texture", "class", "symbol")
 
 
 def from_dict(data: dict, sources: list[str] | None = None) -> Config:
@@ -617,6 +631,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         validate=_section(CheckRules, data.get("validate", {}), "validate"),
         recognition=_recognition(data.get("recognition", {})),
         description=_description(data.get("description", {})),
+        app=_app(data.get("app", {})),
         textures=library,
         orientation_corner_mm=float(out.orientation_corner_mm),
         title=str(out.title),
@@ -664,6 +679,15 @@ def _description(d: dict) -> DescriptionRules:
         raise ValueError("description: overview_near, overview_cover and overview_only are above 0 and at most 1, "
                          "overview_max_places at least 1, overview_spread at least 1")
     return r
+
+
+def _app(d: dict) -> AppRules:
+    r = _section(AppRules, d, "app")
+    if r.start_shape not in ("fixed", "rect", "poly"):
+        raise ValueError(f"app.start_shape is fixed, rect or poly, not {r.start_shape!r}")
+    if not r.map_folders or r.keep_builds < 1:
+        raise ValueError("app.map_folders needs at least one folder, and app.keep_builds is at least 1")
+    return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
 
 
 def _language(code) -> str:
@@ -797,6 +821,7 @@ def settings_dict(cfg: Config) -> dict:
         "recognition": asdict(cfg.recognition),
         "braille": asdict(cfg.braille),
         "description": asdict(cfg.description),
+        "app": {**asdict(cfg.app), "map_folders": list(cfg.app.map_folders)},
         "texture": {name: _texture_dict(t) for name, t in cfg.textures.items()},
         "class": classes,
     }

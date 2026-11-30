@@ -138,6 +138,11 @@ def main(argv: list[str] | None = None) -> None:
     z.add_argument("--map-scale", type=float, metavar="N", help="scale of the printed map (default: read from the page)")
     _settings_args(z)
 
+    w = sub.add_parser("app", help="the simple way: one page in the browser to choose the part of the map, build, "
+                                   "tune and export, with no commands to type")
+    w.add_argument("--lang", choices=i18n.languages(), help="language of the pages (default: output.language)")
+    w.add_argument("--no-browser", action="store_true", help="do not open the browser; print the address instead")
+
     g = sub.add_parser("legend", help="stand-alone tactile legend with every tactile symbol found in a map")
     g.add_argument("pdf", type=Path)
     g.add_argument("--page", type=int, default=0, help="page number, from 0")
@@ -156,6 +161,11 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _run(a: argparse.Namespace) -> None:
+    if a.command == "app":
+        from .app import run_app
+
+        run_app(lang=a.lang, open_browser=not a.no_browser)
+        return
     out = getattr(a, "out", None) or _default_out(a.pdf)
 
     if a.command == "legend":
@@ -184,7 +194,7 @@ def _run(a: argparse.Namespace) -> None:
 
     r = build(BuildOptions(a.pdf, out, a.config, a.heights, a.page, a.crop, a.width, a.region,
                            a.title, a.map_scale, a.scale, not a.no_validate, tuple(a.settings), _overrides(a),
-                           tuple(a.geo), a.plate))
+                           tuple(a.geo), a.plate), progress=lambda line: print(line, flush=True))
     # Plain sentences, one per line: easy to follow with a screen reader.
     tr, num = i18n.t, i18n.num
     m, c = r["model"], r["tactile_check"]

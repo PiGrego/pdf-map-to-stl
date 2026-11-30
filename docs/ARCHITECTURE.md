@@ -64,7 +64,11 @@ and a tactile legend, and checks what is still too fine. Pixels are used only to
 `pipeline.py` runs these steps in order (`build`), and also makes stand-alone legends
 from every symbol in a map (`build_legend_sample`); read it first. `cli.py` only parses
 arguments.
-`pick.py` is separate: it renders the page so the user can choose a crop.
+`pick.py` is separate: it renders the page so the user can choose a crop. `app.py`
+serves both pages from a small local web server. Page 1 (`pick_template.html`) chooses
+the area and builds; page 2 (`tuner_template.html`) tunes, updates and exports. The same
+templates are the pages of the terminal way, without the app's buttons. `build` reports
+each step to a `progress` callback.
 
 ## Modules
 
@@ -90,7 +94,8 @@ arguments.
 | `preview.py`, `report.py` | images, CSV, SVG, JSON | |
 | `tuner.py` + `tuner_template.html` | interactive tuner: heights, switches, textures, shapes | `write_tuner` |
 | `i18n.py` + `locales/*.toml` | languages: every text (Braille labels, description, pages, messages) per language; `braille.BRAILLE_CODES` holds each language's Braille cells | `t`, `num`, `set_language` |
-| `pick.py` + `pick_template.html` | interactive area picker: rectangle, polygon or fixed-size plate | `write_picker` |
+| `pick.py` + `pick_template.html` | interactive area picker: rectangle, polygon or fixed-size plate | `write_picker`, `picker_data`, `picker_html` |
+| `app.py` | the program in the browser: a local server for the two pages, builds with progress, update, test tile, export, what each map remembers | `run_app`, `make_server`, `build_options` |
 
 ## Key decisions
 

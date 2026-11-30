@@ -64,6 +64,19 @@ coordinates_full_width = true  # where the coordinates need fewer Braille lines 
                           # margin than beside the QR code, the code moves below them (false = always beside).
                           # A point that does not fit on one line has its longitude on the next line, indented.
 
+# ---------------------------------------------------------------- the app
+# pdf-map-to-stl app (or Avvia mappe tattili.cmd): the program in the browser. Page 1:
+# the map, the part of it and what goes on the plate besides the map; Build. Page 2: the
+# plate in 3D, heights and textures, Update, Export.
+[app]
+start_shape = "fixed"     # shape already chosen on a new map: "fixed" (a plate of fixed size), "rect", "poly"
+map_folders = ["maps", "samples"]  # the list of maps; a PDF dropped on the page is saved in the first
+work_dir = "outputs/app"  # builds while you work (can be deleted)
+memory_dir = "maps/.app"  # what each map remembers: area, details, settings
+keep_builds = 5           # builds kept in work_dir for each map
+validate = true           # compare each build with the PDF (a few seconds more)
+open_folder = true        # after Export, open the folder
+
 # ---------------------------------------------------------------- description
 # description.txt is for whoever reads the plate: how to hold it, the legend, an overview
 # and where it is. The operator's notes (every automatic change, the tactile check) are

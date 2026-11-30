@@ -104,7 +104,15 @@
   <main id="controls" tabindex="-1">
     <h1 data-t="heading"></h1>
     <p class="sub" id="source"></p>
-    <p class="hint" data-t="intro"></p>
+    <p class="hint" id="intro" data-t="intro"></p>
+    <div id="appSave" hidden>
+      <div class="buttons">
+        <button type="button" class="primary" id="appRebuild" data-t="app_rebuild"></button>
+        <button type="button" id="appExport" data-t="app_export"></button>
+        <a id="appBack" href="#" data-t="app_back"></a>
+      </div>
+      <p id="appStatus" role="status" aria-live="polite" class="hint"></p>
+    </div>
 
     <h2 data-t="features"></h2>
     <div class="switches" role="group" data-t-aria="features_aria">
@@ -139,15 +147,17 @@
     <h2 data-t="check_title"></h2>
     <ul id="checks"></ul>
 
-    <h2 data-t="save_title"></h2>
+    <h2 id="saveTitle" data-t="save_title"></h2>
     <div class="buttons">
       <button type="button" class="primary" id="download" data-t="download"></button>
       <button type="button" id="copy" data-t="copy"></button>
       <button type="button" id="reset" data-t="reset"></button>
     </div>
     <p id="saveStatus" role="status" aria-live="polite" class="hint"></p>
-    <p class="hint" data-t="put_settings"></p>
-    <pre id="cmd"></pre>
+    <div id="cliSave">
+      <p class="hint" data-t="put_settings"></p>
+      <pre id="cmd"></pre>
+    </div>
     <details><summary data-t="show_toml"></summary><pre id="toml"></pre></details>
 
     <h2 id="tileTitle" data-t="tile_title"></h2>
@@ -165,6 +175,7 @@
     </div>
     <p id="tileStatus" role="status" aria-live="polite" class="hint"></p>
     <pre id="tileCmd" data-t="no_tile"></pre>
+    <div class="buttons"><button type="button" id="appTileExport" data-t="app_tile_export" hidden></button></div>
 
     <h2 data-t="view_options"></h2>
     <div class="fields">
@@ -178,6 +189,7 @@
 <script>
 // ============================================================== form (no dependencies)
 const MODEL = /*__MODEL_DATA__*/null;
+const APP = /*__APP_DATA__*/null;  // set when the page is the second page of the app (app.py)
 // Texts in the page's language (locales/<lang>.toml, section [tuner]).
 const T = (key, values = {}) => (MODEL.text[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 document.documentElement.lang = MODEL.lang;
@@ -487,6 +499,7 @@ function makeTile() {
   const [x0, x1] = [v[0], v[2]].sort((a, b) => a - b), [y0, y1] = [v[1], v[3]].sort((a, b) => a - b);
   const c = [Math.max(0, x0), Math.max(0, y0), Math.min(mapW, x1), Math.min(mapH, y1)];
   if (c[2] - c[0] < 5 || c[3] - c[1] < 5) { $("tileStatus").textContent = T("tile_min"); return; }
+  if (APP) { appTile(c); return; }
   const base = MODEL.command.replace(/ -o \S+$|-o "[^"]*"$/, "").trim();
   $("tileCmd").textContent = `${base} --region ${c.map(fmt).join(",")} -o outputs\\tile`;
   $("tileStatus").textContent = T("tile_made", { w: fmt(c[2] - c[0]), h: fmt(c[3] - c[1]) });
@@ -518,6 +531,70 @@ function setExag(v) { $("exag").value = v; $("exagNum").value = v; view("setExag
 $("exag").addEventListener("input", e => setExag(e.target.value));
 $("exagNum").addEventListener("change", e => setExag(e.target.value));
 document.querySelectorAll("#viewControls button").forEach(b => b.addEventListener("click", () => view("move", b.dataset.view)));
+
+// ================================================================ the app (app.py)
+// "Update" rebuilds the plate with these settings, "Export" saves the files in a folder
+// chosen in Windows' own window, "Back to the area" returns to the first page.
+async function api(path, body) {
+  const url = `${path}${path.includes("?") ? "&" : "?"}t=${APP.token}`;
+  const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
+                                                         body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+async function follow(job, status) {
+  for (;;) {
+    const j = await api(`/api/job?id=${job}`);
+    if (j.lines.length) status.textContent = j.lines[j.lines.length - 1];
+    if (j.state === "done") return j;
+    if (j.state === "error") throw new Error(j.error);
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+async function exportJob(job, status) {
+  status.textContent = T("app_exporting");
+  try {
+    const r = await api("/api/export", { job });
+    status.textContent = r.folder ? T("app_exported", { folder: r.folder }) : T("app_export_cancelled");
+  } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
+}
+let tileJob = null;
+async function appTile(region) {
+  const status = $("tileStatus");
+  $("appTileExport").hidden = true;
+  view("showTile", region);
+  status.textContent = T("app_tile_building");
+  try {
+    const { job } = await api("/api/tile", { job: APP.job, region, toml: toml() });
+    await follow(job, status);
+    tileJob = job;
+    status.textContent = T("app_tile_ready", { w: fmt(region[2] - region[0]), h: fmt(region[3] - region[1]) });
+    $("appTileExport").hidden = false;
+  } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
+}
+if (APP) {
+  $("appSave").hidden = false;
+  $("cliSave").hidden = true;
+  $("tileCmd").hidden = true;
+  $("download").hidden = true;
+  $("intro").textContent = T("app_intro");
+  $("saveTitle").textContent = T("app_save_title");
+  $("tileMake").textContent = T("app_tile_make");
+  $("appBack").href = APP.zone_url;
+  $("appRebuild").addEventListener("click", async () => {
+    const status = $("appStatus");
+    $("appRebuild").disabled = true;
+    status.textContent = T("app_rebuilding");
+    try {
+      const { job } = await api("/api/rebuild", { job: APP.job, toml: toml() });
+      const done = await follow(job, status);
+      location.href = done.page;
+    } catch (e) { status.textContent = T("app_failed", { text: e.message }); $("appRebuild").disabled = false; }
+  });
+  $("appExport").addEventListener("click", () => exportJob(APP.job, $("appStatus")));
+  $("appTileExport").addEventListener("click", () => exportJob(tileJob, $("tileStatus")));
+}
 
 buildForm();
 changed(true);
