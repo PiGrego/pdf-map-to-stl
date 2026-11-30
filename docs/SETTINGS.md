@@ -130,6 +130,7 @@ Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on th
 |---|---|---|
 | `start_shape` | `"fixed"` | the shape already chosen on a map not built before: `"fixed"` (a plate of fixed size, 170 × 170 mm at 1:1000, to move on the map), `"rect"` or `"poly"` |
 | `map_folders` | `["maps", "samples"]` | the folders whose PDFs make the list of maps; a PDF dropped on the page is saved in the first |
+| `max_pages` | `2` | PDFs with more pages than this (guides, symbol sets) are left out of the list of maps |
 | `work_dir` | `"outputs/app"` | where the builds go while you work; they can be deleted |
 | `memory_dir` | `"maps/.app"` | what each map remembers: the area, the details and the settings of page 2 |
 | `keep_builds` | `5` | builds kept in `work_dir` for each map; older ones are deleted |
@@ -221,6 +222,7 @@ the plate taller. It needs the map's scale (read from the page, or `--map-scale`
 |---|---|
 | `enabled` | `false` = not on the model. A ground class that is off gives its area to `merge_into` (without one, what is painted under it on the map shows instead); an object class that is off is left out |
 | `merge_into` | the ground class that takes the area of this class when it is off |
+| `same_as` | "Join to…" in the app: this class is shown as that other class, with its height, texture, STL part and legend entry; for example `class.barrier.same_as = "forbidden"` makes walls part of the forbidden areas. What joins a ground class is taken out of the ground below it. Empty = a layer of its own |
 | `role` | `terrain` (areas that tile the map), `object` (on top) or `ignore` (never shown) |
 | `height_mm` | top above the base plate, including the texture on it (see `output.heights_include_texture`); negative = recessed into it |
 | `texture` | a name from the texture library, `"none"`, or an inline table |

@@ -329,6 +329,7 @@ def build_layers(
 
     layers = _map_layers(m, cfg, rect, scale, frame)
     layers, report = _generalize(layers, cfg)
+    layers = join_layers(layers, cfg)
     x0, y0, x1, y1 = frame.bounds
     w, h = x1 - x0, y1 - y0
     for layer in layers:
@@ -490,6 +491,36 @@ def texture_levels(height_mm: float, pattern: Texture, cfg: Config) -> tuple[flo
 def recess_depth(height_mm: float, base_mm: float) -> float:
     """How deep a recessed class is actually cut (always leaving a floor)."""
     return min(-height_mm, base_mm - MIN_FLOOR_MM)
+
+
+def join_layers(layers: list[Layer], cfg: Config) -> list[Layer]:
+    """"Unisci a…" (``class.X.same_as = "Y"``): layer X becomes part of layer Y, with Y's
+    role, height and texture, in Y's STL part and Y's legend entry. Ground stays in
+    one piece per place: what joins a ground class is taken out of the other ground
+    classes (a wall joined to private areas no longer stands on paved ground). A class
+    joined to one that is off is not shown either."""
+    joined = {lyr.cls: cfg.classes[lyr.cls].same_as for lyr in layers
+              if lyr.cls in cfg.classes and cfg.classes[lyr.cls].same_as}
+    if not joined:
+        return layers
+    keep = [lyr for lyr in layers if lyr.cls not in joined]
+    by_class = {lyr.cls: lyr for lyr in keep}
+    for target in sorted(set(joined.values())):
+        tc = cfg.classes[target]
+        if not tc.enabled:
+            continue
+        add = unary_union([lyr.geom for lyr in layers if joined.get(lyr.cls) == target])
+        layer = by_class.get(target)
+        if layer is None:
+            layer = Layer(target, tc.role, tc.height_mm, Polygon(), profile=tc.profile)
+            keep.append(layer)
+            by_class[target] = layer
+        layer.geom = unary_union([layer.geom, add])
+        if tc.role == "terrain":
+            for other in keep:
+                if other.role == "terrain" and other is not layer:
+                    other.geom = other.geom.difference(add)
+    return [lyr for lyr in keep if not lyr.geom.is_empty]
 
 
 def _generalize(layers: list[Layer], cfg: Config):

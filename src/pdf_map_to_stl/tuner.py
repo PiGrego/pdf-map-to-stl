@@ -50,6 +50,7 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
         "enabled": tc.enabled,
         "merge_into": tc.merge_into,
         "merge_label": cfg.classes[tc.merge_into].legend_label if tc.merge_into else "",
+        "same_as": tc.same_as,
         "height_mm": tc.height_mm,
         "texture": texture,
         "texture_text": tc.texture.describe() if tc.texture else i18n.t("tuner.smooth"),

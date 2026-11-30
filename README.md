@@ -115,7 +115,17 @@ them with readers, using test tiles (step 5).
 
 ## Install (once)
 
-Needs Python 3.11 or newer.
+**The simple way, on Windows:**
+1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/). In
+   the installer, tick "Add python.exe to PATH".
+2. Get the program: on GitHub, "Code" → "Download ZIP", then extract it. You can also
+   use `git clone`.
+3. Double-click **`Installa.cmd`** in the program's folder. It prepares everything, which
+   takes a few minutes and needs internet, and puts a **"Mappe tattili"** icon on the
+   desktop.
+4. Double-click "Mappe tattili" on the desktop: see **The simple way: the app** below.
+
+**By hand, or to work on the program** (Python 3.11 or newer):
 
 ```
 python -m venv .venv
@@ -151,6 +161,8 @@ type in a terminal.
    - Press **Build**. The page says how far the build has got.
 2. **The plate.**
    - The 3D view, and each layer's height and texture or shape.
+   - **Join to…** makes a layer part of another: for example walls joined to private
+     areas. They get the same height and texture, one STL file and one legend entry.
    - **Update** builds the plate again with your changes.
    - **Build the tile** makes a small piece to try by touch.
    - **Export** asks for a folder, then saves:

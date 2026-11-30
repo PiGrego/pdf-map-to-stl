@@ -133,6 +133,11 @@ def test_the_app_builds_from_page_1_and_opens_page_2(browser, app_url):
     assert p.locator("#appExport").text_content() == "Esporta"
     assert "/zona?map=" in p.locator("#appBack").get_attribute("href")
     assert not p.locator("#download").is_visible()
+    # "Join to…": one layer joined to another, for the next Update.
+    a, b = p.evaluate("() => CLASSES.filter(c => c.on_model).slice(0, 2).map(c => [c.class, c.label])")
+    p.select_option(f"#jn-{a[0]}", b[0])
+    assert f'same_as = "{b[0]}"' in p.evaluate("() => toml()")
+    assert f"{a[1]} unito a: {b[1]}" in p.locator("#rebuild").text_content()
     p.go_back()
     p.wait_for_function("() => document.getElementById('page').complete")
     assert p.evaluate("() => document.getElementById('plateW').value") == "120"  # the map remembers

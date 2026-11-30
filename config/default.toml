@@ -71,6 +71,7 @@ coordinates_full_width = true  # where the coordinates need fewer Braille lines 
 [app]
 start_shape = "fixed"     # shape already chosen on a new map: "fixed" (a plate of fixed size), "rect", "poly"
 map_folders = ["maps", "samples"]  # the list of maps; a PDF dropped on the page is saved in the first
+max_pages = 2             # PDFs with more pages (guides, symbol sets) are left out of the list
 work_dir = "outputs/app"  # builds while you work (can be deleted)
 memory_dir = "maps/.app"  # what each map remembers: area, details, settings
 keep_builds = 5           # builds kept in work_dir for each map

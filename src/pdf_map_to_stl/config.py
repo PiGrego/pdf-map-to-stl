@@ -185,6 +185,7 @@ class TactileClass:
     merge_into: str = ""  # terrain class that takes the area of this class when it is off
     profile: str = "flat"  # objects: "flat" (straight sides, flat top) or "dome" (rounded, like a bump)
     labels: tuple = ()  # (language, label) pairs: the label in each language (label = { it = "...", en = "..." })
+    same_as: str = ""  # "Unisci a…": shown as this other class (its height, texture, STL part and legend entry)
 
     @property
     def legend_label(self) -> str:
@@ -329,6 +330,7 @@ class AppRules:
 
     start_shape: str = "fixed"  # the shape already chosen on a map not built before: fixed | rect | poly
     map_folders: tuple = ("maps", "samples")  # where the list of maps comes from; a dropped PDF goes in the first
+    max_pages: int = 2  # PDFs with more pages (guides, symbol sets) are not listed as maps
     work_dir: str = "outputs/app"  # the builds while you work (they can be deleted)
     memory_dir: str = "maps/.app"  # what each map remembers: the area, the details and the settings
     keep_builds: int = 5  # builds kept in work_dir for each map; older ones are deleted
@@ -580,6 +582,14 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     for tc in classes.values():
         if tc.merge_into and (tc.merge_into not in classes or classes[tc.merge_into].role != "terrain"):
             raise ValueError(f"class {tc.name}: merge_into must name a terrain class, not {tc.merge_into!r}")
+        if tc.same_as:
+            target = classes.get(tc.same_as)
+            if target is None or target.role == "ignore" or tc.role == "ignore" or tc.same_as == tc.name:
+                raise ValueError(f"class {tc.name}: same_as must name another class shown on the model, "
+                                 f"not {tc.same_as!r}")
+            if target.same_as:
+                raise ValueError(f"class {tc.name}: same_as names {tc.same_as}, which is itself joined to "
+                                 f"{target.same_as}; join {tc.name} to {target.same_as} instead")
     rules = []
     for s in data.get("symbol", []):
         if s["class"] not in classes:
@@ -685,8 +695,8 @@ def _app(d: dict) -> AppRules:
     r = _section(AppRules, d, "app")
     if r.start_shape not in ("fixed", "rect", "poly"):
         raise ValueError(f"app.start_shape is fixed, rect or poly, not {r.start_shape!r}")
-    if not r.map_folders or r.keep_builds < 1:
-        raise ValueError("app.map_folders needs at least one folder, and app.keep_builds is at least 1")
+    if not r.map_folders or r.keep_builds < 1 or r.max_pages < 1:
+        raise ValueError("app.map_folders needs at least one folder; app.keep_builds and app.max_pages are at least 1")
     return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
 
 
@@ -719,7 +729,7 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
 
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
-              "shape", "size_mm", "colour", "profile"}
+              "shape", "size_mm", "colour", "profile", "same_as"}
 PROFILES = ("flat", "dome")
 DOT_SHAPES = ("dome", "cone")
 
@@ -769,6 +779,7 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         str(c.get("merge_into", "")),
         profile,
         labels,
+        str(c.get("same_as", "")),
     )
 
 
@@ -791,6 +802,8 @@ def settings_dict(cfg: Config) -> dict:
         d = {"role": tc.role, "enabled": tc.enabled, "height_mm": tc.height_mm}
         if tc.merge_into:
             d["merge_into"] = tc.merge_into
+        if tc.same_as:
+            d["same_as"] = tc.same_as
         if tc.role == "terrain" or tc.texture:
             d["texture"] = (tc.texture.name or _texture_dict(tc.texture)) if tc.texture else "none"
         if tc.role == "object":

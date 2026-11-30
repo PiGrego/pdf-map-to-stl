@@ -33,6 +33,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+import pymupdf
+
 from . import i18n
 from .config import AppRules, load_config
 from .geo import GeoPoint
@@ -70,18 +72,31 @@ class AppState:
         self.running: Job | None = None
         self.lock = threading.Lock()
         self.pages: dict[str, dict] = {}  # map id -> picker data (the page picture is slow to draw)
+        self.page_counts: dict[tuple, int] = {}  # (path, modified) -> number of pages
 
     # ------------------------------------------------------------ maps
     def folders(self) -> list[Path]:
         return [(self.root / f).resolve() for f in self.rules.map_folders]
 
     def maps(self) -> list[dict]:
+        """The PDFs of the map folders that look like maps: at most ``app.max_pages`` pages."""
         out = []
         for folder in self.folders():
             if folder.is_dir():
                 for pdf in sorted(folder.glob("*.pdf"), key=lambda p: p.name.lower()):
-                    out.append({"id": self.map_id(pdf), "name": f"{pdf.stem} ({folder.name})"})
+                    if self._pages(pdf) <= self.rules.max_pages:
+                        out.append({"id": self.map_id(pdf), "name": f"{pdf.stem} ({folder.name})"})
         return out
+
+    def _pages(self, pdf: Path) -> int:
+        key = (str(pdf), pdf.stat().st_mtime)
+        if key not in self.page_counts:
+            try:
+                with pymupdf.open(pdf) as doc:
+                    self.page_counts[key] = len(doc)
+            except Exception:  # noqa: BLE001 - a damaged PDF is simply not listed
+                self.page_counts[key] = 10**6
+        return self.page_counts[key]
 
     def map_id(self, pdf: Path) -> str:
         """The PDF's path relative to the working folder (absolute for a map folder elsewhere)."""

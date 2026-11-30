@@ -79,6 +79,7 @@
     #view { position: static; height: 60vh; }
     main { border-left: 0; border-top: 1px solid var(--line); }
   }
+  fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { opacity: .5; }
 </style>
 </head>
 <body>
@@ -212,7 +213,7 @@ const initial = {
   base: MODEL.base_mm,
   features: { ...MODEL.features },
   classes: Object.fromEntries(CLASSES.map(c => [c.class,
-    { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape }])),
+    { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape, same_as: c.same_as || "" }])),
 };
 // Saved values belong to the build they started from: after a rebuild with other values,
 // old browser-saved values must not silently override the new ones.
@@ -246,6 +247,8 @@ function viewState() {
       if (c.role === "object") hidden[c.class] = true;
       else if (c.merge_into && state.classes[c.merge_into]) h = state.classes[c.merge_into].height;
     }
+    const target = state.classes[c.class].same_as;
+    if (target && state.classes[target]) h = state.classes[target].height;  // joined: at the other layer's height
     heights[c.class] = h;
     if (visible[c.class] === false) hidden[c.class] = true;
   }
@@ -325,6 +328,11 @@ function classRow(c) {
     extra = `<label for="sh-${key}">${T("shape")}</label>
       <select id="sh-${key}">${Object.entries(SHAPES).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
   }
+  // "Join to…": this layer becomes part of another (its height, texture, STL part, legend entry).
+  const others = CLASSES.filter(o => o.class !== c.class);
+  extra += `<label for="jn-${key}">${T("join")}</label>
+    <select id="jn-${key}"><option value="">${esc(T("join_none"))}</option>${others.map(o =>
+      `<option value="${esc(o.class)}">${esc(o.label)}</option>`).join("")}</select>`;
   const meta = (c.role === "object" ? T("meta_object", { w: fmt(c.min_width_mm) }) : T("meta_ground"))
     + (c.on_model ? T("meta_covers", { a: fmt(c.area_mm2) }) : T("meta_not_on")) + " " + offNote;
   fs.innerHTML = `
@@ -346,10 +354,15 @@ function classRow(c) {
   const field = c.role === "terrain" ? "texture" : "shape";
   sel.value = state.classes[c.class][field];
   sel.addEventListener("change", () => { state.classes[c.class][field] = sel.value; changed(); });
+  const join = fs.querySelector(`#jn-${key}`);
+  join.value = state.classes[c.class].same_as || "";
+  const syncJoin = () => fs.classList.toggle("joined", !!state.classes[c.class].same_as);
+  syncJoin();
+  join.addEventListener("change", () => { state.classes[c.class].same_as = join.value; syncJoin(); changed(); });
   const vis = fs.querySelector(`#vis-${key}`);
   if (vis) vis.addEventListener("change", () => { visible[c.class] = vis.checked; view("apply", viewState()); });
   setters[c.class](state.classes[c.class].height, true);
-  return { on, sel };
+  return { on, sel, join };
 }
 
 const rows = {};
@@ -424,6 +437,10 @@ function rebuildList() {
     if (s.enabled !== i.enabled && (c.role === "terrain" || !c.on_model)) out.push(`${c.label} ${s.enabled ? T("on") : T("off")}`);
     if (s.texture !== i.texture) out.push(T("change_texture", { label: c.label, value: s.texture }));
     if (s.shape !== i.shape) out.push(T("change_shape", { label: c.label, value: SHAPES[s.shape] }));
+    if ((s.same_as || "") !== (i.same_as || "")) {
+      const t = CLASSES.find(o => o.class === s.same_as);
+      out.push(T("change_join", { label: c.label, value: t ? t.label : T("join_none") }));
+    }
   }
   return out;
 }
@@ -458,6 +475,7 @@ function toml() {
     lines.push("", `[class.${c.class}]`, `enabled = ${s.enabled}`, `height_mm = ${s.height}`);
     if (c.role === "terrain" && s.texture !== "custom") lines.push(`texture = "${s.texture}"`);
     if (c.role === "object") lines.push(`shape = "${s.shape}"`);
+    lines.push(`same_as = "${s.same_as || ""}"`);
   }
   return lines.join("\n") + "\n";
 }
@@ -482,6 +500,8 @@ $("reset").addEventListener("click", () => {
     rows[c.class].on.checked = initial.classes[c.class].enabled;
     rows[c.class].on.closest("fieldset").classList.toggle("off", !initial.classes[c.class].enabled);
     rows[c.class].sel.value = initial.classes[c.class][c.role === "terrain" ? "texture" : "shape"];
+    rows[c.class].join.value = initial.classes[c.class].same_as || "";
+    rows[c.class].join.closest("fieldset").classList.toggle("joined", !!initial.classes[c.class].same_as);
   }
   changed(true);
   $("saveStatus").textContent = T("reset_done");
