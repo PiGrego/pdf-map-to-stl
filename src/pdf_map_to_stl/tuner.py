@@ -39,6 +39,12 @@ def _hex(rgb) -> str:
     return "#{:02x}{:02x}{:02x}".format(*(int(v) for v in rgb))
 
 
+def _pattern(tex) -> dict:
+    """The numbers of a texture that the page can change."""
+    return {"kind": tex.kind, "pitch_mm": tex.pitch_mm, "size_mm": tex.size_mm, "height_mm": tex.height_mm,
+            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm}
+
+
 def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
     tc = cfg.classes[cls]
     texture = (tc.texture.name or "custom") if tc.texture else "none"
@@ -51,6 +57,9 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
         "merge_into": tc.merge_into,
         "merge_label": cfg.classes[tc.merge_into].legend_label if tc.merge_into else "",
         "same_as": tc.same_as,
+        "group": tc.group or ("objects" if tc.role == "object" else "ground"),
+        "border_mm": tc.border_mm,
+        "texture_def": _pattern(tc.texture) if tc.texture else None,
         "height_mm": tc.height_mm,
         "texture": texture,
         "texture_text": tc.texture.describe() if tc.texture else i18n.t("tuner.smooth"),
@@ -102,7 +111,7 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
         "check_lines": summary_lines(check),
         "check_ok": check["ok"],
         "features": {"textures": cfg.features.textures, "standard_symbols": cfg.features.standard_symbols},
-        "texture_library": [{"name": n, "text": tex.describe()} for n, tex in cfg.textures.items()],
+        "texture_library": [{"name": n, "text": tex.describe(), "def": _pattern(tex)} for n, tex in cfg.textures.items()],
         "classes": [_class_row(c, cfg, colours, areas) for c in names],
         "layers": layers,
     }

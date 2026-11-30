@@ -39,7 +39,8 @@ PROFILE_DIR = CONFIG_DIR / "profiles"
 
 ROLES = ("terrain", "object", "ignore")
 SHAPES = ("dot", "ring", "cross")  # standard symbols; "" or "as_drawn" = as on the map
-TEXTURE_KINDS = ("dots", "rings", "lines", "waves")
+TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves")
+CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
 CAPS = ("round", "flat", "square")
 NARROW_TEXTURE = ("smaller", "full_height", "lowered")
@@ -153,12 +154,14 @@ def estimate_size_scale(cfg: Config, prims: list[Primitive]) -> tuple[float, str
 @dataclass(frozen=True)
 class Texture:
     """A raised pattern on top of an area: ``dots`` (a grid of small bumps), ``rings``
-    (a grid of small rings), ``lines`` (straight parallel ridges at ``angle_deg``) or
-    ``waves`` (wavy parallel ridges). ``name`` is its name in the texture library."""
+    (a grid of small rings), ``squares`` (a grid of small square bumps), ``lines``
+    (straight parallel ridges at ``angle_deg``), ``crosshatch`` (the same ridges, crossed
+    at right angles) or ``waves`` (wavy parallel ridges). ``name`` is its name in the
+    texture library."""
 
-    kind: str  # "dots" | "rings" | "lines" | "waves"
+    kind: str  # "dots" | "rings" | "squares" | "lines" | "crosshatch" | "waves"
     pitch_mm: float = 3.0
-    size_mm: float = 1.2  # dot or ring diameter, or ridge width
+    size_mm: float = 1.2  # dot or ring diameter, side of a square, or ridge width
     height_mm: float = 0.5
     angle_deg: float = 45.0
     line_mm: float = 0.6  # ring wall thickness
@@ -185,6 +188,8 @@ class TactileClass:
     merge_into: str = ""  # terrain class that takes the area of this class when it is off
     profile: str = "flat"  # objects: "flat" (straight sides, flat top) or "dome" (rounded, like a bump)
     labels: tuple = ()  # (language, label) pairs: the label in each language (label = { it = "...", en = "..." })
+    group: str = ""  # heading in the tuner: "ground" | "objects" | "lines"; "" = by role
+    border_mm: float = 0.0  # width of a raised border along the edge of a textured area; 0 = none
     same_as: str = ""  # "Unisci a…": shown as this other class (its height, texture, STL part and legend entry)
 
     @property
@@ -237,6 +242,7 @@ class Generalize:
     # the texture: the behaviour before 29 November 2026).
     narrow_texture: str = "smaller"
     narrow_texture_min_scale: float = 0.6  # the smallest pattern: this share of its pitch and size
+    border_gap_mm: float = 0.8  # between a raised border (class.NAME.border_mm) and the texture inside it
     narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
 
 
@@ -725,11 +731,14 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
     tex = _section(Texture, t, where)
     if tex.kind not in TEXTURE_KINDS:
         raise ValueError(f"{where}: kind must be one of {TEXTURE_KINDS}, not {tex.kind!r}")
+    if min(tex.pitch_mm, tex.size_mm, tex.height_mm) <= 0 or tex.pitch_mm <= tex.size_mm:
+        raise ValueError(f"{where}: pitch_mm, size_mm and height_mm must be above 0, and pitch_mm larger than "
+                         f"size_mm (pitch {tex.pitch_mm:g}, size {tex.size_mm:g}, height {tex.height_mm:g})")
     return Texture(**{**asdict(tex), "name": name})
 
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
-              "shape", "size_mm", "colour", "profile", "same_as"}
+              "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm"}
 PROFILES = ("flat", "dome")
 DOT_SHAPES = ("dome", "cone")
 
@@ -759,6 +768,12 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
     profile = str(c.get("profile", "flat"))
     if profile not in PROFILES:
         raise ValueError(f"class {name}: profile must be one of {PROFILES}, not {profile!r}")
+    group = str(c.get("group", ""))
+    if group and group not in CLASS_GROUPS:
+        raise ValueError(f"class {name}: group must be one of {CLASS_GROUPS}, not {group!r}")
+    border = float(c.get("border_mm", 0.0))
+    if border < 0:
+        raise ValueError(f"class {name}: border_mm must be 0 (no border) or more, not {border:g}")
     label = c.get("label", "")
     if isinstance(label, dict):
         labels, label = tuple(sorted((str(k), str(v)) for k, v in label.items())), ""
@@ -779,6 +794,8 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         str(c.get("merge_into", "")),
         profile,
         labels,
+        group,
+        border,
         str(c.get("same_as", "")),
     )
 
@@ -804,6 +821,10 @@ def settings_dict(cfg: Config) -> dict:
             d["merge_into"] = tc.merge_into
         if tc.same_as:
             d["same_as"] = tc.same_as
+        if tc.group:
+            d["group"] = tc.group
+        if tc.border_mm:
+            d["border_mm"] = tc.border_mm
         if tc.role == "terrain" or tc.texture:
             d["texture"] = (tc.texture.name or _texture_dict(tc.texture)) if tc.texture else "none"
         if tc.role == "object":

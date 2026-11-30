@@ -49,6 +49,10 @@
   #appBar select { font: inherit; max-width: 100%; }
   body.dragging #stage { outline: 3px dashed #1a5fb4; outline-offset: -8px; }
   .details label { margin: 4px 0; }
+  button.help { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; }
+  .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
+  #more { margin: 14px 0; } #more > summary { cursor: pointer; padding: 4px 0; }
+  [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
 <body>
@@ -62,10 +66,6 @@
       <p class="hint" data-t="app_drop"></p>
     </div>
     <h1 data-t="heading"></h1>
-    <div class="sub" id="source"></div>
-    <div class="row"><label><span data-t="map_scale"></span><input id="mscale" type="number" min="500" max="100000"
-      step="500" data-t-aria="map_scale_aria"></label></div>
-    <p class="hint" id="mscaleHint"></p>
     <fieldset>
       <legend data-t="shape"></legend>
       <div class="row">
@@ -85,12 +85,33 @@
           value="1000" data-t-aria="tactile_scale_aria"></label>
       </div>
       <p class="hint" id="fixedInfo" role="status" aria-live="polite"></p>
+      <button type="button" class="help" aria-expanded="false" aria-controls="tipFixed">?</button><span class="tip" id="tipFixed" data-t="fixed_help" hidden></span>
     </div>
     <p class="hint" id="howto"></p>
     <div class="row"><button id="zin" data-t="zoom_in"></button><button id="zout" data-t="zoom_out"></button>
       <button id="undo" data-t="undo"></button><button id="close" data-t="close"></button>
       <button id="clear" data-t="clear"></button></div>
 
+    <pre id="crop" role="status" aria-live="polite"></pre>
+
+    <h2 id="detailsTitle" data-t="details_heading"></h2>
+    <div class="details" role="group" aria-labelledby="detailsTitle">
+      <label><input type="checkbox" id="dTitle" checked> <span data-t="d_title"></span></label>
+      <label><input type="checkbox" id="dNorth" checked> <span data-t="d_north"></span></label>
+      <label><input type="checkbox" id="scalebar" checked> <span data-t="scale_bar"></span></label>
+      <label><input type="checkbox" id="dQr" checked> <span data-t="d_qr"></span></label>
+      <label><input type="checkbox" id="dEdge" checked> <span data-t="d_edge"></span></label>
+      <div class="row"><button id="onlyMap" data-t="only_map"></button></div>
+      <p id="detailsStatus" class="hint" role="status" aria-live="polite"></p>
+    </div>
+
+    <details id="more">
+    <summary data-t="more_options"></summary>
+    <div id="scaleBox">
+    <div class="row"><label><span data-t="map_scale"></span><input id="mscale" type="number" min="500" max="100000"
+      step="500" data-t-aria="map_scale_aria"></label></div>
+    <p class="hint" id="mscaleHint"></p>
+    </div>
     <h2 data-t="window_heading"></h2>
     <form id="cropForm" class="crop">
       <label for="cx0" data-t="left"></label><input id="cx0" type="number" step="0.5" min="0">
@@ -102,8 +123,6 @@
       <label for="points" data-t="points"></label>
       <textarea id="points" rows="3" placeholder="70,190, 120,190, 120,227, 90,227"></textarea>
     </div>
-    <pre id="crop" role="status" aria-live="polite"></pre>
-
     <h2 data-t="geo_heading"></h2>
     <p class="hint" data-t="geo_hint"></p>
     <div class="row"><button id="addGeo" data-t="add_point"></button></div>
@@ -123,16 +142,8 @@
     <label><input type="checkbox" id="slopes"> <span data-t="slopes"></span></label>
     <p class="hint" data-t="slopes_hint"></p>
 
-    <h2 id="detailsTitle" data-t="details_heading"></h2>
-    <div class="details" role="group" aria-labelledby="detailsTitle">
-      <label><input type="checkbox" id="dTitle" checked> <span data-t="d_title"></span></label>
-      <label><input type="checkbox" id="dNorth" checked> <span data-t="d_north"></span></label>
-      <label><input type="checkbox" id="scalebar" checked> <span data-t="scale_bar"></span></label>
-      <label><input type="checkbox" id="dQr" checked> <span data-t="d_qr"></span></label>
-      <label><input type="checkbox" id="dEdge" checked> <span data-t="d_edge"></span></label>
-      <div class="row"><button id="onlyMap" data-t="only_map"></button></div>
-      <p id="detailsStatus" class="hint" role="status" aria-live="polite"></p>
-    </div>
+    <div class="sub" id="source"></div>
+    </details>
 
     <div id="cmdSection">
       <h2 data-t="command_heading"></h2>
@@ -176,6 +187,8 @@ $("source").textContent = T("source", { pdf: PAGE.pdf, page: PAGE.page + 1, page
 const HOWTO = { rect: T("howto_rect"), poly: T("howto_poly"), fixed: T("howto_fixed") };
 $("mscale").value = PAGE.map_scale || "";
 $("mscaleHint").textContent = PAGE.map_scale ? T("mscale_read") : T("mscale_missing");
+// A scale the page does not state must be typed: then it is not hidden among the options.
+if (!PAGE.map_scale) $("more").before($("scaleBox"));
 
 const baseWidth = () => Math.min(window.innerWidth - 440, 1400);
 function layout() { img.style.width = baseWidth() * zoom + "px"; draw(); }
@@ -400,6 +413,7 @@ function geoRows() {
     check();
   });
   $("addGeo").disabled = geo.length >= 2;
+  $("dQr").closest("label").hidden = !geo.length;  // the code holds point 1
 }
 $("addGeo").addEventListener("click", () => {
   placing = true;
@@ -419,7 +433,7 @@ function update(syncFields = true) {
     const xs = w.filter((_, i) => i % 2 === 0), ys = w.filter((_, i) => i % 2 === 1);
     const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
     const kind = mode === "rect" ? T("kind_rect") : mode === "fixed" ? T("kind_fixed") : T("kind_poly", { n: pts.length });
-    text = `--crop ${w.map(f).join(",")}\n` + T("crop_info", { kind, w: f(bw), h: f(bh) });
+    text = (APP ? "" : `--crop ${w.map(f).join(",")}\n`) + T("crop_info", { kind, w: f(bw), h: f(bh) });
   } else if (mode === "fixed") {
     text = T("fixed_see");
   } else if (mode === "poly" && pts.length) {
@@ -454,6 +468,7 @@ $("onlyMap").addEventListener("click", () => {
 });
 $("howto").textContent = HOWTO[mode];
 showForMode();
+geoRows();
 $("width").addEventListener("input", () => update(false));
 $("zin").addEventListener("click", () => { zoom = Math.min(8, zoom * 1.5); layout(); });
 $("zout").addEventListener("click", () => { zoom = Math.max(0.25, zoom / 1.5); layout(); });
@@ -494,6 +509,23 @@ $("copy").addEventListener("click", () => navigator.clipboard?.writeText(command
 window.addEventListener("resize", layout);
 img.addEventListener("load", () => { layout(); update(); });
 
+// A "?" that explains the control before it. The text opens with the mouse over it, with
+// the keyboard on it, or with a click or Enter (then it stays); Esc closes it. The control
+// is described by the text, so a screen reader reads it there too.
+document.querySelectorAll("button.help").forEach(b => {
+  const tip = $(b.getAttribute("aria-controls"));
+  let pinned = false;
+  const show = on => { tip.hidden = !on; b.setAttribute("aria-expanded", String(on)); };
+  b.setAttribute("aria-label", T("help_aria"));
+  b.addEventListener("click", e => { e.preventDefault(); pinned = !pinned; show(pinned); });
+  b.addEventListener("mouseenter", () => show(true));
+  b.addEventListener("focus", () => show(true));
+  b.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== b) show(false); });
+  b.addEventListener("blur", () => { if (!pinned) show(false); });
+  b.addEventListener("keydown", e => { if (e.key === "Escape") { pinned = false; show(false); } });
+  show(false);
+});
+
 // ================================================================ the app (app.py)
 // The same page as the first page of the app: a list of maps, and "Build" instead of a
 // command to copy. The choices are sent with the build and come back the next time.
@@ -515,6 +547,7 @@ function restoreState(st) {
   geo = (st.geo || []).map(g => ({ x: g.x, y: g.y, text: g.text || "" }));
   geoRows();
   rect = st.rect || null; pts = st.pts || []; closed = !!st.closed; centre = st.centre || null;
+  $("more").open = geo.length > 0;  // position points are in view again
   setMode(st.mode || "fixed");
 }
 function buildOptions() {

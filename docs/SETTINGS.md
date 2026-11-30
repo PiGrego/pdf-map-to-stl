@@ -222,6 +222,8 @@ the plate taller. It needs the map's scale (read from the page, or `--map-scale`
 |---|---|
 | `enabled` | `false` = not on the model. A ground class that is off gives its area to `merge_into` (without one, what is painted under it on the map shows instead); an object class that is off is left out |
 | `merge_into` | the ground class that takes the area of this class when it is off |
+| `border_mm` | a raised border along the inside of the edge of a textured area, this wide; `0` = none. It stands at the height of the texture and is in the texture's STL part; the pattern keeps `generalize.border_gap_mm` clear of it, and the legend sample and the description have it too. A piece too narrow for border and pattern is smooth |
+| `group` | the heading of the class in the app and the tuner: `"ground"`, `"objects"` or `"lines"` (contours and paths); empty = by role |
 | `same_as` | "Join to…" in the app: this class is shown as that other class, with its height, texture, STL part and legend entry; for example `class.barrier.same_as = "forbidden"` makes walls part of the forbidden areas. What joins a ground class is taken out of the ground below it. Empty = a layer of its own |
 | `role` | `terrain` (areas that tile the map), `object` (on top) or `ignore` (never shown) |
 | `height_mm` | top above the base plate, including the texture on it (see `output.heights_include_texture`); negative = recessed into it |
@@ -308,6 +310,11 @@ says how many pieces have a smaller pattern or none, and where (`report.json`,
 `textures`). With `output.heights_include_texture`, a flat class (height 0) has no room for
 a texture: it is smooth, and the description says so.
 
+Kinds: `dots`, `rings`, `squares` (small square bumps), `lines`, `crosshatch` (ridges crossed at right angles)
+and `waves`. Sizes and heights are above 0 and `pitch_mm` is larger than `size_mm`; anything else is an error.
+In the app, "Adjust pattern and border" changes a class's pattern number by number: it is saved as
+`texture = { kind = …, pitch_mm = …, … }` in that class.
+
 ### `[smoothing]`: how outlines are drawn
 
 | Setting | Default | What it does |
@@ -350,6 +357,7 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `min_area_mm2` | `0.4` | pieces smaller than this are dropped (too small to feel or print) |
 | `narrow_texture` | `"smaller"` | a piece of a textured area too narrow for its texture: `"smaller"` = the pattern moved or made smaller to fit, and smooth at the full height of its class if even that does not fit; `"full_height"` = smooth, at the full height of its class; `"lowered"` = smooth, at the height of the area under the texture (as before 29 November 2026: it can feel like a lower class, and the tactile check reports it) |
 | `narrow_texture_min_scale` | `0.6` | the smallest pattern, as a share of its pitch and size (forest rings: 1.44 mm every 2.4 mm) |
+| `border_gap_mm` | `0.8` | space between a raised border (`class.NAME.border_mm`) and the pattern inside it |
 | `narrow_texture_min_size_mm` | `0.8` | dots, rings and ridges of a smaller pattern, and the gaps between them, stay at least this wide, so they can be printed |
 
 Whether smaller patterns are still told apart from open-land dots and from Braille has

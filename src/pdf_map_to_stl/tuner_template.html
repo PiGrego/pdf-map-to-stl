@@ -80,6 +80,11 @@
     main { border-left: 0; border-top: 1px solid var(--line); }
   }
   fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { opacity: .5; }
+  button.help { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; }
+  .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
+  .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
+  .pattern .warn { grid-column: 1 / -1; margin: 0; } .pattern .warn:empty { display: none; }
+  [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
 <body>
@@ -117,8 +122,10 @@
 
     <h2 data-t="features"></h2>
     <div class="switches" role="group" data-t-aria="features_aria">
-      <label><input type="checkbox" id="fTextures"> <span data-t="f_textures"></span></label>
-      <label><input type="checkbox" id="fSymbols"> <span data-t="f_symbols"></span></label>
+      <label><input type="checkbox" id="fTextures" aria-describedby="tipTextures"> <span data-t="f_textures"></span></label>
+      <button type="button" class="help" aria-expanded="false" aria-controls="tipTextures">?</button><span class="tip" id="tipTextures" data-t="f_textures_help" hidden></span>
+      <label><input type="checkbox" id="fSymbols" aria-describedby="tipSymbols"> <span data-t="f_symbols"></span></label>
+      <button type="button" class="help" aria-expanded="false" aria-controls="tipSymbols">?</button><span class="tip" id="tipSymbols" data-t="f_symbols_help" hidden></span>
     </div>
 
     <h2 id="baseTitle" data-t="base_title"></h2>
@@ -129,6 +136,9 @@
 
     <h2 data-t="objects"></h2>
     <div id="objects"></div>
+
+    <h2 id="linesTitle" data-t="lines_title" hidden></h2>
+    <div id="lines"></div>
 
     <h2 data-t="rebuild_title"></h2>
     <div id="rebuild" role="status" aria-live="polite"></div>
@@ -213,7 +223,8 @@ const initial = {
   base: MODEL.base_mm,
   features: { ...MODEL.features },
   classes: Object.fromEntries(CLASSES.map(c => [c.class,
-    { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape, same_as: c.same_as || "" }])),
+    { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape, same_as: c.same_as || "",
+      border: c.border_mm || 0, pattern: c.texture_def ? { ...c.texture_def } : null }])),
 };
 // Saved values belong to the build they started from: after a rebuild with other values,
 // old browser-saved values must not silently override the new ones.
@@ -310,6 +321,12 @@ function baseRow() {
   setters.__base(state.base, true);
 }
 
+// The numbers of a pattern: field, text, least, most, step.
+const PATTERN_FIELDS = [["pitch_mm", "tex_pitch", 1, 20, 0.1], ["size_mm", "tex_size", 0.4, 10, 0.1],
+  ["height_mm", "tex_height", 0.2, 3, 0.1], ["angle_deg", "tex_angle", 0, 180, 5]];
+const patternOk = p => !p || (p.size_mm > 0 && p.height_mm > 0 && p.pitch_mm > p.size_mm);
+const samePattern = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const badPatterns = () => CLASSES.filter(c => !patternOk(state.classes[c.class].pattern)).map(c => c.label);
 function classRow(c) {
   const key = c.class.replace(/\W/g, "_");
   const fs = document.createElement("fieldset");
@@ -323,7 +340,13 @@ function classRow(c) {
     const opts = [["none", T("none_smooth")], ...MODEL.texture_library.map(t => [t.name, `${t.name}: ${t.text}`])];
     if (c.texture === "custom") opts.push(["custom", T("as_config", { text: c.texture_text })]);
     extra = `<label for="tx-${key}">${T("texture")}</label>
-      <select id="tx-${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>`;
+      <select id="tx-${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>
+      <details class="wide" id="px-${key}"><summary>${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern">
+        ${PATTERN_FIELDS.map(([f, t, min, max, step]) => `<label for="${f}-${key}">${esc(T(t))}</label>
+        <input type="number" id="${f}-${key}" min="${min}" max="${max}" step="${step}">`).join("")}
+        <label for="bd-${key}">${esc(T("border"))}</label>
+        <input type="number" id="bd-${key}" min="0" max="5" step="0.1">
+        <p class="warn" id="pw-${key}" role="status" aria-live="polite"></p></div></details>`;
   } else {
     extra = `<label for="sh-${key}">${T("shape")}</label>
       <select id="sh-${key}">${Object.entries(SHAPES).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
@@ -344,7 +367,8 @@ function classRow(c) {
       <span class="meta" id="${hf.id}-meta">${meta}</span>
       ${c.on_model ? `<label class="wide"><input type="checkbox" id="vis-${key}" checked> ${T("show_in_view")}</label>` : ""}
     </div>`;
-  $(c.role === "object" ? "objects" : "terrain").appendChild(fs);
+  $({ ground: "terrain", objects: "objects", lines: "lines" }[c.group]).appendChild(fs);
+  if (c.group === "lines") $("linesTitle").hidden = false;
   setters[c.class] = hf.wire(fs);
   const on = fs.querySelector(`#on-${key}`);
   const syncOn = () => { fs.classList.toggle("off", !state.classes[c.class].enabled); };
@@ -353,7 +377,34 @@ function classRow(c) {
   const sel = fs.querySelector(c.role === "terrain" ? `#tx-${key}` : `#sh-${key}`);
   const field = c.role === "terrain" ? "texture" : "shape";
   sel.value = state.classes[c.class][field];
-  sel.addEventListener("change", () => { state.classes[c.class][field] = sel.value; changed(); });
+  // The pattern's own numbers: they start from the chosen pattern and can be changed.
+  const syncPattern = () => {
+    if (c.role !== "terrain") return;
+    const s = state.classes[c.class], p = s.pattern;
+    fs.querySelector(`#px-${key}`).hidden = !p;
+    if (!p) return;
+    for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).value = p[f];
+    const turns = ["lines", "waves", "crosshatch"].includes(p.kind);
+    fs.querySelector(`#angle_deg-${key}`).hidden = fs.querySelector(`label[for="angle_deg-${key}"]`).hidden = !turns;
+    fs.querySelector(`#bd-${key}`).value = s.border;
+    fs.querySelector(`#pw-${key}`).textContent = patternOk(p) ? "" : T("bad_pattern", { label: c.label });
+  };
+  sel.addEventListener("change", () => {
+    state.classes[c.class][field] = sel.value;
+    if (c.role === "terrain") {
+      const chosen = MODEL.texture_library.find(t => t.name === sel.value);
+      state.classes[c.class].pattern = chosen ? { ...chosen.def } : sel.value === "custom" ? { ...c.texture_def } : null;
+      syncPattern();
+    }
+    changed();
+  });
+  if (c.role === "terrain") {
+    for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).addEventListener("change", e => {
+      state.classes[c.class].pattern[f] = Number(e.target.value); syncPattern(); changed(); });
+    fs.querySelector(`#bd-${key}`).addEventListener("change", e => {
+      state.classes[c.class].border = Math.max(0, Number(e.target.value) || 0); syncPattern(); changed(); });
+    syncPattern();
+  }
   const join = fs.querySelector(`#jn-${key}`);
   join.value = state.classes[c.class].same_as || "";
   const syncJoin = () => fs.classList.toggle("joined", !!state.classes[c.class].same_as);
@@ -362,7 +413,7 @@ function classRow(c) {
   const vis = fs.querySelector(`#vis-${key}`);
   if (vis) vis.addEventListener("change", () => { visible[c.class] = vis.checked; view("apply", viewState()); });
   setters[c.class](state.classes[c.class].height, true);
-  return { on, sel, join };
+  return { on, sel, join, syncPattern };
 }
 
 const rows = {};
@@ -437,6 +488,8 @@ function rebuildList() {
     if (s.enabled !== i.enabled && (c.role === "terrain" || !c.on_model)) out.push(`${c.label} ${s.enabled ? T("on") : T("off")}`);
     if (s.texture !== i.texture) out.push(T("change_texture", { label: c.label, value: s.texture }));
     if (s.shape !== i.shape) out.push(T("change_shape", { label: c.label, value: SHAPES[s.shape] }));
+    if (s.texture === i.texture && !samePattern(s.pattern, i.pattern)) out.push(T("change_pattern", { label: c.label }));
+    if (s.border !== i.border) out.push(T("change_border", { label: c.label, value: fmt(s.border) }));
     if ((s.same_as || "") !== (i.same_as || "")) {
       const t = CLASSES.find(o => o.class === s.same_as);
       out.push(T("change_join", { label: c.label, value: t ? t.label : T("join_none") }));
@@ -473,7 +526,13 @@ function toml() {
   for (const c of CLASSES) {
     const s = state.classes[c.class];
     lines.push("", `[class.${c.class}]`, `enabled = ${s.enabled}`, `height_mm = ${s.height}`);
-    if (c.role === "terrain" && s.texture !== "custom") lines.push(`texture = "${s.texture}"`);
+    if (c.role === "terrain") {
+      const named = MODEL.texture_library.find(t => t.name === s.texture);
+      if (!s.pattern) lines.push(`texture = "none"`);
+      else if (named && samePattern(named.def, s.pattern)) lines.push(`texture = "${s.texture}"`);
+      else lines.push(`texture = { ${Object.entries(s.pattern).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(", ")} }`);
+      lines.push(`border_mm = ${s.border}`);
+    }
     if (c.role === "object") lines.push(`shape = "${s.shape}"`);
     lines.push(`same_as = "${s.same_as || ""}"`);
   }
@@ -501,6 +560,7 @@ $("reset").addEventListener("click", () => {
     rows[c.class].on.closest("fieldset").classList.toggle("off", !initial.classes[c.class].enabled);
     rows[c.class].sel.value = initial.classes[c.class][c.role === "terrain" ? "texture" : "shape"];
     rows[c.class].join.value = initial.classes[c.class].same_as || "";
+    rows[c.class].syncPattern();
     rows[c.class].join.closest("fieldset").classList.toggle("joined", !!initial.classes[c.class].same_as);
   }
   changed(true);
@@ -603,7 +663,8 @@ if (APP) {
   $("tileMake").textContent = T("app_tile_make");
   $("appBack").href = APP.zone_url;
   $("appRebuild").addEventListener("click", async () => {
-    const status = $("appStatus");
+    const status = $("appStatus"), bad = badPatterns();
+    if (bad.length) { status.textContent = T("bad_pattern", { label: bad.join(", ") }); return; }
     $("appRebuild").disabled = true;
     status.textContent = T("app_rebuilding");
     try {
@@ -618,6 +679,22 @@ if (APP) {
 
 buildForm();
 changed(true);
+// A "?" that explains the control before it. The text opens with the mouse over it, with
+// the keyboard on it, or with a click or Enter (then it stays); Esc closes it. The control
+// is described by the text, so a screen reader reads it there too.
+document.querySelectorAll("button.help").forEach(b => {
+  const tip = $(b.getAttribute("aria-controls"));
+  let pinned = false;
+  const show = on => { tip.hidden = !on; b.setAttribute("aria-expanded", String(on)); };
+  b.setAttribute("aria-label", T("help_aria"));
+  b.addEventListener("click", e => { e.preventDefault(); pinned = !pinned; show(pinned); });
+  b.addEventListener("mouseenter", () => show(true));
+  b.addEventListener("focus", () => show(true));
+  b.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== b) show(false); });
+  b.addEventListener("blur", () => { if (!pinned) show(false); });
+  b.addEventListener("keydown", e => { if (e.key === "Escape") { pinned = false; show(false); } });
+  show(false);
+});
 </script>
 
 <script type="importmap">

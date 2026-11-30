@@ -87,6 +87,7 @@ class TextureUse:
     smooth_where: list = field(default_factory=list)  # [x, y] mm of the largest smooth pieces
     scales: list = field(default_factory=list)  # size of each fitted pattern, as a share of the one set
     smooth_at: str = ""  # smooth pieces: "full" (at the height of the class) or "lowered" (under it)
+    border_mm: float = 0.0  # width of the raised border around the area's texture; 0 = none
     flat: bool = False  # a flat class whose height includes its texture: no room for the texture
 
     @property
@@ -368,12 +369,15 @@ def build_layers(
         if levels is None:  # a flat class whose height includes its texture: no room for it
             textures[layer.cls] = smooth_use(pattern, layer.geom, flat=True)
             continue
-        tex, smooth, use = place_texture(layer.geom, pattern, cfg, origin)
+        border_mm = cfg.classes[layer.cls].border_mm
+        tex, smooth, use = place_texture(layer.geom, pattern, cfg, origin, border_mm)
         textures[layer.cls] = use
         if tex.is_empty:  # no piece can hold a pattern: the class keeps its full height, smooth
             use.smooth_at = "full"
             continue
         layer.height_mm, z0, top = levels
+        if border_mm > 0:  # with the texture, at its height: one part for both
+            tex = unary_union([tex, texture_border(layer.geom, border_mm)])
         if not smooth.is_empty:
             if cfg.generalize.narrow_texture == "lowered" and cfg.heights_include_texture:
                 use.smooth_at = "lowered"
@@ -608,24 +612,43 @@ def _grid_points(inner: BaseGeometry, p: float, ox: float = 0.0, oy: float = 0.0
 
 
 def _elements(tex: Texture, pts) -> BaseGeometry:
-    """Dots or rings of ``tex`` centred on ``pts``."""
+    """Dots, rings or squares of ``tex`` centred on ``pts``."""
     r = tex.size_mm / 2
+    if tex.kind == "squares":
+        return unary_union([box(x - r, y - r, x + r, y + r) for x, y in pts])
     if tex.kind == "dots":
         return unary_union([Point(x, y).buffer(r, 4) for x, y in pts])
     hole = max(r - tex.line_mm, 0.2)
     return unary_union([Point(x, y).buffer(r, 8).difference(Point(x, y).buffer(hole, 8)) for x, y in pts])
 
 
+POINT_PATTERNS = ("dots", "rings", "squares")  # patterns made of separate elements on a grid
+
+
+def _reach(tex: Texture) -> float:
+    """How far an element of the pattern reaches from its centre."""
+    return tex.size_mm / 2 * (math.sqrt(2) if tex.kind == "squares" else 1.0)
+
+
+def texture_border(area: BaseGeometry, width_mm: float) -> BaseGeometry:
+    """The raised border of a textured area (``class.NAME.border_mm``): a band along the
+    inside of its edge. The edge of the area stays where it is."""
+    return area.difference(area.buffer(-width_mm, join_style="mitre")) if width_mm > 0 else Polygon()
+
+
 def texture_geometry(area: BaseGeometry, tex: Texture, origin: tuple[float, float] = (0.0, 0.0)) -> BaseGeometry:
     """Raised pattern inside ``area``, kept clear of its edges so the edge stays crisp.
     The pattern grid is anchored to ``origin``: the map's own origin on the plate, so
     neighbouring pieces and test tiles of the same map line up."""
-    inner = area.buffer(-(tex.size_mm / 2 + 0.3))
+    inner = area.buffer(-(_reach(tex) + 0.3))
     if inner.is_empty:
         return Polygon()
     p = tex.pitch_mm
     ox, oy = origin
-    if tex.kind in ("dots", "rings"):
+    if tex.kind == "crosshatch":
+        one, other = (replace(tex, kind="lines", angle_deg=tex.angle_deg + a) for a in (0, 90))
+        return unary_union([texture_geometry(area, one, origin), texture_geometry(area, other, origin)])
+    if tex.kind in POINT_PATTERNS:
         pts = _grid_points(inner, p, ox, oy)
         return _elements(tex, pts) if len(pts) else Polygon()
     if tex.kind in ("lines", "waves"):
@@ -682,15 +705,15 @@ def fit_texture(piece: BaseGeometry, pattern: Texture, cfg: Config,
         step = tex.pitch_mm / FIT_SHIFTS
         best = Polygon()
         for i in range(FIT_SHIFTS):
-            for j in range(FIT_SHIFTS if tex.kind in ("dots", "rings") else 1):
+            for j in range(FIT_SHIFTS if tex.kind in (*POINT_PATTERNS, "crosshatch") else 1):
                 g = texture_geometry(piece, tex, (origin[0] + j * step, origin[1] + i * step))
                 if g.area > best.area:
                     best = g
         if not best.is_empty:
             return best, s
     tex = scaled_texture(pattern, scales[-1], gen.narrow_texture_min_size_mm)
-    if tex.kind in ("dots", "rings"):  # room for one element, but no grid position hits it
-        inner = piece.buffer(-(tex.size_mm / 2 + 0.3))
+    if tex.kind in POINT_PATTERNS:  # room for one element, but no grid position hits it
+        inner = piece.buffer(-(_reach(tex) + 0.3))
         if not inner.is_empty:
             c = inner.representative_point()
             return _elements(tex, [(c.x, c.y)]), scales[-1]
@@ -712,14 +735,20 @@ def _where(pieces: list) -> list[list[float]]:
     return [[round(p.centroid.x, 1), round(p.centroid.y, 1)] for p in biggest]
 
 
-def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config,
-                  origin: tuple[float, float] = (0.0, 0.0)) -> tuple[BaseGeometry, BaseGeometry, TextureUse]:
+def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tuple[float, float] = (0.0, 0.0),
+                  border_mm: float = 0.0) -> tuple[BaseGeometry, BaseGeometry, TextureUse]:
     """The texture of one class, piece by piece: the pattern on the map's grid; on pieces
     it misses, a fitted pattern (``generalize.narrow_texture = "smaller"``). Returns the
-    pattern, the pieces left smooth, and what was done (``TextureUse``)."""
+    pattern, the pieces left smooth, and what was done (``TextureUse``). Inside a raised
+    border the pattern keeps ``generalize.border_gap_mm`` clear of it."""
+    inset = border_mm + cfg.generalize.border_gap_mm if border_mm > 0 else 0.0
+
+    def room(g: BaseGeometry) -> BaseGeometry:
+        return g.buffer(-inset) if inset else g
+
     pieces = list(polygons(area))
-    use = TextureUse(pattern, pieces=len(pieces))
-    tex = texture_geometry(area, pattern, origin)
+    use = TextureUse(pattern, pieces=len(pieces), border_mm=border_mm)
+    tex = texture_geometry(room(area), pattern, origin)
     if tex.is_empty or not pieces:
         has = np.zeros(len(pieces), dtype=bool)
     else:
@@ -728,7 +757,8 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config,
     use.normal = int(has.sum())
     extra, smooth = [], []
     for piece in (p for p, h in zip(pieces, has) if not h):
-        g, s = fit_texture(piece, pattern, cfg, origin) if cfg.generalize.narrow_texture == "smaller" else (Polygon(), 1.0)
+        g, s = (fit_texture(room(piece), pattern, cfg, origin) if cfg.generalize.narrow_texture == "smaller"
+                else (Polygon(), 1.0))
         if g.is_empty:
             smooth.append(piece)
         else:

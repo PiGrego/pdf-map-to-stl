@@ -44,6 +44,7 @@ def _click_map(p, x_mm: float, y_mm: float) -> None:
 def _reset(p) -> None:
     p.reload()
     p.wait_for_function("() => document.getElementById('page').complete")
+    p.click("#more > summary")  # position points are under "More options"
 
 
 def test_after_a_click_on_the_map_the_cursor_is_in_the_coordinates_field(page):

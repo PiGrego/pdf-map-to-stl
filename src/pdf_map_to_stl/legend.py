@@ -30,6 +30,7 @@ from .model3d import (
     TactileModel,
     recess_depth,
     standard_symbol,
+    texture_border,
     texture_geometry,
     texture_levels,
 )
@@ -127,7 +128,11 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         layers.append(area)
         pattern = shown_pattern(cfg, cls, textures)
         if pattern is not None:
-            tex = texture_geometry(geom, pattern)
+            border = tc.border_mm
+            room = geom.buffer(-(border + cfg.generalize.border_gap_mm)) if border > 0 else geom
+            tex = texture_geometry(room, pattern)
+            if border > 0:  # the sample has the border the map has
+                tex = unary_union([tex, texture_border(geom, border)])
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
             if levels is not None:
                 area.height_mm, z0, top = levels
@@ -158,6 +163,8 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
     tc = cfg.classes[cls]
     pattern = shown_pattern(cfg, cls, textures)
     tex = t("legend.with", pattern=pattern.describe()) if pattern else t("legend.smooth")
+    if pattern and tc.border_mm > 0:
+        tex += t("legend.border", mm=num(tc.border_mm))
     if tc.role == "object":
         shape = cfg.shape(cls)
         if tc.shape and not shape:

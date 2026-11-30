@@ -160,7 +160,8 @@ type in a terminal.
      bar, QR code. **Only the map** switches them all off.
    - Press **Build**. The page says how far the build has got.
 2. **The plate.**
-   - The 3D view, and each layer's height and texture or shape.
+   - The 3D view, and each layer's height and texture or shape. **Adjust pattern and border**
+     sets the pattern's distance, size, height and direction, and a raised border.
    - **Join to…** makes a layer part of another: for example walls joined to private
      areas. They get the same height and texture, one STL file and one legend entry.
    - **Update** builds the plate again with your changes.
