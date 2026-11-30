@@ -81,6 +81,7 @@ then = ", then "
 size_scale = "Symbol sizes in the rules (line widths, dot screens) multiplied by {factor} for this PDF ({note}; recognition.size_scale)."
 nearest_one = "1 kind of symbol recognised by the nearest rule colour, not an exact one (recognition.colour_match_de): check it in symbols.csv."
 nearest = "{n} kinds of symbol recognised by the nearest rule colour, not an exact one (recognition.colour_match_de): check them in symbols.csv."
+rings = { one = "{n} small ring of water (a fountain or a well, up to {mm} mm on the page) shown as a full disc (recognition.fill_rings).", other = "{n} small rings of water (fountains or wells, up to {mm} mm on the page) shown as full discs (recognition.fill_rings)." }
 grouped = "Map symbols grouped into tactile classes (the [[symbol]] rules of the config):"
 merged = " ({off} is switched off, so it is shown as {shown}: class.{cls}.enabled)"
 switched_off = "{name} (switched off)"
