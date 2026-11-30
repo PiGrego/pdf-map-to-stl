@@ -35,6 +35,7 @@ from .scene import PT_TO_MM, Window, load_scene, page_size_mm, read_map_scale
 from .size import SizeSuggestion, describe_size, suggest_size
 from .tactile_check import check_model
 from .tuner import write_tuner
+from .unknown import unknown_symbols
 from .validate import class_colours, validate
 
 Rect = tuple[float, float, float, float]
@@ -301,7 +302,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     check_image(t, check.problems).save(o.out / "tactile_check.png")
     write_layers_svg(t, colours, o.out / "layers.svg")
     write_tuner(t, colours, o.out / "tuner.html", o.pdf.name, cfg, check.summary, switchable_classes(m.items, cfg),
-                rebuild_command(o))
+                rebuild_command(o), unknown_symbols(m, cfg, o.pdf, o.page))
     inventory = symbol_inventory(m)
     write_csv(inventory, o.out / "symbols.csv")
     validation = {}

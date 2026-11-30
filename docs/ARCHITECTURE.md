@@ -95,6 +95,7 @@ each step to a `progress` callback.
 | `tuner.py` + `tuner_template.html` | interactive tuner: heights, switches, textures, shapes | `write_tuner` |
 | `i18n.py` + `locales/*.toml` | languages: every text (Braille labels, description, pages, messages) per language; `braille.BRAILLE_CODES` holds each language's Braille cells | `t`, `num`, `set_language` |
 | `pick.py` + `pick_template.html` | interactive area picker: rectangle, polygon or fixed-size plate | `write_picker`, `picker_data`, `picker_html` |
+| `unknown.py` | the symbols to ask about in page 2 (unrecognised, guessed, told), each with a picture from the map | `unknown_symbols`, `class_options` |
 | `app.py` | the program in the browser: a local server for the two pages, builds with progress, update, test tile, export, what each map remembers | `run_app`, `make_server`, `build_options` |
 
 ## Key decisions

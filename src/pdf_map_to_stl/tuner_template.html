@@ -84,6 +84,9 @@
   .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
   .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
   .pattern .warn { grid-column: 1 / -1; margin: 0; } .pattern .warn:empty { display: none; }
+  .symbol { display: grid; grid-template-columns: 76px 1fr; gap: 4px 10px; align-items: start; }
+  .symbol img { width: 72px; height: 72px; object-fit: cover; border: 1px solid #c9c9c2; border-radius: 4px; }
+  .symbol label { grid-column: 2; } .symbol select { grid-column: 2; max-width: 100%; }
   [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
@@ -118,6 +121,15 @@
         <a id="appBack" href="#" data-t="app_back"></a>
       </div>
       <p id="appStatus" role="status" aria-live="polite" class="hint"></p>
+    </div>
+
+    <div id="symbolsBox" hidden>
+      <h2 id="symbolsTitle"></h2>
+      <p class="hint" data-t="symbols_hint"></p>
+      <div id="symUnknown"></div>
+      <details id="symMore" hidden><summary></summary><div></div></details>
+      <details id="symGuessed" hidden><summary></summary><div></div></details>
+      <details id="symTold" hidden><summary></summary><div></div></details>
     </div>
 
     <h2 data-t="features"></h2>
@@ -219,9 +231,13 @@ const TEXTURES = MODEL.layers.filter(l => l.role === "texture");
 const FIXED_ROLES = ["braille", "north", "frame", "edge", "pin", "scale_bar", "qr", "qr_frame"];  // fixed size: not tuned here
 const FIXED = MODEL.layers.filter(l => FIXED_ROLES.includes(l.role));
 const TEXTURE_TEXT = Object.fromEntries(MODEL.texture_library.map(t => [t.name, t.text]));
+// A kind of symbol, written the same way wherever its numbers come from.
+const keyOf = k => JSON.stringify(["kind", "rgb", "width_mm", "dot_mm", "pitch_mm"].filter(f => k[f] !== undefined)
+  .map(f => [f, typeof k[f] === "number" ? Number(k[f].toFixed(3)) : k[f]]));
 const initial = {
   base: MODEL.base_mm,
   features: { ...MODEL.features },
+  known: Object.fromEntries(MODEL.known.map(({ class: c, ...k }) => [keyOf(k), c])),
   classes: Object.fromEntries(CLASSES.map(c => [c.class,
     { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape, same_as: c.same_as || "",
       border: c.border_mm || 0, pattern: c.texture_def ? { ...c.texture_def } : null }])),
@@ -232,7 +248,7 @@ const STORE_KEY = "pdf-map-to-stl:tuner:" + MODEL.pdf + ":" + JSON.stringify(ini
 let state = structuredClone(initial);
 try {
   const saved = JSON.parse(localStorage.getItem(STORE_KEY));
-  if (saved && saved.classes) state = saved;
+  if (saved && saved.classes && saved.known) state = saved;
 } catch (e) { /* storage unavailable: start from the build's values */ }
 const visible = {};
 window.tunerState = () => viewState();
@@ -417,7 +433,48 @@ function classRow(c) {
 }
 
 const rows = {};
+// ---------------------------------------------------------------- symbols to recognise
+const symbolRows = [];
+function symbolRow(s, n, box) {
+  const key = keyOf(s.key), fs = document.createElement("fieldset");
+  const none = s.state === "guessed" ? T("symbol_fine", { label: s.label }) : T("symbol_skip");
+  fs.className = "layer";
+  fs.innerHTML = `<legend>${esc(T("symbol_n", { n, words: s.words }))}</legend><div class="symbol">
+    <img alt="" src="${s.image}"><span class="meta">${esc(T("symbol_meta", { n: s.count, a: fmt(s.area_mm2) }))}</span>
+    <label for="sy-${n}">${esc(T("symbol_ask"))}</label>
+    <select id="sy-${n}"><option value="">${esc(none)}</option>${MODEL.class_options.map(o =>
+      `<option value="${esc(o.class)}">${esc(o.label)}</option>`).join("")}</select></div>`;
+  if (!s.image) fs.querySelector("img").hidden = true;
+  const sel = fs.querySelector("select"), sync = () => { sel.value = state.known[key] || ""; };
+  sel.addEventListener("change", () => {
+    if (sel.value) state.known[key] = sel.value; else delete state.known[key];
+    changed();
+  });
+  sync();
+  symbolRows.push(sync);
+  box.appendChild(fs);
+}
+function buildSymbols() {
+  if (!MODEL.symbols.length) return;
+  const of = st => MODEL.symbols.filter(s => s.state === st), unknown = of("unknown");
+  $("symbolsBox").hidden = false;
+  $("symbolsTitle").textContent = unknown.length ? T("symbols_title", { n: unknown.length }) : T("symbols_none");
+  let n = 0;
+  const fill = (list, box) => list.forEach(s => symbolRow(s, ++n, box));
+  const part = (id, list, text) => {
+    if (!list.length) return;
+    $(id).hidden = false;
+    $(id).firstElementChild.textContent = T(text, { n: list.length });
+    fill(list, $(id).lastElementChild);
+  };
+  fill(unknown.slice(0, MODEL.first_symbols), $("symUnknown"));
+  part("symMore", unknown.slice(MODEL.first_symbols), "symbols_more");
+  part("symGuessed", of("guessed"), "symbols_guessed");
+  part("symTold", of("told"), "symbols_told");
+}
+
 function buildForm() {
+  buildSymbols();
   $("source").textContent = T("source", { pdf: MODEL.pdf, w: fmt(MODEL.width_mm), h: fmt(MODEL.height_mm), config: MODEL.config })
     + (MODEL.title ? T("source_title", { title: MODEL.title }) : "");
   for (const [id, k] of [["fTextures", "textures"], ["fSymbols", "standard_symbols"]]) {
@@ -483,6 +540,8 @@ function rebuildList() {
   const out = [];
   for (const [k, text] of [["textures", T("feature_textures")], ["standard_symbols", T("feature_symbols")]])
     if (state.features[k] !== initial.features[k]) out.push(`${text} ${state.features[k] ? T("on") : T("off")}`);
+  const told = k => JSON.stringify(Object.entries(k).sort());
+  if (told(state.known) !== told(initial.known)) out.push(T("change_known"));
   for (const c of CLASSES) {
     const s = state.classes[c.class], i = initial.classes[c.class];
     if (s.enabled !== i.enabled && (c.role === "terrain" || !c.on_model)) out.push(`${c.label} ${s.enabled ? T("on") : T("off")}`);
@@ -536,6 +595,10 @@ function toml() {
     if (c.role === "object") lines.push(`shape = "${s.shape}"`);
     lines.push(`same_as = "${s.same_as || ""}"`);
   }
+  // Symbols told by hand, also those that are not in this part of the map.
+  const told = Object.entries(state.known).map(([k, c]) => `{ ${[...JSON.parse(k), ["class", c]].map(([f, v]) =>
+    `${f} = ${JSON.stringify(v)}`).join(", ")} }`);
+  lines.push("", "[recognition]", told.length ? `known = [\n  ${told.join(",\n  ")},\n]` : "known = []");
   return lines.join("\n") + "\n";
 }
 
@@ -552,6 +615,7 @@ $("copy").addEventListener("click", async () => {
 });
 $("reset").addEventListener("click", () => {
   state = structuredClone(initial);
+  symbolRows.forEach(sync => sync());
   setters.__base(initial.base, true);
   $("fTextures").checked = state.features.textures; $("fSymbols").checked = state.features.standard_symbols;
   for (const c of CLASSES) {

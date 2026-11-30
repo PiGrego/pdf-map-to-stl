@@ -23,6 +23,7 @@ from .config import Config
 from .geometry import polygons
 from .model3d import TactileModel
 from .tactile_check import summary_lines
+from .unknown import class_options
 
 SIMPLIFY_MM = 0.03  # display only; the STL uses the full geometry
 
@@ -73,7 +74,7 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
 
 
 def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check: dict,
-               switchable: list[str], command: str = "") -> dict:
+               switchable: list[str], command: str = "", symbols: list[dict] | None = None) -> dict:
     layers = []
     for layer in t.layers:
         if layer.role == "texture":
@@ -114,11 +115,15 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
         "texture_library": [{"name": n, "text": tex.describe(), "def": _pattern(tex)} for n, tex in cfg.textures.items()],
         "classes": [_class_row(c, cfg, colours, areas) for c in names],
         "layers": layers,
+        "symbols": symbols or [],  # kinds of symbols to ask about (unknown.py)
+        "known": [k.as_dict() for k in cfg.recognition.known],
+        "class_options": class_options(cfg),
+        "first_symbols": cfg.app.first_symbols,
     }
 
 
 def write_tuner(t: TactileModel, colours: dict, path: Path, pdf_name: str, cfg: Config, check: dict,
-                switchable: list[str], command: str = "") -> None:
+                switchable: list[str], command: str = "", symbols: list[dict] | None = None) -> None:
     template = resources.files(__package__).joinpath("tuner_template.html").read_text(encoding="utf-8")
-    data = json.dumps(tuner_data(t, colours, pdf_name, cfg, check, switchable, command), separators=(",", ":"))
+    data = json.dumps(tuner_data(t, colours, pdf_name, cfg, check, switchable, command, symbols), separators=(",", ":"))
     path.write_text(template.replace("/*__MODEL_DATA__*/null", data), encoding="utf-8")

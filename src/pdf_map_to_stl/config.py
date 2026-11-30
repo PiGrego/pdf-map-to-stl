@@ -20,6 +20,7 @@ pass it back with ``--settings`` to build the same model again.
 from __future__ import annotations
 
 import math
+import re
 import statistics
 import tomllib
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -82,6 +83,54 @@ class SymbolRule:
             if want is not None and abs(got - want * scale) > DOT_TOLERANCE * want * scale:
                 return False
         return not self.vertical or upright_line(p)
+
+
+NOT_SHOWN = "not_shown"  # the class of a symbol told not to be on the model (every config has it)
+TOLD = "told by hand (recognition.known)"  # what symbols.csv says of a symbol recognised that way
+KNOWN_WIDTH_MM = 0.02  # a told stroke matches widths at most this different
+KNOWN_COLOUR = 1  # ...and a told colour values at most this different
+KNOWN_DOTS = 0.05  # ...and told dots sizes at most this share different
+
+
+@dataclass(frozen=True)
+class KnownSymbol:
+    """"This is a …": a kind of symbol of one map whose class the user told. Its sizes are
+    those of that map, so ``size_scale`` does not apply."""
+
+    kind: str
+    rgb: tuple[int, int, int]
+    cls: str
+    width_mm: float = 0.0
+    dot_mm: float = 0.0
+    pitch_mm: float = 0.0
+
+    def matches(self, p: Primitive) -> bool:
+        if p.kind != self.kind or max(abs(a - b) for a, b in zip(self.rgb, p.rgb)) > KNOWN_COLOUR:
+            return False
+        if self.kind == "stroke":
+            return abs(p.width_mm - self.width_mm) <= KNOWN_WIDTH_MM
+        if self.kind == "dots":
+            return all(abs(a - b) <= KNOWN_DOTS * b for a, b in ((p.dot_mm, self.dot_mm), (p.pitch_mm, self.pitch_mm)))
+        return True
+
+    def as_dict(self) -> dict:
+        sizes = {"stroke": ("width_mm",), "dots": ("dot_mm", "pitch_mm")}.get(self.kind, ())
+        return {"kind": self.kind, "rgb": hex_rgb(self.rgb), **{k: getattr(self, k) for k in sizes}, "class": self.cls}
+
+
+def _known(d: dict, classes: dict) -> KnownSymbol:
+    where = f"recognition.known {d!r}"
+    unknown = set(d) - {"kind", "rgb", "class", "width_mm", "dot_mm", "pitch_mm"}
+    need = {"kind", "rgb", "class"} | {"stroke": {"width_mm"}, "dots": {"dot_mm", "pitch_mm"}}.get(d.get("kind"), set())
+    if unknown or not need <= set(d) or d["kind"] not in ("fill", "stroke", "dots"):
+        raise ValueError(f"{where}: needs kind (fill, stroke with width_mm, or dots with dot_mm and pitch_mm), rgb "
+                         "and class, and nothing else")
+    if d["class"] not in classes:
+        raise ValueError(f"{where}: unknown class {d['class']!r}")
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(d["rgb"])):
+        raise ValueError(f"{where}: rgb is written #rrggbb")
+    rgb = tuple(int(d["rgb"][i:i + 2], 16) for i in (1, 3, 5))
+    return KnownSymbol(d["kind"], rgb, d["class"], *(float(d.get(k, 0)) for k in ("width_mm", "dot_mm", "pitch_mm")))
 
 
 VERTICAL_TOLERANCE_DEG = 3.0  # rules with vertical = true: lines at most this far from the page's vertical...
@@ -276,6 +325,7 @@ class Recognition:
     colour_match_de: float = 10.0  # an unknown colour takes the nearest rule colour within this distance; 0 = off
     colour_margin_de: float = 3.0  # ...only if every other rule colour is at least this much farther
     lone_dash_class: str = "footpath"  # a stroke of a cross class that no stroke crosses (a path dash) gets this
+    known: tuple = ()  # kinds of symbols of this map told by hand ("this is a ..."), tried before the rules
     fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
     fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
 
@@ -341,6 +391,7 @@ class AppRules:
     max_pages: int = 2  # PDFs with more pages (guides, symbol sets) are not listed as maps
     work_dir: str = "outputs/app"  # the builds while you work (they can be deleted)
     memory_dir: str = "maps/.app"  # what each map remembers: the area, the details and the settings
+    first_symbols: int = 8  # symbols to recognise shown at once in page 2; the others are in a closed list
     keep_builds: int = 5  # builds kept in work_dir for each map; older ones are deleted
     validate: bool = True  # compare each build with the PDF (a few seconds more; warns about odd maps)
     open_folder: bool = True  # after Export, open the folder in the file explorer
@@ -415,6 +466,9 @@ class Config:
         Sizes in the rules are scaled by ``size_scale_used``. A colour that no rule knows
         is tried again as the nearest rule colour, when that one is unambiguous; the isom
         text then says so (symbols.csv, description.txt)."""
+        for k in self.recognition.known:
+            if k.matches(p):
+                return k.cls, TOLD
         for r in self.rules:
             if r.matches(p, self.size_scale_used):
                 return r.cls, r.isom
@@ -587,6 +641,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     out = _section(Output, data.get("output", {}), "output")
     library = {name: _texture(t, f"texture.{name}", name) for name, t in data.get("texture", {}).items()}
     classes = {name: _tactile_class(name, c, library) for name, c in data.get("class", {}).items()}
+    classes.setdefault(NOT_SHOWN, TactileClass(NOT_SHOWN, "ignore", labels=(("en", "not to show"), ("it", "da non mostrare"))))
     for tc in classes.values():
         if tc.merge_into and (tc.merge_into not in classes or classes[tc.merge_into].role != "terrain"):
             raise ValueError(f"class {tc.name}: merge_into must name a terrain class, not {tc.merge_into!r}")
@@ -647,7 +702,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         relief=_relief(data.get("relief", {})),
         scale_bar=_scale_bar(data.get("scale_bar", {})),
         validate=_section(CheckRules, data.get("validate", {}), "validate"),
-        recognition=_recognition(data.get("recognition", {})),
+        recognition=_recognition(data.get("recognition", {}), classes),
         description=_description(data.get("description", {})),
         app=_app(data.get("app", {})),
         textures=library,
@@ -703,8 +758,8 @@ def _app(d: dict) -> AppRules:
     r = _section(AppRules, d, "app")
     if r.start_shape not in ("fixed", "rect", "poly"):
         raise ValueError(f"app.start_shape is fixed, rect or poly, not {r.start_shape!r}")
-    if not r.map_folders or r.keep_builds < 1 or r.max_pages < 1:
-        raise ValueError("app.map_folders needs at least one folder; app.keep_builds and app.max_pages are at least 1")
+    if not r.map_folders or min(r.keep_builds, r.max_pages, r.first_symbols) < 1:
+        raise ValueError("app.map_folders needs at least one folder; app.keep_builds, app.max_pages and app.first_symbols are at least 1")
     return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
 
 
@@ -721,14 +776,15 @@ def _braille(d: dict) -> BrailleSpec:
     return spec
 
 
-def _recognition(d: dict) -> Recognition:
+def _recognition(d: dict, classes: dict) -> Recognition:
     rec = _section(Recognition, d, "recognition")
     s = rec.size_scale
     if s != "auto" and (isinstance(s, bool) or not isinstance(s, (int, float)) or s <= 0):
         raise ValueError(f"recognition.size_scale is a positive number or \"auto\", not {s!r}")
     if rec.fill_rings_max_mm < 0:
         raise ValueError(f"recognition.fill_rings_max_mm must be 0 or more, not {rec.fill_rings_max_mm:g}")
-    return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings)})
+    return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings),
+                          "known": tuple(_known(k, classes) for k in d.get("known", ()))})
 
 
 def _texture(t: dict, where: str, name: str = "") -> Texture:
@@ -817,6 +873,8 @@ def settings_dict(cfg: Config) -> dict:
     """Every setting a build used, in the settings-file layout (without symbol rules)."""
     classes = {}
     for name, tc in cfg.classes.items():
+        if name == NOT_SHOWN:
+            continue  # every config has it
         if tc.role == "ignore":
             classes[name] = {"role": "ignore"}
             continue
@@ -856,7 +914,8 @@ def settings_dict(cfg: Config) -> dict:
         "generalize": asdict(cfg.generalize),
         "tactile": asdict(cfg.tactile),
         "validate": asdict(cfg.validate),
-        "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings)},
+        "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings),
+                        "known": [k.as_dict() for k in cfg.recognition.known]},
         "braille": asdict(cfg.braille),
         "description": asdict(cfg.description),
         "app": {**asdict(cfg.app), "map_folders": list(cfg.app.map_folders)},

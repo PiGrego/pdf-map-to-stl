@@ -74,6 +74,7 @@ map_folders = ["maps", "samples"]  # the list of maps; a PDF dropped on the page
 max_pages = 2             # PDFs with more pages (guides, symbol sets) are left out of the list
 work_dir = "outputs/app"  # builds while you work (can be deleted)
 memory_dir = "maps/.app"  # what each map remembers: area, details, settings
+first_symbols = 8         # symbols to recognise shown at once in page 2; the others are in a closed list
 keep_builds = 5           # builds kept in work_dir for each map
 validate = true           # compare each build with the PDF (a few seconds more)
 open_folder = true        # after Export, open the folder

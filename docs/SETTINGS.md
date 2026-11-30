@@ -133,6 +133,7 @@ Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on th
 | `max_pages` | `2` | PDFs with more pages than this (guides, symbol sets) are left out of the list of maps |
 | `work_dir` | `"outputs/app"` | where the builds go while you work; they can be deleted |
 | `memory_dir` | `"maps/.app"` | what each map remembers: the area, the details and the settings of page 2 |
+| `first_symbols` | `8` | symbols to recognise shown at once in page 2; the others are in a closed list |
 | `keep_builds` | `5` | builds kept in `work_dir` for each map; older ones are deleted |
 | `validate` | `true` | compare each build with the PDF; a few seconds more, and it warns about unusual maps |
 | `open_folder` | `true` | after Export, open the folder in the file explorer |
@@ -400,6 +401,7 @@ build prints a warning, so check those rows.
 | `colour_match_de` | `10.0` | a colour that no rule matches takes the nearest rule colour, if within this perceptual distance (CIE delta E; 2 is just visible). `0` = off |
 | `colour_margin_de` | `3.0` | ...but only if every other rule colour that means something else is at least this much farther; otherwise the symbol stays unrecognised (two rule greys can be close). Close colours of the same class (two shades of paved) do not block the guess |
 | `lone_dash_class` | `"footpath"` | a cross (a class with `shape = "cross"`) is two short strokes crossing in an X. A stroke its rule matched that no other stroke crosses is a dash of a dashed line (a small path, a fence tick), and gets this class instead; maps with other line widths fool rules that go by width alone |
+| `known` | `[]` | kinds of symbols of one map told by hand, tried before the rules: `{ kind = "fill", rgb = "#ffdb00", class = "open_land" }`; a stroke also has `width_mm`, dots `dot_mm` and `pitch_mm`. Page 2 of the app asks about the symbols no rule recognises, with a picture of each, and writes this; each map remembers its own. The class `not_shown` leaves a symbol out |
 | `fill_rings` | `["water"]` | ground classes whose small closed rings (circles or squares drawn with a line) are point symbols: fountains and wells. They are shown as full discs, and the ground around and the standard symbols of trees and other point objects stay out of them; a wall that crosses one on the map still does. `[]` = as drawn: a moat around whatever lies under the ring |
 | `fill_rings_max_mm` | `2.0` | the largest such ring, in mm on the PDF page; a larger one stays as drawn |
 
