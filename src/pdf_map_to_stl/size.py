@@ -98,7 +98,9 @@ def suggest_size(m: MapModel, cfg: Config) -> SizeSuggestion:
     s = cfg.size
     page_w, page_h = m.scene.width_pt * PT_TO_MM, m.scene.height_pt * PT_TO_MM
     need = needed_enlargements(m, cfg)
-    needed = float(np.percentile(need, 100 * s.detail_share)) if len(need) else s.min_mm / max(page_w, page_h)
+    # A detail's own need ("higher"), not a value between two: in between, one detail too few is wide enough.
+    needed = (float(np.percentile(need, 100 * s.detail_share, method="higher")) if len(need)
+              else s.min_mm / max(page_w, page_h))
 
     # Round: to a round tactile scale if the map scale is known, else the width to 10 mm.
     if cfg.map_scale:

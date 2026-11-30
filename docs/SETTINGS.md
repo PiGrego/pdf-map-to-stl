@@ -118,6 +118,29 @@ indented under the latitude (on a 170 mm plate with the QR code, every point doe
 The bottom margin grows to hold the code; with `--plate` the plate keeps its size and
 the map gets less height.
 
+### `[app]`: the program in the browser
+
+`pdf-map-to-stl app` (or `Avvia mappe tattili.cmd`) opens the program in the browser:
+- page 1, the area and the details, with "Build";
+- page 2, the plate, with "Update" and "Export".
+
+Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on the page.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `start_shape` | `"fixed"` | the shape already chosen on a map not built before: `"fixed"` (a plate of fixed size, 170 × 170 mm at 1:1000, to move on the map), `"rect"` or `"poly"` |
+| `map_folders` | `["maps", "samples"]` | the folders whose PDFs make the list of maps; a PDF dropped on the page is saved in the first |
+| `max_pages` | `2` | PDFs with more pages than this (guides, symbol sets) are left out of the list of maps |
+| `work_dir` | `"outputs/app"` | where the builds go while you work; they can be deleted |
+| `memory_dir` | `"maps/.app"` | what each map remembers: the area, the details and the settings of page 2 |
+| `first_symbols` | `8` | symbols to recognise shown at once in page 2; the others are in a closed list |
+| `keep_builds` | `5` | builds kept in `work_dir` for each map; older ones are deleted |
+| `validate` | `true` | compare each build with the PDF; a few seconds more, and it warns about unusual maps |
+| `open_folder` | `true` | after Export, open the folder in the file explorer |
+
+The server answers only this computer (127.0.0.1), and only requests that carry the
+secret code of the address it opened.
+
 ### `[description]`: what the reader is told
 
 Every build writes two texts. **`description.txt`** is for whoever reads the plate,
@@ -200,6 +223,9 @@ the plate taller. It needs the map's scale (read from the page, or `--map-scale`
 |---|---|
 | `enabled` | `false` = not on the model. A ground class that is off gives its area to `merge_into` (without one, what is painted under it on the map shows instead); an object class that is off is left out |
 | `merge_into` | the ground class that takes the area of this class when it is off |
+| `border_mm` | a raised border along the inside of the edge of a textured area, this wide; `0` = none. It stands at the height of the texture and is in the texture's STL part; the pattern keeps `generalize.border_gap_mm` clear of it, and the legend sample and the description have it too. A piece too narrow for border and pattern is smooth |
+| `group` | the heading of the class in the app and the tuner: `"ground"`, `"objects"` or `"lines"` (contours and paths); empty = by role |
+| `same_as` | "Join to…" in the app: this class is shown as that other class, with its height, texture, STL part and legend entry; for example `class.barrier.same_as = "forbidden"` makes walls part of the forbidden areas. What joins a ground class is taken out of the ground below it. Empty = a layer of its own |
 | `role` | `terrain` (areas that tile the map), `object` (on top) or `ignore` (never shown) |
 | `height_mm` | top above the base plate, including the texture on it (see `output.heights_include_texture`); negative = recessed into it |
 | `texture` | a name from the texture library, `"none"`, or an inline table |
@@ -285,6 +311,11 @@ says how many pieces have a smaller pattern or none, and where (`report.json`,
 `textures`). With `output.heights_include_texture`, a flat class (height 0) has no room for
 a texture: it is smooth, and the description says so.
 
+Kinds: `dots`, `rings`, `squares` (small square bumps), `lines`, `crosshatch` (ridges crossed at right angles)
+and `waves`. Sizes and heights are above 0 and `pitch_mm` is larger than `size_mm`; anything else is an error.
+In the app, "Adjust pattern and border" changes a class's pattern number by number: it is saved as
+`texture = { kind = …, pitch_mm = …, … }` in that class.
+
 ### `[smoothing]`: how outlines are drawn
 
 | Setting | Default | What it does |
@@ -327,6 +358,7 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `min_area_mm2` | `0.4` | pieces smaller than this are dropped (too small to feel or print) |
 | `narrow_texture` | `"smaller"` | a piece of a textured area too narrow for its texture: `"smaller"` = the pattern moved or made smaller to fit, and smooth at the full height of its class if even that does not fit; `"full_height"` = smooth, at the full height of its class; `"lowered"` = smooth, at the height of the area under the texture (as before 29 November 2026: it can feel like a lower class, and the tactile check reports it) |
 | `narrow_texture_min_scale` | `0.6` | the smallest pattern, as a share of its pitch and size (forest rings: 1.44 mm every 2.4 mm) |
+| `border_gap_mm` | `0.8` | space between a raised border (`class.NAME.border_mm`) and the pattern inside it |
 | `narrow_texture_min_size_mm` | `0.8` | dots, rings and ridges of a smaller pattern, and the gaps between them, stay at least this wide, so they can be printed |
 
 Whether smaller patterns are still told apart from open-land dots and from Braille has
@@ -369,6 +401,9 @@ build prints a warning, so check those rows.
 | `colour_match_de` | `10.0` | a colour that no rule matches takes the nearest rule colour, if within this perceptual distance (CIE delta E; 2 is just visible). `0` = off |
 | `colour_margin_de` | `3.0` | ...but only if every other rule colour that means something else is at least this much farther; otherwise the symbol stays unrecognised (two rule greys can be close). Close colours of the same class (two shades of paved) do not block the guess |
 | `lone_dash_class` | `"footpath"` | a cross (a class with `shape = "cross"`) is two short strokes crossing in an X. A stroke its rule matched that no other stroke crosses is a dash of a dashed line (a small path, a fence tick), and gets this class instead; maps with other line widths fool rules that go by width alone |
+| `known` | `[]` | kinds of symbols of one map told by hand, tried before the rules: `{ kind = "fill", rgb = "#ffdb00", class = "open_land" }`; a stroke also has `width_mm`, dots `dot_mm` and `pitch_mm`. Page 2 of the app asks about the symbols no rule recognises, with a picture of each, and writes this; each map remembers its own. The class `not_shown` leaves a symbol out |
+| `fill_rings` | `["water"]` | ground classes whose small closed rings (circles or squares drawn with a line) are point symbols: fountains and wells. They are shown as full discs, and the ground around and the standard symbols of trees and other point objects stay out of them; a wall that crosses one on the map still does. `[]` = as drawn: a moat around whatever lies under the ring |
+| `fill_rings_max_mm` | `2.0` | the largest such ring, in mm on the PDF page; a larger one stays as drawn |
 
 ### `[validate]`: warnings from the comparison with the PDF
 

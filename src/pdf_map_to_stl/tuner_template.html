@@ -79,6 +79,15 @@
     #view { position: static; height: 60vh; }
     main { border-left: 0; border-top: 1px solid var(--line); }
   }
+  fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { opacity: .5; }
+  button.help { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; }
+  .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
+  .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
+  .pattern .warn { grid-column: 1 / -1; margin: 0; } .pattern .warn:empty { display: none; }
+  .symbol { display: grid; grid-template-columns: 76px 1fr; gap: 4px 10px; align-items: start; }
+  .symbol img { width: 72px; height: 72px; object-fit: cover; border: 1px solid #c9c9c2; border-radius: 4px; }
+  .symbol label { grid-column: 2; } .symbol select { grid-column: 2; max-width: 100%; }
+  [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
 <body>
@@ -104,12 +113,31 @@
   <main id="controls" tabindex="-1">
     <h1 data-t="heading"></h1>
     <p class="sub" id="source"></p>
-    <p class="hint" data-t="intro"></p>
+    <p class="hint" id="intro" data-t="intro"></p>
+    <div id="appSave" hidden>
+      <div class="buttons">
+        <button type="button" class="primary" id="appRebuild" data-t="app_rebuild"></button>
+        <button type="button" id="appExport" data-t="app_export"></button>
+        <a id="appBack" href="#" data-t="app_back"></a>
+      </div>
+      <p id="appStatus" role="status" aria-live="polite" class="hint"></p>
+    </div>
+
+    <div id="symbolsBox" hidden>
+      <h2 id="symbolsTitle"></h2>
+      <p class="hint" data-t="symbols_hint"></p>
+      <div id="symUnknown"></div>
+      <details id="symMore" hidden><summary></summary><div></div></details>
+      <details id="symGuessed" hidden><summary></summary><div></div></details>
+      <details id="symTold" hidden><summary></summary><div></div></details>
+    </div>
 
     <h2 data-t="features"></h2>
     <div class="switches" role="group" data-t-aria="features_aria">
-      <label><input type="checkbox" id="fTextures"> <span data-t="f_textures"></span></label>
-      <label><input type="checkbox" id="fSymbols"> <span data-t="f_symbols"></span></label>
+      <label><input type="checkbox" id="fTextures" aria-describedby="tipTextures"> <span data-t="f_textures"></span></label>
+      <button type="button" class="help" aria-expanded="false" aria-controls="tipTextures">?</button><span class="tip" id="tipTextures" data-t="f_textures_help" hidden></span>
+      <label><input type="checkbox" id="fSymbols" aria-describedby="tipSymbols"> <span data-t="f_symbols"></span></label>
+      <button type="button" class="help" aria-expanded="false" aria-controls="tipSymbols">?</button><span class="tip" id="tipSymbols" data-t="f_symbols_help" hidden></span>
     </div>
 
     <h2 id="baseTitle" data-t="base_title"></h2>
@@ -120,6 +148,9 @@
 
     <h2 data-t="objects"></h2>
     <div id="objects"></div>
+
+    <h2 id="linesTitle" data-t="lines_title" hidden></h2>
+    <div id="lines"></div>
 
     <h2 data-t="rebuild_title"></h2>
     <div id="rebuild" role="status" aria-live="polite"></div>
@@ -139,15 +170,17 @@
     <h2 data-t="check_title"></h2>
     <ul id="checks"></ul>
 
-    <h2 data-t="save_title"></h2>
+    <h2 id="saveTitle" data-t="save_title"></h2>
     <div class="buttons">
       <button type="button" class="primary" id="download" data-t="download"></button>
       <button type="button" id="copy" data-t="copy"></button>
       <button type="button" id="reset" data-t="reset"></button>
     </div>
     <p id="saveStatus" role="status" aria-live="polite" class="hint"></p>
-    <p class="hint" data-t="put_settings"></p>
-    <pre id="cmd"></pre>
+    <div id="cliSave">
+      <p class="hint" data-t="put_settings"></p>
+      <pre id="cmd"></pre>
+    </div>
     <details><summary data-t="show_toml"></summary><pre id="toml"></pre></details>
 
     <h2 id="tileTitle" data-t="tile_title"></h2>
@@ -165,6 +198,7 @@
     </div>
     <p id="tileStatus" role="status" aria-live="polite" class="hint"></p>
     <pre id="tileCmd" data-t="no_tile"></pre>
+    <div class="buttons"><button type="button" id="appTileExport" data-t="app_tile_export" hidden></button></div>
 
     <h2 data-t="view_options"></h2>
     <div class="fields">
@@ -178,6 +212,7 @@
 <script>
 // ============================================================== form (no dependencies)
 const MODEL = /*__MODEL_DATA__*/null;
+const APP = /*__APP_DATA__*/null;  // set when the page is the second page of the app (app.py)
 // Texts in the page's language (locales/<lang>.toml, section [tuner]).
 const T = (key, values = {}) => (MODEL.text[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 document.documentElement.lang = MODEL.lang;
@@ -196,11 +231,16 @@ const TEXTURES = MODEL.layers.filter(l => l.role === "texture");
 const FIXED_ROLES = ["braille", "north", "frame", "edge", "pin", "scale_bar", "qr", "qr_frame"];  // fixed size: not tuned here
 const FIXED = MODEL.layers.filter(l => FIXED_ROLES.includes(l.role));
 const TEXTURE_TEXT = Object.fromEntries(MODEL.texture_library.map(t => [t.name, t.text]));
+// A kind of symbol, written the same way wherever its numbers come from.
+const keyOf = k => JSON.stringify(["kind", "rgb", "width_mm", "dot_mm", "pitch_mm"].filter(f => k[f] !== undefined)
+  .map(f => [f, typeof k[f] === "number" ? Number(k[f].toFixed(3)) : k[f]]));
 const initial = {
   base: MODEL.base_mm,
   features: { ...MODEL.features },
+  known: Object.fromEntries(MODEL.known.map(({ class: c, ...k }) => [keyOf(k), c])),
   classes: Object.fromEntries(CLASSES.map(c => [c.class,
-    { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape }])),
+    { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape, same_as: c.same_as || "",
+      border: c.border_mm || 0, pattern: c.texture_def ? { ...c.texture_def } : null }])),
 };
 // Saved values belong to the build they started from: after a rebuild with other values,
 // old browser-saved values must not silently override the new ones.
@@ -208,7 +248,7 @@ const STORE_KEY = "pdf-map-to-stl:tuner:" + MODEL.pdf + ":" + JSON.stringify(ini
 let state = structuredClone(initial);
 try {
   const saved = JSON.parse(localStorage.getItem(STORE_KEY));
-  if (saved && saved.classes) state = saved;
+  if (saved && saved.classes && saved.known) state = saved;
 } catch (e) { /* storage unavailable: start from the build's values */ }
 const visible = {};
 window.tunerState = () => viewState();
@@ -234,6 +274,8 @@ function viewState() {
       if (c.role === "object") hidden[c.class] = true;
       else if (c.merge_into && state.classes[c.merge_into]) h = state.classes[c.merge_into].height;
     }
+    const target = state.classes[c.class].same_as;
+    if (target && state.classes[target]) h = state.classes[target].height;  // joined: at the other layer's height
     heights[c.class] = h;
     if (visible[c.class] === false) hidden[c.class] = true;
   }
@@ -295,6 +337,12 @@ function baseRow() {
   setters.__base(state.base, true);
 }
 
+// The numbers of a pattern: field, text, least, most, step.
+const PATTERN_FIELDS = [["pitch_mm", "tex_pitch", 1, 20, 0.1], ["size_mm", "tex_size", 0.4, 10, 0.1],
+  ["height_mm", "tex_height", 0.2, 3, 0.1], ["angle_deg", "tex_angle", 0, 180, 5]];
+const patternOk = p => !p || (p.size_mm > 0 && p.height_mm > 0 && p.pitch_mm > p.size_mm);
+const samePattern = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const badPatterns = () => CLASSES.filter(c => !patternOk(state.classes[c.class].pattern)).map(c => c.label);
 function classRow(c) {
   const key = c.class.replace(/\W/g, "_");
   const fs = document.createElement("fieldset");
@@ -308,11 +356,22 @@ function classRow(c) {
     const opts = [["none", T("none_smooth")], ...MODEL.texture_library.map(t => [t.name, `${t.name}: ${t.text}`])];
     if (c.texture === "custom") opts.push(["custom", T("as_config", { text: c.texture_text })]);
     extra = `<label for="tx-${key}">${T("texture")}</label>
-      <select id="tx-${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>`;
+      <select id="tx-${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>
+      <details class="wide" id="px-${key}"><summary>${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern">
+        ${PATTERN_FIELDS.map(([f, t, min, max, step]) => `<label for="${f}-${key}">${esc(T(t))}</label>
+        <input type="number" id="${f}-${key}" min="${min}" max="${max}" step="${step}">`).join("")}
+        <label for="bd-${key}">${esc(T("border"))}</label>
+        <input type="number" id="bd-${key}" min="0" max="5" step="0.1">
+        <p class="warn" id="pw-${key}" role="status" aria-live="polite"></p></div></details>`;
   } else {
     extra = `<label for="sh-${key}">${T("shape")}</label>
       <select id="sh-${key}">${Object.entries(SHAPES).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
   }
+  // "Join to…": this layer becomes part of another (its height, texture, STL part, legend entry).
+  const others = CLASSES.filter(o => o.class !== c.class);
+  extra += `<label for="jn-${key}">${T("join")}</label>
+    <select id="jn-${key}"><option value="">${esc(T("join_none"))}</option>${others.map(o =>
+      `<option value="${esc(o.class)}">${esc(o.label)}</option>`).join("")}</select>`;
   const meta = (c.role === "object" ? T("meta_object", { w: fmt(c.min_width_mm) }) : T("meta_ground"))
     + (c.on_model ? T("meta_covers", { a: fmt(c.area_mm2) }) : T("meta_not_on")) + " " + offNote;
   fs.innerHTML = `
@@ -324,7 +383,8 @@ function classRow(c) {
       <span class="meta" id="${hf.id}-meta">${meta}</span>
       ${c.on_model ? `<label class="wide"><input type="checkbox" id="vis-${key}" checked> ${T("show_in_view")}</label>` : ""}
     </div>`;
-  $(c.role === "object" ? "objects" : "terrain").appendChild(fs);
+  $({ ground: "terrain", objects: "objects", lines: "lines" }[c.group]).appendChild(fs);
+  if (c.group === "lines") $("linesTitle").hidden = false;
   setters[c.class] = hf.wire(fs);
   const on = fs.querySelector(`#on-${key}`);
   const syncOn = () => { fs.classList.toggle("off", !state.classes[c.class].enabled); };
@@ -333,15 +393,88 @@ function classRow(c) {
   const sel = fs.querySelector(c.role === "terrain" ? `#tx-${key}` : `#sh-${key}`);
   const field = c.role === "terrain" ? "texture" : "shape";
   sel.value = state.classes[c.class][field];
-  sel.addEventListener("change", () => { state.classes[c.class][field] = sel.value; changed(); });
+  // The pattern's own numbers: they start from the chosen pattern and can be changed.
+  const syncPattern = () => {
+    if (c.role !== "terrain") return;
+    const s = state.classes[c.class], p = s.pattern;
+    fs.querySelector(`#px-${key}`).hidden = !p;
+    if (!p) return;
+    for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).value = p[f];
+    const turns = ["lines", "waves", "crosshatch"].includes(p.kind);
+    fs.querySelector(`#angle_deg-${key}`).hidden = fs.querySelector(`label[for="angle_deg-${key}"]`).hidden = !turns;
+    fs.querySelector(`#bd-${key}`).value = s.border;
+    fs.querySelector(`#pw-${key}`).textContent = patternOk(p) ? "" : T("bad_pattern", { label: c.label });
+  };
+  sel.addEventListener("change", () => {
+    state.classes[c.class][field] = sel.value;
+    if (c.role === "terrain") {
+      const chosen = MODEL.texture_library.find(t => t.name === sel.value);
+      state.classes[c.class].pattern = chosen ? { ...chosen.def } : sel.value === "custom" ? { ...c.texture_def } : null;
+      syncPattern();
+    }
+    changed();
+  });
+  if (c.role === "terrain") {
+    for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).addEventListener("change", e => {
+      state.classes[c.class].pattern[f] = Number(e.target.value); syncPattern(); changed(); });
+    fs.querySelector(`#bd-${key}`).addEventListener("change", e => {
+      state.classes[c.class].border = Math.max(0, Number(e.target.value) || 0); syncPattern(); changed(); });
+    syncPattern();
+  }
+  const join = fs.querySelector(`#jn-${key}`);
+  join.value = state.classes[c.class].same_as || "";
+  const syncJoin = () => fs.classList.toggle("joined", !!state.classes[c.class].same_as);
+  syncJoin();
+  join.addEventListener("change", () => { state.classes[c.class].same_as = join.value; syncJoin(); changed(); });
   const vis = fs.querySelector(`#vis-${key}`);
   if (vis) vis.addEventListener("change", () => { visible[c.class] = vis.checked; view("apply", viewState()); });
   setters[c.class](state.classes[c.class].height, true);
-  return { on, sel };
+  return { on, sel, join, syncPattern };
 }
 
 const rows = {};
+// ---------------------------------------------------------------- symbols to recognise
+const symbolRows = [];
+function symbolRow(s, n, box) {
+  const key = keyOf(s.key), fs = document.createElement("fieldset");
+  const none = s.state === "guessed" ? T("symbol_fine", { label: s.label }) : T("symbol_skip");
+  fs.className = "layer";
+  fs.innerHTML = `<legend>${esc(T("symbol_n", { n, words: s.words }))}</legend><div class="symbol">
+    <img alt="" src="${s.image}"><span class="meta">${esc(T("symbol_meta", { n: s.count, a: fmt(s.area_mm2) }))}</span>
+    <label for="sy-${n}">${esc(T("symbol_ask"))}</label>
+    <select id="sy-${n}"><option value="">${esc(none)}</option>${MODEL.class_options.map(o =>
+      `<option value="${esc(o.class)}">${esc(o.label)}</option>`).join("")}</select></div>`;
+  if (!s.image) fs.querySelector("img").hidden = true;
+  const sel = fs.querySelector("select"), sync = () => { sel.value = state.known[key] || ""; };
+  sel.addEventListener("change", () => {
+    if (sel.value) state.known[key] = sel.value; else delete state.known[key];
+    changed();
+  });
+  sync();
+  symbolRows.push(sync);
+  box.appendChild(fs);
+}
+function buildSymbols() {
+  if (!MODEL.symbols.length) return;
+  const of = st => MODEL.symbols.filter(s => s.state === st), unknown = of("unknown");
+  $("symbolsBox").hidden = false;
+  $("symbolsTitle").textContent = unknown.length ? T("symbols_title", { n: unknown.length }) : T("symbols_none");
+  let n = 0;
+  const fill = (list, box) => list.forEach(s => symbolRow(s, ++n, box));
+  const part = (id, list, text) => {
+    if (!list.length) return;
+    $(id).hidden = false;
+    $(id).firstElementChild.textContent = T(text, { n: list.length });
+    fill(list, $(id).lastElementChild);
+  };
+  fill(unknown.slice(0, MODEL.first_symbols), $("symUnknown"));
+  part("symMore", unknown.slice(MODEL.first_symbols), "symbols_more");
+  part("symGuessed", of("guessed"), "symbols_guessed");
+  part("symTold", of("told"), "symbols_told");
+}
+
 function buildForm() {
+  buildSymbols();
   $("source").textContent = T("source", { pdf: MODEL.pdf, w: fmt(MODEL.width_mm), h: fmt(MODEL.height_mm), config: MODEL.config })
     + (MODEL.title ? T("source_title", { title: MODEL.title }) : "");
   for (const [id, k] of [["fTextures", "textures"], ["fSymbols", "standard_symbols"]]) {
@@ -407,11 +540,19 @@ function rebuildList() {
   const out = [];
   for (const [k, text] of [["textures", T("feature_textures")], ["standard_symbols", T("feature_symbols")]])
     if (state.features[k] !== initial.features[k]) out.push(`${text} ${state.features[k] ? T("on") : T("off")}`);
+  const told = k => JSON.stringify(Object.entries(k).sort());
+  if (told(state.known) !== told(initial.known)) out.push(T("change_known"));
   for (const c of CLASSES) {
     const s = state.classes[c.class], i = initial.classes[c.class];
     if (s.enabled !== i.enabled && (c.role === "terrain" || !c.on_model)) out.push(`${c.label} ${s.enabled ? T("on") : T("off")}`);
     if (s.texture !== i.texture) out.push(T("change_texture", { label: c.label, value: s.texture }));
     if (s.shape !== i.shape) out.push(T("change_shape", { label: c.label, value: SHAPES[s.shape] }));
+    if (s.texture === i.texture && !samePattern(s.pattern, i.pattern)) out.push(T("change_pattern", { label: c.label }));
+    if (s.border !== i.border) out.push(T("change_border", { label: c.label, value: fmt(s.border) }));
+    if ((s.same_as || "") !== (i.same_as || "")) {
+      const t = CLASSES.find(o => o.class === s.same_as);
+      out.push(T("change_join", { label: c.label, value: t ? t.label : T("join_none") }));
+    }
   }
   return out;
 }
@@ -444,9 +585,20 @@ function toml() {
   for (const c of CLASSES) {
     const s = state.classes[c.class];
     lines.push("", `[class.${c.class}]`, `enabled = ${s.enabled}`, `height_mm = ${s.height}`);
-    if (c.role === "terrain" && s.texture !== "custom") lines.push(`texture = "${s.texture}"`);
+    if (c.role === "terrain") {
+      const named = MODEL.texture_library.find(t => t.name === s.texture);
+      if (!s.pattern) lines.push(`texture = "none"`);
+      else if (named && samePattern(named.def, s.pattern)) lines.push(`texture = "${s.texture}"`);
+      else lines.push(`texture = { ${Object.entries(s.pattern).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(", ")} }`);
+      lines.push(`border_mm = ${s.border}`);
+    }
     if (c.role === "object") lines.push(`shape = "${s.shape}"`);
+    lines.push(`same_as = "${s.same_as || ""}"`);
   }
+  // Symbols told by hand, also those that are not in this part of the map.
+  const told = Object.entries(state.known).map(([k, c]) => `{ ${[...JSON.parse(k), ["class", c]].map(([f, v]) =>
+    `${f} = ${JSON.stringify(v)}`).join(", ")} }`);
+  lines.push("", "[recognition]", told.length ? `known = [\n  ${told.join(",\n  ")},\n]` : "known = []");
   return lines.join("\n") + "\n";
 }
 
@@ -463,6 +615,7 @@ $("copy").addEventListener("click", async () => {
 });
 $("reset").addEventListener("click", () => {
   state = structuredClone(initial);
+  symbolRows.forEach(sync => sync());
   setters.__base(initial.base, true);
   $("fTextures").checked = state.features.textures; $("fSymbols").checked = state.features.standard_symbols;
   for (const c of CLASSES) {
@@ -470,6 +623,9 @@ $("reset").addEventListener("click", () => {
     rows[c.class].on.checked = initial.classes[c.class].enabled;
     rows[c.class].on.closest("fieldset").classList.toggle("off", !initial.classes[c.class].enabled);
     rows[c.class].sel.value = initial.classes[c.class][c.role === "terrain" ? "texture" : "shape"];
+    rows[c.class].join.value = initial.classes[c.class].same_as || "";
+    rows[c.class].syncPattern();
+    rows[c.class].join.closest("fieldset").classList.toggle("joined", !!initial.classes[c.class].same_as);
   }
   changed(true);
   $("saveStatus").textContent = T("reset_done");
@@ -487,6 +643,7 @@ function makeTile() {
   const [x0, x1] = [v[0], v[2]].sort((a, b) => a - b), [y0, y1] = [v[1], v[3]].sort((a, b) => a - b);
   const c = [Math.max(0, x0), Math.max(0, y0), Math.min(mapW, x1), Math.min(mapH, y1)];
   if (c[2] - c[0] < 5 || c[3] - c[1] < 5) { $("tileStatus").textContent = T("tile_min"); return; }
+  if (APP) { appTile(c); return; }
   const base = MODEL.command.replace(/ -o \S+$|-o "[^"]*"$/, "").trim();
   $("tileCmd").textContent = `${base} --region ${c.map(fmt).join(",")} -o outputs\\tile`;
   $("tileStatus").textContent = T("tile_made", { w: fmt(c[2] - c[0]), h: fmt(c[3] - c[1]) });
@@ -519,8 +676,89 @@ $("exag").addEventListener("input", e => setExag(e.target.value));
 $("exagNum").addEventListener("change", e => setExag(e.target.value));
 document.querySelectorAll("#viewControls button").forEach(b => b.addEventListener("click", () => view("move", b.dataset.view)));
 
+// ================================================================ the app (app.py)
+// "Update" rebuilds the plate with these settings, "Export" saves the files in a folder
+// chosen in Windows' own window, "Back to the area" returns to the first page.
+async function api(path, body) {
+  const url = `${path}${path.includes("?") ? "&" : "?"}t=${APP.token}`;
+  const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
+                                                         body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+async function follow(job, status) {
+  for (;;) {
+    const j = await api(`/api/job?id=${job}`);
+    if (j.lines.length) status.textContent = j.lines[j.lines.length - 1];
+    if (j.state === "done") return j;
+    if (j.state === "error") throw new Error(j.error);
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+async function exportJob(job, status) {
+  status.textContent = T("app_exporting");
+  try {
+    const r = await api("/api/export", { job });
+    status.textContent = r.folder ? T("app_exported", { folder: r.folder }) : T("app_export_cancelled");
+  } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
+}
+let tileJob = null;
+async function appTile(region) {
+  const status = $("tileStatus");
+  $("appTileExport").hidden = true;
+  view("showTile", region);
+  status.textContent = T("app_tile_building");
+  try {
+    const { job } = await api("/api/tile", { job: APP.job, region, toml: toml() });
+    await follow(job, status);
+    tileJob = job;
+    status.textContent = T("app_tile_ready", { w: fmt(region[2] - region[0]), h: fmt(region[3] - region[1]) });
+    $("appTileExport").hidden = false;
+  } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
+}
+if (APP) {
+  $("appSave").hidden = false;
+  $("cliSave").hidden = true;
+  $("tileCmd").hidden = true;
+  $("download").hidden = true;
+  $("intro").textContent = T("app_intro");
+  $("saveTitle").textContent = T("app_save_title");
+  $("tileMake").textContent = T("app_tile_make");
+  $("appBack").href = APP.zone_url;
+  $("appRebuild").addEventListener("click", async () => {
+    const status = $("appStatus"), bad = badPatterns();
+    if (bad.length) { status.textContent = T("bad_pattern", { label: bad.join(", ") }); return; }
+    $("appRebuild").disabled = true;
+    status.textContent = T("app_rebuilding");
+    try {
+      const { job } = await api("/api/rebuild", { job: APP.job, toml: toml() });
+      const done = await follow(job, status);
+      location.href = done.page;
+    } catch (e) { status.textContent = T("app_failed", { text: e.message }); $("appRebuild").disabled = false; }
+  });
+  $("appExport").addEventListener("click", () => exportJob(APP.job, $("appStatus")));
+  $("appTileExport").addEventListener("click", () => exportJob(tileJob, $("tileStatus")));
+}
+
 buildForm();
 changed(true);
+// A "?" that explains the control before it. The text opens with the mouse over it, with
+// the keyboard on it, or with a click or Enter (then it stays); Esc closes it. The control
+// is described by the text, so a screen reader reads it there too.
+document.querySelectorAll("button.help").forEach(b => {
+  const tip = $(b.getAttribute("aria-controls"));
+  let pinned = false;
+  const show = on => { tip.hidden = !on; b.setAttribute("aria-expanded", String(on)); };
+  b.setAttribute("aria-label", T("help_aria"));
+  b.addEventListener("click", e => { e.preventDefault(); pinned = !pinned; show(pinned); });
+  b.addEventListener("mouseenter", () => show(true));
+  b.addEventListener("focus", () => show(true));
+  b.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== b) show(false); });
+  b.addEventListener("blur", () => { if (!pinned) show(false); });
+  b.addEventListener("keydown", e => { if (e.key === "Escape") { pinned = false; show(false); } });
+  show(false);
+});
 </script>
 
 <script type="importmap">

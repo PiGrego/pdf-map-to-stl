@@ -57,7 +57,8 @@ def _texture_key(t: TactileModel, cfg: Config, cls: str):
     knows it (``TactileModel.textures``), otherwise as set."""
     use = t.textures.get(cls)
     tex = use.shown(cfg.generalize.narrow_texture_min_size_mm) if use is not None else cfg.texture(cls)
-    return None if tex is None else (tex.kind, tex.pitch_mm, tex.size_mm, tex.angle_deg)
+    border = cfg.classes[cls].border_mm if cls in cfg.classes else 0.0
+    return None if tex is None else (tex.kind, tex.pitch_mm, tex.size_mm, tex.angle_deg, border)
 
 
 def check_model(t: TactileModel, cfg: Config) -> CheckResult:

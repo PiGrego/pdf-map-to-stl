@@ -115,7 +115,17 @@ them with readers, using test tiles (step 5).
 
 ## Install (once)
 
-Needs Python 3.11 or newer.
+**The simple way, on Windows:**
+1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/). In
+   the installer, tick "Add python.exe to PATH".
+2. Get the program: on GitHub, "Code" → "Download ZIP", then extract it. You can also
+   use `git clone`.
+3. Double-click **`Installa.cmd`** in the program's folder. It prepares everything, which
+   takes a few minutes and needs internet, and puts a **"Mappe tattili"** icon on the
+   desktop.
+4. Double-click "Mappe tattili" on the desktop: see **The simple way: the app** below.
+
+**By hand, or to work on the program** (Python 3.11 or newer):
 
 ```
 python -m venv .venv
@@ -133,6 +143,42 @@ legend, `description.txt`) and every page and message is in Italian by default, 
 English with `--lang en` (`output.language`). Braille follows the code of the language:
 Italian Braille has its own accented letters and punctuation. The texts are in
 `src/pdf_map_to_stl/locales/`: copy `en.toml` to add a language.
+
+## The simple way: the app
+
+Double-click **`Avvia mappe tattili.cmd`** in the project folder (or run
+`pdf-map-to-stl app`). The browser opens the program, in two pages; there is nothing to
+type in a terminal.
+
+1. **The area.**
+   - Choose the map from the list: the PDFs in `maps\` and `samples\`. To add one, drag
+     its PDF onto the page.
+   - Choose the part of the map. A plate of fixed size, 170 × 170 mm at 1:1000, is
+     already on the map: move it where you want. You can also draw a rectangle or a
+     polygon (right-click or double-click closes it).
+   - Choose what goes on the plate besides the map: Braille title, north symbols, scale
+     bar, QR code. **Only the map** switches them all off.
+   - Press **Build**. The page says how far the build has got.
+2. **The plate.**
+   - The 3D view, and each layer's height and texture or shape. **Adjust pattern and border**
+     sets the pattern's distance, size, height and direction, and a raised border.
+   - **Symbols to recognise:** if the map has symbols the program does not know, each is shown with a
+     picture and you say what it is; the map remembers it.
+   - **Join to…** makes a layer part of another: for example walls joined to private
+     areas. They get the same height and texture, one STL file and one legend entry.
+   - **Update** builds the plate again with your changes.
+   - **Build the tile** makes a small piece to try by touch.
+   - **Export** asks for a folder, then saves:
+     - the plate as one model (`model.stl`) and as separate parts (`parts\`), for the
+       slicer;
+     - the legend and `description.txt`.
+
+     Everything else goes in a `dettagli` (details) folder.
+   - **Back to the area** returns to page 1.
+
+Each map remembers its area, its details and its settings (in `maps\.app\`). Keep the
+black window open while you work; close it to quit. The settings are in `[app]`
+([docs/SETTINGS.md](docs/SETTINGS.md)). The steps below do the same from a terminal.
 
 ## Make a tactile map, step by step
 

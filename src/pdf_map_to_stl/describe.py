@@ -18,7 +18,7 @@ from pathlib import Path
 
 from shapely.geometry import box
 
-from .compose import Classified
+from .compose import RING_NOTE, Classified
 from .config import Config
 from .i18n import num, t
 from .legend import classes_in_model, feel, shown_pattern
@@ -54,11 +54,20 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
             if c.source and c.source != c.cls:
                 merged[c.cls].add(c.source)
     shown = {lyr.cls for lyr in tm.tactile_layers()}
+    joined = {c: tc.same_as for c, tc in cfg.classes.items() if tc.same_as and c in symbols}
+    for c, target in joined.items():  # "Unisci a…": its symbols are shown as the other class
+        symbols[target] |= symbols.pop(c)
     if cfg.size_scale_used != 1.0:
         lines.append(t("describe.size_scale", factor=num(cfg.size_scale_used), note=cfg.size_scale_note))
     nearest = sorted({c.isom for c in items if "[nearest colour" in c.isom})
     if nearest:
         lines.append(t("describe.nearest_one") if len(nearest) == 1 else t("describe.nearest", n=len(nearest)))
+    if joined:
+        lines.append(t("describe.joined", list=", ".join(
+            t("describe.joined_item", off=_name(cfg, c), shown=_name(cfg, target)) for c, target in sorted(joined.items()))))
+    rings = sum(1 for c in items if c.isom.endswith(RING_NOTE))
+    if rings:
+        lines.append(t("describe.rings", n=rings, mm=num(cfg.recognition.fill_rings_max_mm)))
     lines.append(t("describe.grouped"))
     for cls in sorted(symbols, key=lambda c: (cfg.classes[c].role, c)):
         if cls not in shown:
@@ -303,8 +312,10 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
     classes = classes_in_model(tm, cfg)
     areas = {lyr.cls: lyr.geom.area for lyr in tm.tactile_layers()}
     for cls in classes:
+        parts = [_name(cfg, c) for c, tc in sorted(cfg.classes.items()) if tc.same_as == cls]
+        narrow = narrow_note(cfg, tm, cls) + (t("describe.legend_joined", list=", ".join(parts)) if parts else "")
         lines.append(t("describe.legend_line", label=cfg.classes[cls].legend_label, feel=feel(cfg, cls, tm.textures),
-                       share=_share(cfg, tm, cls, areas[cls]), narrow=narrow_note(cfg, tm, cls)))
+                       share=_share(cfg, tm, cls, areas[cls]), narrow=narrow))
 
     if cfg.description.overview:
         overview = overview_lines(cfg, tm, classes)

@@ -64,6 +64,21 @@ coordinates_full_width = true  # where the coordinates need fewer Braille lines 
                           # margin than beside the QR code, the code moves below them (false = always beside).
                           # A point that does not fit on one line has its longitude on the next line, indented.
 
+# ---------------------------------------------------------------- the app
+# pdf-map-to-stl app (or Avvia mappe tattili.cmd): the program in the browser. Page 1:
+# the map, the part of it and what goes on the plate besides the map; Build. Page 2: the
+# plate in 3D, heights and textures, Update, Export.
+[app]
+start_shape = "fixed"     # shape already chosen on a new map: "fixed" (a plate of fixed size), "rect", "poly"
+map_folders = ["maps", "samples"]  # the list of maps; a PDF dropped on the page is saved in the first
+max_pages = 2             # PDFs with more pages (guides, symbol sets) are left out of the list
+work_dir = "outputs/app"  # builds while you work (can be deleted)
+memory_dir = "maps/.app"  # what each map remembers: area, details, settings
+first_symbols = 8         # symbols to recognise shown at once in page 2; the others are in a closed list
+keep_builds = 5           # builds kept in work_dir for each map
+validate = true           # compare each build with the PDF (a few seconds more)
+open_folder = true        # after Export, open the folder
+
 # ---------------------------------------------------------------- description
 # description.txt is for whoever reads the plate: how to hold it, the legend, an overview
 # and where it is. The operator's notes (every automatic change, the tactile check) are
@@ -141,6 +156,7 @@ min_area_mm2 = 0.4        # drop pieces smaller than this (cannot be felt or pri
 # texture (as before 29 November 2026; it can feel like a lower class).
 narrow_texture = "smaller"
 narrow_texture_min_scale = 0.6    # the smallest pattern: this share of its pitch and size
+border_gap_mm = 0.8       # between a raised border (class.NAME.border_mm) and the texture inside it
 narrow_texture_min_size_mm = 0.8  # dots, rings, ridges and the gaps between them stay at least this wide
 
 # ---------------------------------------------------------------- tactile check
@@ -161,6 +177,8 @@ size_scale = "auto"       # sizes in the rules times this; "auto" = measured on 
 colour_match_de = 10.0    # an unknown colour takes the nearest rule colour within this distance (2 = just visible); 0 = off
 colour_margin_de = 3.0    # ...only if every other rule colour is at least this much farther
 lone_dash_class = "footpath"  # crosses are two strokes in an X: a lone short stroke (a path dash) gets this class
+fill_rings = ["water"]    # small closed rings of these classes are symbols (fountains, wells): full discs; [] = as drawn
+fill_rings_max_mm = 2.0   # ...up to this size on the PDF page; a larger ring stays as drawn (a moat)
 
 # ---------------------------------------------------------------- comparison with the PDF
 # After a build, the class map is compared with the PDF as rendered (validate.py). These
@@ -205,6 +223,17 @@ kind = "waves"
 pitch_mm = 3.0
 size_mm = 0.8
 height_mm = 0.4
+[texture.squares]                   # small square bumps
+kind = "squares"
+pitch_mm = 3.5
+size_mm = 1.6
+height_mm = 0.5
+[texture.crosshatch]                # ridges crossed at right angles
+kind = "crosshatch"
+pitch_mm = 4.0
+size_mm = 0.9
+height_mm = 0.5
+angle_deg = 45
 [texture.stripes]                   # fine straight ridges, east-west (used by canopy)
 kind = "lines"
 pitch_mm = 2.5
@@ -308,6 +337,7 @@ merge_gaps = false
 label = { it = "oggetto", en = "object" }
 [class.footpath]                    # ISSprOM 505 footpath (dashed). Off by default. On: a raised
 role = "object"                     # line; merge_close_objects joins its dashes.
+group = "lines"           # heading in the app and the tuner: "ground", "objects" or "lines"
 enabled = false
 colour = [35, 31, 32]
 height_mm = 1.2
@@ -316,6 +346,7 @@ shape = "as_drawn"
 label = { it = "sentiero", en = "path" }
 [class.contour]                     # ISOM 101 contour. Off by default. On: low ridges.
 role = "object"
+group = "lines"           # heading in the app and the tuner: "ground", "objects" or "lines"
 enabled = false
 colour = [207, 117, 24]
 height_mm = 1.8

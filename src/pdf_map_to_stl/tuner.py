@@ -23,6 +23,7 @@ from .config import Config
 from .geometry import polygons
 from .model3d import TactileModel
 from .tactile_check import summary_lines
+from .unknown import class_options
 
 SIMPLIFY_MM = 0.03  # display only; the STL uses the full geometry
 
@@ -39,6 +40,12 @@ def _hex(rgb) -> str:
     return "#{:02x}{:02x}{:02x}".format(*(int(v) for v in rgb))
 
 
+def _pattern(tex) -> dict:
+    """The numbers of a texture that the page can change."""
+    return {"kind": tex.kind, "pitch_mm": tex.pitch_mm, "size_mm": tex.size_mm, "height_mm": tex.height_mm,
+            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm}
+
+
 def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
     tc = cfg.classes[cls]
     texture = (tc.texture.name or "custom") if tc.texture else "none"
@@ -50,6 +57,10 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
         "enabled": tc.enabled,
         "merge_into": tc.merge_into,
         "merge_label": cfg.classes[tc.merge_into].legend_label if tc.merge_into else "",
+        "same_as": tc.same_as,
+        "group": tc.group or ("objects" if tc.role == "object" else "ground"),
+        "border_mm": tc.border_mm,
+        "texture_def": _pattern(tc.texture) if tc.texture else None,
         "height_mm": tc.height_mm,
         "texture": texture,
         "texture_text": tc.texture.describe() if tc.texture else i18n.t("tuner.smooth"),
@@ -63,7 +74,7 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
 
 
 def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check: dict,
-               switchable: list[str], command: str = "") -> dict:
+               switchable: list[str], command: str = "", symbols: list[dict] | None = None) -> dict:
     layers = []
     for layer in t.layers:
         if layer.role == "texture":
@@ -101,14 +112,18 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
         "check_lines": summary_lines(check),
         "check_ok": check["ok"],
         "features": {"textures": cfg.features.textures, "standard_symbols": cfg.features.standard_symbols},
-        "texture_library": [{"name": n, "text": tex.describe()} for n, tex in cfg.textures.items()],
+        "texture_library": [{"name": n, "text": tex.describe(), "def": _pattern(tex)} for n, tex in cfg.textures.items()],
         "classes": [_class_row(c, cfg, colours, areas) for c in names],
         "layers": layers,
+        "symbols": symbols or [],  # kinds of symbols to ask about (unknown.py)
+        "known": [k.as_dict() for k in cfg.recognition.known],
+        "class_options": class_options(cfg),
+        "first_symbols": cfg.app.first_symbols,
     }
 
 
 def write_tuner(t: TactileModel, colours: dict, path: Path, pdf_name: str, cfg: Config, check: dict,
-                switchable: list[str], command: str = "") -> None:
+                switchable: list[str], command: str = "", symbols: list[dict] | None = None) -> None:
     template = resources.files(__package__).joinpath("tuner_template.html").read_text(encoding="utf-8")
-    data = json.dumps(tuner_data(t, colours, pdf_name, cfg, check, switchable, command), separators=(",", ":"))
+    data = json.dumps(tuner_data(t, colours, pdf_name, cfg, check, switchable, command, symbols), separators=(",", ":"))
     path.write_text(template.replace("/*__MODEL_DATA__*/null", data), encoding="utf-8")

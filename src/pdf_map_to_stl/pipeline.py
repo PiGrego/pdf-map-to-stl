@@ -16,6 +16,7 @@ calls them in order and writes outputs.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from .scene import PT_TO_MM, Window, load_scene, page_size_mm, read_map_scale
 from .size import SizeSuggestion, describe_size, suggest_size
 from .tactile_check import check_model
 from .tuner import write_tuner
+from .unknown import unknown_symbols
 from .validate import class_colours, validate
 
 Rect = tuple[float, float, float, float]
@@ -224,24 +226,39 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
     return out
 
 
-def build(o: BuildOptions) -> dict:
+PROGRESS_STEPS = ("settings", "page", "symbols", "size", "model", "legend", "check", "files", "validate")
+
+
+def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dict:
+    """Build the tactile model and every file of it in ``o.out``. ``progress``, if given,
+    is called with one line in the build's language at each step ("Passo 2 di 9: …")."""
     t0 = time.perf_counter()
     o.out.mkdir(parents=True, exist_ok=True)
+    steps = [s for s in PROGRESS_STEPS if s != "validate" or o.validate]
+
+    def step(name: str) -> None:
+        if progress:
+            progress(i18n.t("progress.step", n=steps.index(name) + 1, total=len(steps),
+                            what=i18n.t(f"progress.{name}")))
 
     # 1. Configuration: symbol rules, tactile classes and every setting (+ settings files).
     cfg = load_config(o.config, o.heights, o.settings, o.overrides)
+    step("settings")
 
     # 2. Scene: every paint operation of the page (or crop) as a clipped polygon. A fixed
     #    plate (--plate) first sets the window that fills it.
     map_scale_source = set_map_scale(cfg, o.map_scale, o.pdf, o.page)
     if o.plate_mm:
         o = replace(o, crop_mm=plate_window(o, cfg))
+    step("page")
     scene = load_scene(o.pdf, o.page, o.crop_mm, cfg.smoothing.curve_step_mm)
 
     # 3. Classify and compose: which terrain is visible where; which objects sit on top.
+    step("symbols")
     m = build_map(scene, cfg)
 
     # 4. Size: suggested from the map's details; --width, --scale or the settings override it.
+    step("size")
     suggestion = suggest_size(m, cfg)
     size_source = _set_size(cfg, o, scene.width_pt, suggestion)
     size_lines = describe_size(suggestion, cfg, cfg.width_mm, size_source)
@@ -258,13 +275,17 @@ def build(o: BuildOptions) -> dict:
     if len(o.geo) > MAX_POINTS:
         raise ValueError(f"at most {MAX_POINTS} position points (--geo)")
     relief = find_relief(m, cfg) if cfg.relief.enabled else None
+    step("model")
     t = build_layers(m, cfg, o.region_mm, title, o.geo, relief)
     stl, parts = _write_model(t, o.out, "model", "parts", cfg)
+    step("legend")
     legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures)  # as the textures came out on the map
     legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg)
 
     # 6. Can it be read by touch?
+    step("check")
     check = check_model(t, cfg)
+    step("files")
 
     # 7. Things to read and look at.
     colours = class_colours(cfg, m.background_class)
@@ -281,11 +302,12 @@ def build(o: BuildOptions) -> dict:
     check_image(t, check.problems).save(o.out / "tactile_check.png")
     write_layers_svg(t, colours, o.out / "layers.svg")
     write_tuner(t, colours, o.out / "tuner.html", o.pdf.name, cfg, check.summary, switchable_classes(m.items, cfg),
-                rebuild_command(o))
+                rebuild_command(o), unknown_symbols(m, cfg, o.pdf, o.page))
     inventory = symbol_inventory(m)
     write_csv(inventory, o.out / "symbols.csv")
     validation = {}
     if o.validate:
+        step("validate")
         v = validate(m, cfg)
         v.class_image.save(o.out / "classes.png")
         v.error_image.save(o.out / "validation_errors.png")

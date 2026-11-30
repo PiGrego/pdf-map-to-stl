@@ -14,7 +14,7 @@ is ignored. ``Classified.source`` keeps the class the symbol rules gave.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 
 import numpy as np
@@ -43,6 +43,7 @@ class MapModel:
     terrain: dict[str, BaseGeometry]  # visible terrain per class, PDF points
     objects: dict[str, list[Primitive]]  # object primitives per class
     background_class: str
+    discs: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # filled rings: (class, shape in PDF points)
 
 
 def _luminance(rgb: tuple[int, int, int]) -> float:
@@ -58,7 +59,32 @@ def classify(scene: Scene, cfg: Config) -> list[Classified]:
         source, isom = cfg.classify(p)
         shown = cfg.shown_as(source)
         out.append(Classified(p, shown or source, isom, cfg.role(shown) if shown else "ignore", source))
-    return _lone_dashes(_course_halos(out, cfg), cfg)
+    return _filled_rings(_lone_dashes(_course_halos(out, cfg), cfg), cfg)
+
+
+RING_NOTE = "small closed ring, filled"
+
+
+def _filled_rings(items: list[Classified], cfg: Config) -> list[Classified]:
+    """A small closed ring of a ground class (``recognition.fill_rings``, at most
+    ``fill_rings_max_mm`` across) is a point symbol: a fountain or a well, drawn as a blue
+    circle or square. Taken as drawn it is a moat around whatever is painted under it (white
+    forest, higher than the ground), so it is shown as a full disc."""
+    rec = cfg.recognition
+    out = list(items)
+    for i, c in enumerate(items):
+        p = c.prim
+        if (p.kind != "stroke" or c.source not in rec.fill_rings or c.role != "terrain"
+                or len(p.lines) != 1 or not p.lines[0].is_ring or p.extent_mm + p.width_mm > rec.fill_rings_max_mm):
+            continue
+        inside = Polygon(p.lines[0].coords)
+        if not inside.is_valid or inside.area < RING_ROUND * inside.convex_hull.area:
+            continue  # not a circle or a square: a small pond or a canal drawn with a line
+        out[i] = replace(c, prim=replace(p, geom=unary_union([p.geom, inside])), isom=f"{c.isom}: {RING_NOTE}")
+    return out
+
+
+RING_ROUND = 0.95  # a ring fills at least this share of its convex hull
 
 
 def _lone_dashes(items: list[Classified], cfg: Config) -> list[Classified]:
@@ -149,9 +175,13 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
     """Classify the scene and compose the visible terrain. Unpainted paper counts as
     ``background_class`` (white = forest in ISOM)."""
     items = classify(scene, cfg)
+    items = [replace(c, prim=replace(c.prim, geom=c.prim.geom.intersection(scene.area)))
+             if c.isom.endswith(RING_NOTE) else c for c in items]
     terrain = visible_terrain(items, scene.area, background_class)
+    discs = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
     objects: dict[str, list[Primitive]] = defaultdict(list)
     for c in items:
         if c.role == "object":
             objects[c.cls].append(c.prim)
-    return MapModel(scene, items, terrain, dict(objects), background_class)
+    return MapModel(scene, items, terrain, dict(objects), background_class,
+                    [(cls, g) for cls, g in discs if not g.is_empty])

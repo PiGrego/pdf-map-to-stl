@@ -20,6 +20,7 @@ pass it back with ``--settings`` to build the same model again.
 from __future__ import annotations
 
 import math
+import re
 import statistics
 import tomllib
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -39,7 +40,8 @@ PROFILE_DIR = CONFIG_DIR / "profiles"
 
 ROLES = ("terrain", "object", "ignore")
 SHAPES = ("dot", "ring", "cross")  # standard symbols; "" or "as_drawn" = as on the map
-TEXTURE_KINDS = ("dots", "rings", "lines", "waves")
+TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves")
+CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
 CAPS = ("round", "flat", "square")
 NARROW_TEXTURE = ("smaller", "full_height", "lowered")
@@ -81,6 +83,54 @@ class SymbolRule:
             if want is not None and abs(got - want * scale) > DOT_TOLERANCE * want * scale:
                 return False
         return not self.vertical or upright_line(p)
+
+
+NOT_SHOWN = "not_shown"  # the class of a symbol told not to be on the model (every config has it)
+TOLD = "told by hand (recognition.known)"  # what symbols.csv says of a symbol recognised that way
+KNOWN_WIDTH_MM = 0.02  # a told stroke matches widths at most this different
+KNOWN_COLOUR = 1  # ...and a told colour values at most this different
+KNOWN_DOTS = 0.05  # ...and told dots sizes at most this share different
+
+
+@dataclass(frozen=True)
+class KnownSymbol:
+    """"This is a …": a kind of symbol of one map whose class the user told. Its sizes are
+    those of that map, so ``size_scale`` does not apply."""
+
+    kind: str
+    rgb: tuple[int, int, int]
+    cls: str
+    width_mm: float = 0.0
+    dot_mm: float = 0.0
+    pitch_mm: float = 0.0
+
+    def matches(self, p: Primitive) -> bool:
+        if p.kind != self.kind or max(abs(a - b) for a, b in zip(self.rgb, p.rgb)) > KNOWN_COLOUR:
+            return False
+        if self.kind == "stroke":
+            return abs(p.width_mm - self.width_mm) <= KNOWN_WIDTH_MM
+        if self.kind == "dots":
+            return all(abs(a - b) <= KNOWN_DOTS * b for a, b in ((p.dot_mm, self.dot_mm), (p.pitch_mm, self.pitch_mm)))
+        return True
+
+    def as_dict(self) -> dict:
+        sizes = {"stroke": ("width_mm",), "dots": ("dot_mm", "pitch_mm")}.get(self.kind, ())
+        return {"kind": self.kind, "rgb": hex_rgb(self.rgb), **{k: getattr(self, k) for k in sizes}, "class": self.cls}
+
+
+def _known(d: dict, classes: dict) -> KnownSymbol:
+    where = f"recognition.known {d!r}"
+    unknown = set(d) - {"kind", "rgb", "class", "width_mm", "dot_mm", "pitch_mm"}
+    need = {"kind", "rgb", "class"} | {"stroke": {"width_mm"}, "dots": {"dot_mm", "pitch_mm"}}.get(d.get("kind"), set())
+    if unknown or not need <= set(d) or d["kind"] not in ("fill", "stroke", "dots"):
+        raise ValueError(f"{where}: needs kind (fill, stroke with width_mm, or dots with dot_mm and pitch_mm), rgb "
+                         "and class, and nothing else")
+    if d["class"] not in classes:
+        raise ValueError(f"{where}: unknown class {d['class']!r}")
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(d["rgb"])):
+        raise ValueError(f"{where}: rgb is written #rrggbb")
+    rgb = tuple(int(d["rgb"][i:i + 2], 16) for i in (1, 3, 5))
+    return KnownSymbol(d["kind"], rgb, d["class"], *(float(d.get(k, 0)) for k in ("width_mm", "dot_mm", "pitch_mm")))
 
 
 VERTICAL_TOLERANCE_DEG = 3.0  # rules with vertical = true: lines at most this far from the page's vertical...
@@ -153,12 +203,14 @@ def estimate_size_scale(cfg: Config, prims: list[Primitive]) -> tuple[float, str
 @dataclass(frozen=True)
 class Texture:
     """A raised pattern on top of an area: ``dots`` (a grid of small bumps), ``rings``
-    (a grid of small rings), ``lines`` (straight parallel ridges at ``angle_deg``) or
-    ``waves`` (wavy parallel ridges). ``name`` is its name in the texture library."""
+    (a grid of small rings), ``squares`` (a grid of small square bumps), ``lines``
+    (straight parallel ridges at ``angle_deg``), ``crosshatch`` (the same ridges, crossed
+    at right angles) or ``waves`` (wavy parallel ridges). ``name`` is its name in the
+    texture library."""
 
-    kind: str  # "dots" | "rings" | "lines" | "waves"
+    kind: str  # "dots" | "rings" | "squares" | "lines" | "crosshatch" | "waves"
     pitch_mm: float = 3.0
-    size_mm: float = 1.2  # dot or ring diameter, or ridge width
+    size_mm: float = 1.2  # dot or ring diameter, side of a square, or ridge width
     height_mm: float = 0.5
     angle_deg: float = 45.0
     line_mm: float = 0.6  # ring wall thickness
@@ -185,6 +237,9 @@ class TactileClass:
     merge_into: str = ""  # terrain class that takes the area of this class when it is off
     profile: str = "flat"  # objects: "flat" (straight sides, flat top) or "dome" (rounded, like a bump)
     labels: tuple = ()  # (language, label) pairs: the label in each language (label = { it = "...", en = "..." })
+    group: str = ""  # heading in the tuner: "ground" | "objects" | "lines"; "" = by role
+    border_mm: float = 0.0  # width of a raised border along the edge of a textured area; 0 = none
+    same_as: str = ""  # "Unisci a…": shown as this other class (its height, texture, STL part and legend entry)
 
     @property
     def legend_label(self) -> str:
@@ -236,6 +291,7 @@ class Generalize:
     # the texture: the behaviour before 29 November 2026).
     narrow_texture: str = "smaller"
     narrow_texture_min_scale: float = 0.6  # the smallest pattern: this share of its pitch and size
+    border_gap_mm: float = 0.8  # between a raised border (class.NAME.border_mm) and the texture inside it
     narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
 
 
@@ -269,6 +325,9 @@ class Recognition:
     colour_match_de: float = 10.0  # an unknown colour takes the nearest rule colour within this distance; 0 = off
     colour_margin_de: float = 3.0  # ...only if every other rule colour is at least this much farther
     lone_dash_class: str = "footpath"  # a stroke of a cross class that no stroke crosses (a path dash) gets this
+    known: tuple = ()  # kinds of symbols of this map told by hand ("this is a ..."), tried before the rules
+    fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
+    fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
 
 
 @dataclass(frozen=True)
@@ -324,6 +383,21 @@ class PositionRules:
 
 
 @dataclass(frozen=True)
+class AppRules:
+    """The app (app.py): the program in the browser, started with ``pdf-map-to-stl app``."""
+
+    start_shape: str = "fixed"  # the shape already chosen on a map not built before: fixed | rect | poly
+    map_folders: tuple = ("maps", "samples")  # where the list of maps comes from; a dropped PDF goes in the first
+    max_pages: int = 2  # PDFs with more pages (guides, symbol sets) are not listed as maps
+    work_dir: str = "outputs/app"  # the builds while you work (they can be deleted)
+    memory_dir: str = "maps/.app"  # what each map remembers: the area, the details and the settings
+    first_symbols: int = 8  # symbols to recognise shown at once in page 2; the others are in a closed list
+    keep_builds: int = 5  # builds kept in work_dir for each map; older ones are deleted
+    validate: bool = True  # compare each build with the PDF (a few seconds more; warns about odd maps)
+    open_folder: bool = True  # after Export, open the folder in the file explorer
+
+
+@dataclass(frozen=True)
 class DescriptionRules:
     """description.txt (describe.py): the overview of what is where on the map."""
 
@@ -372,6 +446,7 @@ class Config:
     validate: CheckRules = field(default_factory=CheckRules)
     recognition: Recognition = field(default_factory=Recognition)
     description: DescriptionRules = field(default_factory=DescriptionRules)
+    app: AppRules = field(default_factory=AppRules)
     size_scale_used: float = 1.0  # set per map by estimate_size_scale (compose.classify)
     size_scale_note: str = ""
     textures: dict[str, Texture] = field(default_factory=dict)  # the texture library
@@ -391,6 +466,9 @@ class Config:
         Sizes in the rules are scaled by ``size_scale_used``. A colour that no rule knows
         is tried again as the nearest rule colour, when that one is unambiguous; the isom
         text then says so (symbols.csv, description.txt)."""
+        for k in self.recognition.known:
+            if k.matches(p):
+                return k.cls, TOLD
         for r in self.rules:
             if r.matches(p, self.size_scale_used):
                 return r.cls, r.isom
@@ -553,7 +631,7 @@ def _section(kind, d: dict, name: str):
 
 
 TOP_SECTIONS = ("output", "size", "position", "scale_bar", "relief", "features", "smoothing", "generalize", "tactile", "validate",
-                "recognition", "braille", "description", "texture", "class", "symbol")
+                "recognition", "braille", "description", "app", "texture", "class", "symbol")
 
 
 def from_dict(data: dict, sources: list[str] | None = None) -> Config:
@@ -563,9 +641,18 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     out = _section(Output, data.get("output", {}), "output")
     library = {name: _texture(t, f"texture.{name}", name) for name, t in data.get("texture", {}).items()}
     classes = {name: _tactile_class(name, c, library) for name, c in data.get("class", {}).items()}
+    classes.setdefault(NOT_SHOWN, TactileClass(NOT_SHOWN, "ignore", labels=(("en", "not to show"), ("it", "da non mostrare"))))
     for tc in classes.values():
         if tc.merge_into and (tc.merge_into not in classes or classes[tc.merge_into].role != "terrain"):
             raise ValueError(f"class {tc.name}: merge_into must name a terrain class, not {tc.merge_into!r}")
+        if tc.same_as:
+            target = classes.get(tc.same_as)
+            if target is None or target.role == "ignore" or tc.role == "ignore" or tc.same_as == tc.name:
+                raise ValueError(f"class {tc.name}: same_as must name another class shown on the model, "
+                                 f"not {tc.same_as!r}")
+            if target.same_as:
+                raise ValueError(f"class {tc.name}: same_as names {tc.same_as}, which is itself joined to "
+                                 f"{target.same_as}; join {tc.name} to {target.same_as} instead")
     rules = []
     for s in data.get("symbol", []):
         if s["class"] not in classes:
@@ -615,8 +702,9 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         relief=_relief(data.get("relief", {})),
         scale_bar=_scale_bar(data.get("scale_bar", {})),
         validate=_section(CheckRules, data.get("validate", {}), "validate"),
-        recognition=_recognition(data.get("recognition", {})),
+        recognition=_recognition(data.get("recognition", {}), classes),
         description=_description(data.get("description", {})),
+        app=_app(data.get("app", {})),
         textures=library,
         orientation_corner_mm=float(out.orientation_corner_mm),
         title=str(out.title),
@@ -666,6 +754,15 @@ def _description(d: dict) -> DescriptionRules:
     return r
 
 
+def _app(d: dict) -> AppRules:
+    r = _section(AppRules, d, "app")
+    if r.start_shape not in ("fixed", "rect", "poly"):
+        raise ValueError(f"app.start_shape is fixed, rect or poly, not {r.start_shape!r}")
+    if not r.map_folders or min(r.keep_builds, r.max_pages, r.first_symbols) < 1:
+        raise ValueError("app.map_folders needs at least one folder; app.keep_builds, app.max_pages and app.first_symbols are at least 1")
+    return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
+
+
 def _language(code) -> str:
     if str(code) not in i18n.languages():
         raise ValueError(f"output.language is one of {', '.join(i18n.languages())}, not {code!r}")
@@ -679,23 +776,29 @@ def _braille(d: dict) -> BrailleSpec:
     return spec
 
 
-def _recognition(d: dict) -> Recognition:
+def _recognition(d: dict, classes: dict) -> Recognition:
     rec = _section(Recognition, d, "recognition")
     s = rec.size_scale
     if s != "auto" and (isinstance(s, bool) or not isinstance(s, (int, float)) or s <= 0):
         raise ValueError(f"recognition.size_scale is a positive number or \"auto\", not {s!r}")
-    return rec
+    if rec.fill_rings_max_mm < 0:
+        raise ValueError(f"recognition.fill_rings_max_mm must be 0 or more, not {rec.fill_rings_max_mm:g}")
+    return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings),
+                          "known": tuple(_known(k, classes) for k in d.get("known", ()))})
 
 
 def _texture(t: dict, where: str, name: str = "") -> Texture:
     tex = _section(Texture, t, where)
     if tex.kind not in TEXTURE_KINDS:
         raise ValueError(f"{where}: kind must be one of {TEXTURE_KINDS}, not {tex.kind!r}")
+    if min(tex.pitch_mm, tex.size_mm, tex.height_mm) <= 0 or tex.pitch_mm <= tex.size_mm:
+        raise ValueError(f"{where}: pitch_mm, size_mm and height_mm must be above 0, and pitch_mm larger than "
+                         f"size_mm (pitch {tex.pitch_mm:g}, size {tex.size_mm:g}, height {tex.height_mm:g})")
     return Texture(**{**asdict(tex), "name": name})
 
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
-              "shape", "size_mm", "colour", "profile"}
+              "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm"}
 PROFILES = ("flat", "dome")
 DOT_SHAPES = ("dome", "cone")
 
@@ -725,6 +828,12 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
     profile = str(c.get("profile", "flat"))
     if profile not in PROFILES:
         raise ValueError(f"class {name}: profile must be one of {PROFILES}, not {profile!r}")
+    group = str(c.get("group", ""))
+    if group and group not in CLASS_GROUPS:
+        raise ValueError(f"class {name}: group must be one of {CLASS_GROUPS}, not {group!r}")
+    border = float(c.get("border_mm", 0.0))
+    if border < 0:
+        raise ValueError(f"class {name}: border_mm must be 0 (no border) or more, not {border:g}")
     label = c.get("label", "")
     if isinstance(label, dict):
         labels, label = tuple(sorted((str(k), str(v)) for k, v in label.items())), ""
@@ -745,6 +854,9 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         str(c.get("merge_into", "")),
         profile,
         labels,
+        group,
+        border,
+        str(c.get("same_as", "")),
     )
 
 
@@ -761,12 +873,20 @@ def settings_dict(cfg: Config) -> dict:
     """Every setting a build used, in the settings-file layout (without symbol rules)."""
     classes = {}
     for name, tc in cfg.classes.items():
+        if name == NOT_SHOWN:
+            continue  # every config has it
         if tc.role == "ignore":
             classes[name] = {"role": "ignore"}
             continue
         d = {"role": tc.role, "enabled": tc.enabled, "height_mm": tc.height_mm}
         if tc.merge_into:
             d["merge_into"] = tc.merge_into
+        if tc.same_as:
+            d["same_as"] = tc.same_as
+        if tc.group:
+            d["group"] = tc.group
+        if tc.border_mm:
+            d["border_mm"] = tc.border_mm
         if tc.role == "terrain" or tc.texture:
             d["texture"] = (tc.texture.name or _texture_dict(tc.texture)) if tc.texture else "none"
         if tc.role == "object":
@@ -794,9 +914,11 @@ def settings_dict(cfg: Config) -> dict:
         "generalize": asdict(cfg.generalize),
         "tactile": asdict(cfg.tactile),
         "validate": asdict(cfg.validate),
-        "recognition": asdict(cfg.recognition),
+        "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings),
+                        "known": [k.as_dict() for k in cfg.recognition.known]},
         "braille": asdict(cfg.braille),
         "description": asdict(cfg.description),
+        "app": {**asdict(cfg.app), "map_folders": list(cfg.app.map_folders)},
         "texture": {name: _texture_dict(t) for name, t in cfg.textures.items()},
         "class": classes,
     }

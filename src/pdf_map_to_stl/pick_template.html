@@ -43,6 +43,16 @@
   .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   .row label { display: inline-flex; gap: 4px; margin: 0 12px 0 0; }
   :focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+  button.primary { background: #1d1d1b; color: #fff; border-color: #1d1d1b; padding: 8px 14px; }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  #appBar { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; }
+  #appBar select { font: inherit; max-width: 100%; }
+  body.dragging #stage { outline: 3px dashed #1a5fb4; outline-offset: -8px; }
+  .details label { margin: 4px 0; }
+  button.help { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; }
+  .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
+  #more { margin: 14px 0; } #more > summary { cursor: pointer; padding: 4px 0; }
+  [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
 <body>
@@ -51,11 +61,11 @@
     <div id="wrap"><img id="page" alt=""><svg id="overlay" aria-hidden="true"></svg></div>
   </section>
   <main>
+    <div id="appBar" hidden>
+      <label><span data-t="app_map"></span> <select id="appMap"></select></label>
+      <p class="hint" data-t="app_drop"></p>
+    </div>
     <h1 data-t="heading"></h1>
-    <div class="sub" id="source"></div>
-    <div class="row"><label><span data-t="map_scale"></span><input id="mscale" type="number" min="500" max="100000"
-      step="500" data-t-aria="map_scale_aria"></label></div>
-    <p class="hint" id="mscaleHint"></p>
     <fieldset>
       <legend data-t="shape"></legend>
       <div class="row">
@@ -75,12 +85,33 @@
           value="1000" data-t-aria="tactile_scale_aria"></label>
       </div>
       <p class="hint" id="fixedInfo" role="status" aria-live="polite"></p>
+      <button type="button" class="help" aria-expanded="false" aria-controls="tipFixed">?</button><span class="tip" id="tipFixed" data-t="fixed_help" hidden></span>
     </div>
     <p class="hint" id="howto"></p>
     <div class="row"><button id="zin" data-t="zoom_in"></button><button id="zout" data-t="zoom_out"></button>
       <button id="undo" data-t="undo"></button><button id="close" data-t="close"></button>
       <button id="clear" data-t="clear"></button></div>
 
+    <pre id="crop" role="status" aria-live="polite"></pre>
+
+    <h2 id="detailsTitle" data-t="details_heading"></h2>
+    <div class="details" role="group" aria-labelledby="detailsTitle">
+      <label><input type="checkbox" id="dTitle" checked> <span data-t="d_title"></span></label>
+      <label><input type="checkbox" id="dNorth" checked> <span data-t="d_north"></span></label>
+      <label><input type="checkbox" id="scalebar" checked> <span data-t="scale_bar"></span></label>
+      <label><input type="checkbox" id="dQr" checked> <span data-t="d_qr"></span></label>
+      <label><input type="checkbox" id="dEdge" checked> <span data-t="d_edge"></span></label>
+      <div class="row"><button id="onlyMap" data-t="only_map"></button></div>
+      <p id="detailsStatus" class="hint" role="status" aria-live="polite"></p>
+    </div>
+
+    <details id="more">
+    <summary data-t="more_options"></summary>
+    <div id="scaleBox">
+    <div class="row"><label><span data-t="map_scale"></span><input id="mscale" type="number" min="500" max="100000"
+      step="500" data-t-aria="map_scale_aria"></label></div>
+    <p class="hint" id="mscaleHint"></p>
+    </div>
     <h2 data-t="window_heading"></h2>
     <form id="cropForm" class="crop">
       <label for="cx0" data-t="left"></label><input id="cx0" type="number" step="0.5" min="0">
@@ -88,10 +119,10 @@
       <label for="cx1" data-t="right"></label><input id="cx1" type="number" step="0.5" min="0">
       <label for="cy1" data-t="bottom"></label><input id="cy1" type="number" step="0.5" min="0">
     </form>
-    <label for="points" data-t="points"></label>
-    <textarea id="points" rows="3" placeholder="70,190, 120,190, 120,227, 90,227"></textarea>
-    <pre id="crop" role="status" aria-live="polite"></pre>
-
+    <div id="pointsBox" hidden>
+      <label for="points" data-t="points"></label>
+      <textarea id="points" rows="3" placeholder="70,190, 120,190, 120,227, 90,227"></textarea>
+    </div>
     <h2 data-t="geo_heading"></h2>
     <p class="hint" data-t="geo_hint"></p>
     <div class="row"><button id="addGeo" data-t="add_point"></button></div>
@@ -108,18 +139,28 @@
 
     <h2 data-t="options_heading"></h2>
     <label><span data-t="language"></span> <select id="lang"></select></label>
-    <label><input type="checkbox" id="scalebar" checked> <span data-t="scale_bar"></span></label>
     <label><input type="checkbox" id="slopes"> <span data-t="slopes"></span></label>
     <p class="hint" data-t="slopes_hint"></p>
 
-    <h2 data-t="command_heading"></h2>
-    <p class="hint" data-t="run_from"></p>
-    <pre id="cmd"></pre>
-    <button id="copy" data-t="copy"></button>
+    <div class="sub" id="source"></div>
+    </details>
+
+    <div id="cmdSection">
+      <h2 data-t="command_heading"></h2>
+      <p class="hint" data-t="run_from"></p>
+      <pre id="cmd"></pre>
+      <button id="copy" data-t="copy"></button>
+    </div>
+    <div id="buildSection" hidden>
+      <h2 data-t="build_heading"></h2>
+      <button id="buildBtn" class="primary" data-t="build"></button>
+      <p id="buildStatus" role="status" aria-live="polite"></p>
+    </div>
   </main>
 </div>
 <script>
 const PAGE = /*__PAGE_DATA__*/null;
+const APP = /*__APP_DATA__*/null;  // set when the page is the first page of the app (app.py)
 const $ = id => document.getElementById(id);
 const img = $("page"), wrap = $("wrap"), svg = $("overlay");
 let zoom = 1, mode = "rect", rect = null, pts = [], closed = false, drag = null;
@@ -146,6 +187,8 @@ $("source").textContent = T("source", { pdf: PAGE.pdf, page: PAGE.page + 1, page
 const HOWTO = { rect: T("howto_rect"), poly: T("howto_poly"), fixed: T("howto_fixed") };
 $("mscale").value = PAGE.map_scale || "";
 $("mscaleHint").textContent = PAGE.map_scale ? T("mscale_read") : T("mscale_missing");
+// A scale the page does not state must be typed: then it is not hidden among the options.
+if (!PAGE.map_scale) $("more").before($("scaleBox"));
 
 const baseWidth = () => Math.min(window.innerWidth - 440, 1400);
 function layout() { img.style.width = baseWidth() * zoom + "px"; draw(); }
@@ -184,11 +227,24 @@ function draw() {
 // Fixed size: the part of the page that fills a plate of the typed size at the typed
 // scale. The margins are the usual ones (one line of Braille title, north symbols); the
 // build keeps the plate at exactly this size even if the title needs more room.
+// Only what the chosen shape needs: the polygon's corners and buttons, or the
+// rectangle's four numbers (Left and Top also move a fixed plate).
+function showForMode() {
+  $("fixedBox").hidden = $("widthFixed").hidden = mode !== "fixed";
+  $("widthBox").hidden = mode === "fixed";
+  $("pointsBox").hidden = $("undo").hidden = $("close").hidden = mode !== "poly";
+  $("cropForm").hidden = mode === "poly";
+  $("dEdge").closest("label").hidden = mode !== "poly";
+}
+function margins() {  // top and bottom margins (mm) of the plate with the chosen details
+  const key = `${+$("dTitle").checked}${+$("dNorth").checked}${+$("scalebar").checked}`;
+  return (PAGE.margins_by_details || {})[key] || PAGE.margins_mm;
+}
 function fixedSize() {
   const W = Number($("plateW").value), H = Number($("plateH").value);
   const N = Number($("tscale").value), M = Number($("mscale").value);
   if (!(W > 0 && H > 0 && N > 0 && M > 0)) return null;
-  const k = M / N, mapH = H - PAGE.margins_mm[0] - PAGE.margins_mm[1];  // k: plate mm per page mm
+  const mg = margins(), k = M / N, mapH = H - mg[0] - mg[1];  // k: plate mm per page mm
   return { W, H, N, M, mapH, w: W / k, h: Math.max(mapH, 0) / k };
 }
 function fixedRect() {
@@ -203,7 +259,7 @@ function fixedInfo() {
   let text, bad = true;
   if (!$("mscale").value) text = T("fixed_no_scale");
   else if (!s) text = T("fixed_missing");
-  else if (s.mapH <= 0) text = T("fixed_no_room", { h: s.H, margins: PAGE.margins_mm[0] + PAGE.margins_mm[1] });
+  else if (s.mapH <= 0) text = T("fixed_no_room", { h: s.H, margins: margins()[0] + margins()[1] });
   else if (s.w > PAGE.width_mm || s.h > PAGE.height_mm) text = T("fixed_too_big", { n: s.N, w: f(s.w), h: f(s.h) });
   else {
     bad = false;
@@ -220,7 +276,19 @@ function window_() {
   return closed && pts.length >= 3 ? pts.flat() : null;
 }
 
+// The page picture is not something to drag away, and the right button closes a polygon
+// instead of opening the browser's menu.
+img.draggable = false;
+img.addEventListener("dragstart", ev => ev.preventDefault());
+wrap.addEventListener("contextmenu", ev => ev.preventDefault());
+wrap.addEventListener("dblclick", () => { if (mode === "poly" && pts.length >= 3 && !closed) { closed = true; update(); } });
 wrap.addEventListener("pointerdown", ev => {
+  if (ev.button === 2) {  // right button: close the polygon, nothing else
+    if (mode === "poly" && pts.length >= 3 && !closed) { closed = true; update(); }
+    return;
+  }
+  if (ev.button !== 0) return;
+  ev.preventDefault();  // no text selection, no dragging of the picture
   const p = toMm(ev);
   if (placing) {
     placing = false;
@@ -239,7 +307,9 @@ wrap.addEventListener("pointerdown", ev => {
   if (mode === "poly") {
     if (closed) { pts = []; closed = false; }
     const first = pts[0], near = first && Math.hypot(first[0] - p[0], first[1] - p[1]) < 8 * mmPerPx();
-    if (near && pts.length >= 3) closed = true; else pts.push(p);
+    const last = pts[pts.length - 1], again = last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 4 * mmPerPx();
+    if (near && pts.length >= 3) closed = true;
+    else if (!again) pts.push(p);  // the second click of a double click adds no corner
     update();
     return;
   }
@@ -256,15 +326,16 @@ function releaseFocus() {
   if (focusOnRelease && $(focusOnRelease)) $(focusOnRelease).focus();
   focusOnRelease = null;
 }
-wrap.addEventListener("pointercancel", releaseFocus);
-wrap.addEventListener("pointerup", () => {
+function endPointer() {  // the button is released, or the browser took the pointer away
   moving = false;
   releaseFocus();
   if (!drag) return;
   drag = null;
   if (rect && (rect[2] - rect[0] < 2 || rect[3] - rect[1] < 2)) rect = null;   // a click, not a drag
   update();
-});
+}
+wrap.addEventListener("pointercancel", endPointer);
+wrap.addEventListener("pointerup", endPointer);
 
 function command() {
   const q = s => /\s/.test(s) ? `"${s}"` : s;
@@ -278,7 +349,11 @@ function command() {
   if (s) c += ` --plate ${s.W},${s.H} --scale ${s.N}`;
   else if (mode !== "fixed" && $("width").value) c += ` --width ${$("width").value}`;
   c += ` --lang ${$("lang").value}`;
+  if (!$("dTitle").checked) c += ' --title ""';
+  if (!$("dNorth").checked) c += " --set features.north_symbol=false";
   if (!$("scalebar").checked) c += " --set features.scale_bar=false";
+  if (!$("dQr").checked && geo.length) c += " --set position.qr=false";
+  if (!$("dEdge").checked && mode === "poly") c += " --set features.window_edge=false";
   if ($("slopes").checked) c += " --set relief.enabled=true";
   for (const g of geo) {
     const ll = parseLatLon(g.text);
@@ -338,6 +413,7 @@ function geoRows() {
     check();
   });
   $("addGeo").disabled = geo.length >= 2;
+  $("dQr").closest("label").hidden = !geo.length;  // the code holds point 1
 }
 $("addGeo").addEventListener("click", () => {
   placing = true;
@@ -357,7 +433,7 @@ function update(syncFields = true) {
     const xs = w.filter((_, i) => i % 2 === 0), ys = w.filter((_, i) => i % 2 === 1);
     const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
     const kind = mode === "rect" ? T("kind_rect") : mode === "fixed" ? T("kind_fixed") : T("kind_poly", { n: pts.length });
-    text = `--crop ${w.map(f).join(",")}\n` + T("crop_info", { kind, w: f(bw), h: f(bh) });
+    text = (APP ? "" : `--crop ${w.map(f).join(",")}\n`) + T("crop_info", { kind, w: f(bw), h: f(bh) });
   } else if (mode === "fixed") {
     text = T("fixed_see");
   } else if (mode === "poly" && pts.length) {
@@ -375,15 +451,24 @@ document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("c
   if (mode === "fixed" && !centre) {  // start where the rectangle was, or in the middle of the page
     centre = rect ? [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2] : [PAGE.width_mm / 2, PAGE.height_mm / 2];
   }
-  $("fixedBox").hidden = $("widthFixed").hidden = mode !== "fixed";
-  $("widthBox").hidden = mode === "fixed";
+  showForMode();
   update();
 }));
 ["plateW", "plateH", "tscale", "mscale"].forEach(id => $(id).addEventListener("input", () => update()));
 $("slopes").addEventListener("change", () => update(false));
 $("lang").addEventListener("change", () => update(false));
-$("scalebar").addEventListener("change", () => update(false));
+// What the plate holds besides the map: the title and north symbols change the margins,
+// so the window of a fixed-size plate too.
+const DETAILS = ["dTitle", "dNorth", "scalebar", "dQr", "dEdge"];
+DETAILS.forEach(id => $(id).addEventListener("change", () => { $("detailsStatus").textContent = ""; update(); }));
+$("onlyMap").addEventListener("click", () => {
+  DETAILS.forEach(id => { $(id).checked = false; });
+  $("detailsStatus").textContent = T("only_map_done");
+  update();
+});
 $("howto").textContent = HOWTO[mode];
+showForMode();
+geoRows();
 $("width").addEventListener("input", () => update(false));
 $("zin").addEventListener("click", () => { zoom = Math.min(8, zoom * 1.5); layout(); });
 $("zout").addEventListener("click", () => { zoom = Math.max(0.25, zoom / 1.5); layout(); });
@@ -423,6 +508,121 @@ $("cropForm").addEventListener("submit", e => { e.preventDefault(); fromRectFiel
 $("copy").addEventListener("click", () => navigator.clipboard?.writeText(command()));
 window.addEventListener("resize", layout);
 img.addEventListener("load", () => { layout(); update(); });
+
+// A "?" that explains the control before it. The text opens with the mouse over it, with
+// the keyboard on it, or with a click or Enter (then it stays); Esc closes it. The control
+// is described by the text, so a screen reader reads it there too.
+document.querySelectorAll("button.help").forEach(b => {
+  const tip = $(b.getAttribute("aria-controls"));
+  let pinned = false;
+  const show = on => { tip.hidden = !on; b.setAttribute("aria-expanded", String(on)); };
+  b.setAttribute("aria-label", T("help_aria"));
+  b.addEventListener("click", e => { e.preventDefault(); pinned = !pinned; show(pinned); });
+  b.addEventListener("mouseenter", () => show(true));
+  b.addEventListener("focus", () => show(true));
+  b.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== b) show(false); });
+  b.addEventListener("blur", () => { if (!pinned) show(false); });
+  b.addEventListener("keydown", e => { if (e.key === "Escape") { pinned = false; show(false); } });
+  show(false);
+});
+
+// ================================================================ the app (app.py)
+// The same page as the first page of the app: a list of maps, and "Build" instead of a
+// command to copy. The choices are sent with the build and come back the next time.
+function setMode(m) {
+  const r = document.querySelector(`input[name=mode][value=${m}]`);
+  if (r) { r.checked = true; r.dispatchEvent(new Event("change")); }
+}
+function pageState() {
+  return { mode, rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
+    tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
+    slopes: $("slopes").checked, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
+    geo: geo.map(g => ({ x: g.x, y: g.y, text: g.text })) };
+}
+function restoreState(st) {
+  for (const id of ["plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
+  if (st.lang && PAGE.languages[st.lang]) $("lang").value = st.lang;
+  $("slopes").checked = !!st.slopes;
+  for (const [id, on] of Object.entries(st.details || {})) if ($(id)) $(id).checked = on;
+  geo = (st.geo || []).map(g => ({ x: g.x, y: g.y, text: g.text || "" }));
+  geoRows();
+  rect = st.rect || null; pts = st.pts || []; closed = !!st.closed; centre = st.centre || null;
+  $("more").open = geo.length > 0;  // position points are in view again
+  setMode(st.mode || "fixed");
+}
+function buildOptions() {
+  const M = Number($("mscale").value);
+  const o = { mode, crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
+    details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
+               qr: $("dQr").checked, edge: $("dEdge").checked }, geo: [] };
+  if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; o.scale = s.N; } }
+  else if ($("width").value) o.width = Number($("width").value);
+  for (const g of geo) {
+    const ll = parseLatLon(g.text);
+    if (ll) o.geo.push({ x: Number(f(g.x)), y: Number(f(g.y)), lat: ll[0], lon: ll[1] });
+  }
+  return o;
+}
+async function api(path, body) {
+  const url = `${path}${path.includes("?") ? "&" : "?"}t=${APP.token}`;
+  const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
+                                                         body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+async function follow(job, status) {  // the build's progress lines, until it is done
+  for (;;) {
+    const j = await api(`/api/job?id=${job}`);
+    if (j.lines.length) status.textContent = j.lines[j.lines.length - 1];
+    if (j.state === "done") return j;
+    if (j.state === "error") throw new Error(j.error);
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+if (APP) {
+  $("appBar").hidden = false;
+  $("cmdSection").hidden = true;
+  $("buildSection").hidden = false;
+  for (const m of APP.maps) {
+    const o = document.createElement("option"); o.value = m.id; o.textContent = m.name; o.selected = m.id === APP.map;
+    $("appMap").appendChild(o);
+  }
+  $("appMap").addEventListener("change", e => {
+    location.href = `/zona?map=${encodeURIComponent(e.target.value)}&t=${APP.token}`;
+  });
+  if (APP.memory) restoreState(APP.memory); else setMode(APP.start_shape || "fixed");
+  $("buildBtn").addEventListener("click", async () => {
+    const status = $("buildStatus");
+    if (!window_()) { status.textContent = T("choose_area"); return; }
+    $("buildBtn").disabled = true;
+    status.textContent = T("building");
+    try {
+      const { job } = await api("/api/build", { map: APP.map, options: buildOptions(), state: pageState() });
+      const done = await follow(job, status);
+      location.href = done.page;
+    } catch (e) {
+      status.textContent = T("build_failed", { text: e.message });
+      $("buildBtn").disabled = false;
+    }
+  });
+  // A PDF dropped on the page joins the list of maps and opens.
+  document.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("dragging"); });
+  document.addEventListener("dragleave", () => document.body.classList.remove("dragging"));
+  document.addEventListener("drop", async e => {
+    e.preventDefault(); document.body.classList.remove("dragging");
+    const file = [...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name));
+    if (!file) return;
+    $("buildStatus").textContent = T("uploading");
+    try {
+      const r = await fetch(`/api/upload?t=${APP.token}`, { method: "POST", body: file,
+        headers: { "X-File-Name": encodeURIComponent(file.name) } });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || r.statusText);
+      location.href = `/zona?map=${encodeURIComponent(data.map)}&t=${APP.token}`;
+    } catch (err) { $("buildStatus").textContent = T("upload_failed", { text: err.message }); }
+  });
+}
 </script>
 </body>
 </html>
