@@ -329,6 +329,8 @@ def build_layers(
 
     layers = _map_layers(m, cfg, rect, scale, frame)
     layers, report = _generalize(layers, cfg)
+    discs = [(cls, _to_model(g, rect, scale).intersection(frame)) for cls, g in m.discs]
+    layers = _keep_discs(layers, [(cls, g) for cls, g in discs if not g.is_empty], cfg)
     x0, y0, x1, y1 = frame.bounds
     w, h = x1 - x0, y1 - y0
     for layer in layers:
@@ -490,6 +492,20 @@ def texture_levels(height_mm: float, pattern: Texture, cfg: Config) -> tuple[flo
 def recess_depth(height_mm: float, base_mm: float) -> float:
     """How deep a recessed class is actually cut (always leaving a floor)."""
     return min(-height_mm, base_mm - MIN_FLOOR_MM)
+
+
+def _keep_discs(layers: list[Layer], discs: list[tuple[str, BaseGeometry]], cfg: Config) -> list[Layer]:
+    """Filled rings (fountains, ``recognition.fill_rings``) keep their full shape: the
+    generalisation does not let the ground around grow into them, and the standard symbols
+    of point objects (a tree next to one, drawn larger than on the map) give way. Walls and
+    other lines that cross a fountain on the map still do."""
+    for cls, g in discs:
+        for layer in layers:
+            if layer.role == "terrain":
+                layer.geom = layer.geom.union(g) if layer.cls == cls else layer.geom.difference(g)
+            elif layer.role == "object" and cfg.shape(layer.cls):
+                layer.geom = layer.geom.difference(g)
+    return [lyr for lyr in layers if not lyr.geom.is_empty]
 
 
 def _generalize(layers: list[Layer], cfg: Config):

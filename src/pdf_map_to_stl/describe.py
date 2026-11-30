@@ -18,7 +18,7 @@ from pathlib import Path
 
 from shapely.geometry import box
 
-from .compose import Classified
+from .compose import RING_NOTE, Classified
 from .config import Config
 from .i18n import num, t
 from .legend import classes_in_model, feel, shown_pattern
@@ -59,6 +59,9 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
     nearest = sorted({c.isom for c in items if "[nearest colour" in c.isom})
     if nearest:
         lines.append(t("describe.nearest_one") if len(nearest) == 1 else t("describe.nearest", n=len(nearest)))
+    rings = sum(1 for c in items if c.isom.endswith(RING_NOTE))
+    if rings:
+        lines.append(t("describe.rings", n=rings, mm=num(cfg.recognition.fill_rings_max_mm)))
     lines.append(t("describe.grouped"))
     for cls in sorted(symbols, key=lambda c: (cfg.classes[c].role, c)):
         if cls not in shown:

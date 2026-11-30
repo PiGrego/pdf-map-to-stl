@@ -161,6 +161,8 @@ size_scale = "auto"       # sizes in the rules times this; "auto" = measured on 
 colour_match_de = 10.0    # an unknown colour takes the nearest rule colour within this distance (2 = just visible); 0 = off
 colour_margin_de = 3.0    # ...only if every other rule colour is at least this much farther
 lone_dash_class = "footpath"  # crosses are two strokes in an X: a lone short stroke (a path dash) gets this class
+fill_rings = ["water"]    # small closed rings of these classes are symbols (fountains, wells): full discs; [] = as drawn
+fill_rings_max_mm = 2.0   # ...up to this size on the PDF page; a larger ring stays as drawn (a moat)
 
 # ---------------------------------------------------------------- comparison with the PDF
 # After a build, the class map is compared with the PDF as rendered (validate.py). These
