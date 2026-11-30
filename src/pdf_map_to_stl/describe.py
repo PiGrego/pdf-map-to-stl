@@ -18,7 +18,7 @@ from pathlib import Path
 
 from shapely.geometry import box
 
-from .compose import Classified
+from .compose import RING_NOTE, Classified
 from .config import Config
 from .i18n import num, t
 from .legend import classes_in_model, feel, shown_pattern
@@ -65,6 +65,9 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
     if joined:
         lines.append(t("describe.joined", list=", ".join(
             t("describe.joined_item", off=_name(cfg, c), shown=_name(cfg, target)) for c, target in sorted(joined.items()))))
+    rings = sum(1 for c in items if c.isom.endswith(RING_NOTE))
+    if rings:
+        lines.append(t("describe.rings", n=rings, mm=num(cfg.recognition.fill_rings_max_mm)))
     lines.append(t("describe.grouped"))
     for cls in sorted(symbols, key=lambda c: (cfg.classes[c].role, c)):
         if cls not in shown:

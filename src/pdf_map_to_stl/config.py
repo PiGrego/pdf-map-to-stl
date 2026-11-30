@@ -276,6 +276,8 @@ class Recognition:
     colour_match_de: float = 10.0  # an unknown colour takes the nearest rule colour within this distance; 0 = off
     colour_margin_de: float = 3.0  # ...only if every other rule colour is at least this much farther
     lone_dash_class: str = "footpath"  # a stroke of a cross class that no stroke crosses (a path dash) gets this
+    fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
+    fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
 
 
 @dataclass(frozen=True)
@@ -724,7 +726,9 @@ def _recognition(d: dict) -> Recognition:
     s = rec.size_scale
     if s != "auto" and (isinstance(s, bool) or not isinstance(s, (int, float)) or s <= 0):
         raise ValueError(f"recognition.size_scale is a positive number or \"auto\", not {s!r}")
-    return rec
+    if rec.fill_rings_max_mm < 0:
+        raise ValueError(f"recognition.fill_rings_max_mm must be 0 or more, not {rec.fill_rings_max_mm:g}")
+    return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings)})
 
 
 def _texture(t: dict, where: str, name: str = "") -> Texture:
@@ -852,7 +856,7 @@ def settings_dict(cfg: Config) -> dict:
         "generalize": asdict(cfg.generalize),
         "tactile": asdict(cfg.tactile),
         "validate": asdict(cfg.validate),
-        "recognition": asdict(cfg.recognition),
+        "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings)},
         "braille": asdict(cfg.braille),
         "description": asdict(cfg.description),
         "app": {**asdict(cfg.app), "map_folders": list(cfg.app.map_folders)},

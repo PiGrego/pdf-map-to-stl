@@ -43,6 +43,12 @@ def test_without_a_map_scale_the_width_is_rounded_to_10_mm(window):
     assert sg.share_ok >= 0.9
 
 
+@pytest.mark.parametrize("share", [0.5, 0.75, 0.8, 0.85, 0.9, 0.93, 0.95])
+def test_the_promised_share_of_details_is_never_missed_by_one(window, share):
+    sg = _suggest(window, f"size.detail_share={share}", "size.max_mm=5000", "size.min_mm=1", map_scale=0)
+    assert sg.share_ok >= share
+
+
 def test_size_limits_win_over_the_details(window):
     small = _suggest(window, "size.max_mm=200")
     assert small.limited == "max"
