@@ -35,7 +35,7 @@ from .scene import PT_TO_MM, Window, load_scene, page_size_mm, read_map_scale
 from .size import SizeSuggestion, describe_size, suggest_size
 from .tactile_check import check_model
 from .tuner import write_tuner
-from .unknown import unknown_symbols
+from .unknown import unknown_share, unknown_symbols
 from .validate import class_colours, validate
 
 Rect = tuple[float, float, float, float]
@@ -78,14 +78,21 @@ def describe_window(crop_mm) -> str:
     return i18n.t("pipeline.window_polygon", n=len(v) // 2, points=",".join(v))
 
 
-def resolve_title(option: str | None, config_title: str, pdf: Path) -> str:
+def short_name(stem: str, skip: tuple = ()) -> str:
+    """A file name as a title: its words, without those in ``skip`` and without years."""
+    words = stem.replace("_", " ").replace("-", " ").split()
+    kept = [w for w in words if w.lower() not in skip and not (w.isdigit() and len(w) >= 4)]
+    return " ".join(kept or words)
+
+
+def resolve_title(option: str | None, config_title: str, pdf: Path, skip: tuple = ()) -> str:
     title = config_title if option is None else option
-    return pdf.stem.replace("_", " ").replace("-", " ") if title == "auto" else title
+    return short_name(pdf.stem, skip) if title == "auto" else title
 
 
 def plate_title(o: BuildOptions, cfg: Config, scale: float) -> str:
     """The Braille title, followed by the plate's scale if it is known (``output.title_scale``)."""
-    title = resolve_title(o.title, cfg.title, o.pdf)
+    title = resolve_title(o.title, cfg.title, o.pdf, cfg.title_skip)
     return f"{title} 1:{scale:.0f}" if title and scale and cfg.title_scale else title
 
 
@@ -203,7 +210,7 @@ def rebuild_command(o: BuildOptions) -> str:
     return " ".join(cmd)
 
 
-def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: list[dict] = ()) -> list[str]:
+def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: list[dict] = (), unknown: float = 0.0) -> list[str]:
     """Signs that the input, not the map, is the problem: a model that disagrees with the
     PDF, a window that could hardly be checked, an STL that is not closed, symbols known
     only by their nearest colour, symbol sizes that differ from the rules."""
@@ -212,6 +219,8 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
     def pct(x: float, spec: str) -> str:
         return format(x, spec).replace(".", i18n.t("number.decimal_mark"))
 
+    if unknown > cfg.recognition.max_unknown_share:
+        out.append(i18n.t("pipeline.warn_unknown", pct=pct(unknown, ".0%")))
     if nearest:
         out.append(i18n.t("pipeline.warn_nearest_one") if len(nearest) == 1 else i18n.t("pipeline.warn_nearest", n=len(nearest)))
     if cfg.size_scale_used != 1.0:
@@ -281,7 +290,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     t = build_layers(m, cfg, o.region_mm, title, o.geo, relief)
     stl, parts = _write_model(t, o.out, "model", "parts", cfg)
     step("legend")
-    legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures)  # as the textures came out on the map
+    legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures, you=bool(t.positions))  # as the textures came out on the map
     legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg)
 
     # 6. Can it be read by touch?
@@ -303,7 +312,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     relief_image(legend, colours).save(o.out / "legend_preview.png")
     check_image(t, check.problems).save(o.out / "tactile_check.png")
     write_layers_svg(t, colours, o.out / "layers.svg")
-    symbols = unknown_symbols(m, cfg, o.pdf, o.page)
+    symbols, unknown = unknown_symbols(m, cfg, o.pdf, o.page), unknown_share(m)
     write_tuner(t, colours, o.out / "tuner.html", o.pdf.name, cfg, check.summary, switchable_classes(m.items, cfg),
                 rebuild_command(o), symbols)
     inventory = symbol_inventory(m)
@@ -354,7 +363,10 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
         "validation": validation,
         "unclassified": [r for r in inventory if r["class"] == "unclassified"],
         "unknown_symbols": sum(s["state"] == "unknown" for s in symbols),
-        "warnings": input_warnings(validation, cfg, [stl, legend_stl, *parts, *legend_parts], inventory),
+        "outlines": m.outlines,
+        "unknown_share": round(unknown, 4),
+        "readable": unknown <= cfg.recognition.max_unknown_share,
+        "warnings": input_warnings(validation, cfg, [stl, legend_stl, *parts, *legend_parts], inventory, unknown),
         "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note},
         "seconds": round(time.perf_counter() - t0, 2),
     }

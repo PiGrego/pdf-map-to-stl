@@ -18,7 +18,8 @@ def _cfg():
 
 
 def test_the_plate_comes_out_at_its_size_centred_on_the_picked_window(tmp_path):
-    r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, scale=2500, plate_mm=(120.0, 100.0), validate=False))
+    r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, scale=2500, plate_mm=(120.0, 100.0), validate=False,
+                           title="orienteering map sample Navile"))
     m = r["model"]
     assert m["width_mm"] == pytest.approx(120, abs=0.01) and m["height_mm"] == pytest.approx(100, abs=0.01)
     x0, y0, x1, y1 = r["size"]["window_mm"]

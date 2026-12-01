@@ -19,19 +19,22 @@ full ISOM / ISSprOM set.
 | Tactile symbol | How it feels (default) | From map symbols |
 |---|---|---|
 | paved area | flat, smooth | paved areas |
-| canopy | raised 0.5 mm, fine ridges | canopies (portici) |
-| open land | raised 0.5 mm, dots, a raised border | 401, 402, 403, 412, 415 |
-| forest | raised 1 mm, small rings | 405, 406, 408 |
-| forbidden area | raised 1.5 mm, diagonal ridges | 520 out of bounds, 410 impassable vegetation |
-| building | raised 2 mm, smooth | 521 |
-| water | recessed 0.5 mm, wavy ridges | water |
-| barrier | ridge 1.65 mm high | walls, fences, impassable hedges |
-| tree | round dot, 2.5 mm | tree dots and rings |
+| canopy | raised 0.6 mm, fine ridges | canopies (portici) |
+| open land | raised 0.6 mm, dots, a raised border | 401, 402, 403, 412, 415 |
+| forest | raised 0.6 mm, small rings | 405, 406, 408 |
+| forbidden area | raised 1.2 mm, diagonal ridges | 520 out of bounds, 410 impassable vegetation |
+| building | raised 1.2 mm, smooth | 521 |
+| water | recessed 0.6 mm, wavy ridges | water |
+| barrier | ridge 1.2 mm high | walls, fences, impassable hedges |
+| tree | dome, 2.5 mm across, 1.2 mm high | tree dots and rings |
 | man-made object | cross, 3.5 mm | the black × objects |
 | boulder | ring, 3 mm | (no rule yet) |
 
+Heights are multiples of 0.6 mm, the height of Braille: streets are 0, what can be walked on is low
+(0.6), what cannot is high (1.2), water is a hollow. Why: [docs/FONTI.md](docs/FONTI.md) (in Italian).
+
 The **simple** plate (`--settings simple`, or "Simple" in the app) keeps only streets, buildings,
-obstacles, portici, green and water, one north symbol, and a text of about ten lines.
+obstacles, portici, green, trees and water, a line for north, and a text of about ten lines.
 
 Footpaths and contours are switched off (they can be switched on), and the course and
 other symbols with no tactile use are left out. For a richer set with more classes,
@@ -85,7 +88,7 @@ pdf-map-to-stl build MAP.pdf --crop ... --geo 80,200,44.51500,11.34000 --geo "11
 `X,Y` is the place on the PDF page in mm from its top-left corner (`pick.html` gives it:
 "Add a point", click the place, type the coordinates). Coordinates can be decimal, as a
 web map copies them, or degrees, minutes and seconds. On the plate each point gets tall
-pins, higher than anything else (point 1: one pin, point 2: two pins side by side), and
+a tall cone (point 2: two pins side by side), higher than anything else, and
 its coordinates are written in Braille in the bottom margin, in decimal degrees: the form
 navigation apps accept. `description.txt` lists them for the reader; `build_notes.txt`
 gives a web-map link of each and, with two points, checks that their distance agrees
@@ -153,8 +156,9 @@ Italian Braille has its own accented letters and punctuation. The texts are in
 Double-click **`Avvia mappe tattili.cmd`** in the project folder (or run
 `pdf-map-to-stl app`). The browser opens one page; there is nothing to type in a terminal.
 
-1. **Map:** choose it from the list, the PDFs in `maps\` and `samples\`. To add one, drag its
-   PDF onto the page.
+1. **Map:** choose it from the list, the PDFs in `maps\` and `samples\`. With the keyboard,
+   Enter opens the chosen one. To add one: **Add a map**, under Other options, or drag its PDF
+   onto the page.
 2. **Simple or detailed.**
 3. **Middle of the map**, which comes with the map, and **Where I am**, from a phone
    (latitude, longitude). The page answers "Found", "You are near the edge" or "You are off
@@ -172,8 +176,12 @@ page then shows and saves the new one. Under **Other**: pattern and border of ea
 test tile to try by touch. If the map has symbols the program does not know, the window shows
 each with a picture and asks what it is; the map remembers it.
 
+If the colours of most of the area are unknown, the plate would be wrong (a river shown as green):
+the page says so and saves nothing until **Adjust** has been told what they are.
+
 **Other options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
-a polygon), what goes on the plate besides the map, the scale, points, the language.
+a polygon), what goes on the plate besides the map, its name in Braille, the scale, points, the
+language.
 
 Each map remembers its area, its details and its settings (in `maps\.app\`). Keep the
 black window open while you work; close it to quit. The settings are in `[app]`

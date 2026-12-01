@@ -95,7 +95,7 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
     objects = sorted((lyr for lyr in tm.layers if lyr.role in ("object", "pin")), key=lambda lyr: -lyr.height_mm)
     for layer in objects:
         # Over a recess (water) an object stands on its floor, as in model.stl: no tunnel.
-        solid = _union([object_solid(layer.geom, base_z, base_z + layer.height_mm, layer.profile)]
+        solid = _union([object_solid(layer.geom, base_z, base_z + layer.height_mm, layer.profile, layer.top_mm)]
                        + [_column(layer.geom.intersection(g), floor, base_z) for g, floor in floors]) or Manifold()
         if ground is not None:
             solid = solid - ground
@@ -105,7 +105,7 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
             continue
         placed.append(solid)
         note = t("parts.object", height=num(layer.height_mm)) if layer.role == "object" else t("parts.pins")
-        parts.append(Part(layer.cls, layer.role, solid, base_z + layer.height_mm, note))
+        parts.append(Part(layer.cls.replace(" ", "_"), layer.role, solid, base_z + layer.height_mm, note))
 
     object_area = unary_union([lyr.geom for lyr in tm.layers if lyr.role == "object"])
     for layer in (lyr for lyr in tm.layers if lyr.role == "texture"):

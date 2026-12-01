@@ -131,7 +131,7 @@ def built(tmp_path_factory):
 def test_model_has_north_symbols_and_braille_title(built):
     _, r = built
     assert any(lyr["class"] == "north" and lyr["parts"] == 6 for lyr in r["layers"])  # 2 symbols x (2 dots + ring)
-    assert r["model"]["braille_title"].startswith("orienteering map")
+    assert r["model"]["braille_title"].startswith("Navile 1:")  # the file name, short
     _, y0, _, y1 = r["model"]["map_box_mm"]
     assert 0 < y0 and y1 < r["model"]["height_mm"]  # margins below and above the map
     assert r["legend_stl"]["genus"] == 0

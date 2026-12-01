@@ -58,6 +58,7 @@ class Job:
     state: str = "running"  # running, done, error
     lines: list[str] = field(default_factory=list)
     error: str = ""
+    readable: bool = True  # false: too much of the map is of unknown colours, the plate would be wrong
     unknown: int = 0  # kinds of symbols the program does not know (page "Adjust" asks what they are)
 
 
@@ -170,7 +171,7 @@ class AppState:
                 settings += (str(path),)
             report = build(build_options(pdf, job.options, job.out, settings, job.region, self.rules.validate),
                            progress=job.lines.append)
-            job.unknown = report["unknown_symbols"]
+            job.unknown, job.readable = report["unknown_symbols"], report["readable"]
             job.state = "done"
         except Exception as e:  # noqa: BLE001 - any failure is shown on the page; details stay in the terminal
             job.error = str(e) or type(e).__name__
@@ -189,10 +190,22 @@ class AppState:
                 if not any(j.out == p and j.state == "running" for j in self.jobs.values()):
                     shutil.rmtree(p, ignore_errors=True)
 
+    def design(self, preset: str) -> str:
+        """The heights a plate starts with. Settings saved with others belong to another design:
+        they would bring its heights back, and of them only the symbols told by hand are kept."""
+        cfg = load_config(settings=("simple",) if preset == "simple" else ())
+        i18n.set_language(self.lang)
+        key = [cfg.base_mm, sorted((n, tc.height_mm, tc.enabled) for n, tc in cfg.classes.items())]
+        return hashlib.sha1(json.dumps(key).encode("utf-8")).hexdigest()[:8]
+
     def saved_settings(self, map_id: str, preset: str) -> str:
         """Page 2's settings for this map and this plate (each plate keeps its own)."""
         mem = self.memory(map_id)
-        return mem.get("settings_of", {}).get(preset, mem.get("settings", "") if preset == "detailed" else "")
+        text = mem.get("settings_of", {}).get(preset, mem.get("settings", "") if preset == "detailed" else "")
+        if text and mem.get("design_of", {}).get(preset) != self.design(preset):
+            known = re.search(r"^\[recognition\]\n(?:.*\n?)*", text, re.MULTILINE)
+            return known.group(0) if known and "class" in known.group(0) else ""
+        return text
 
     def job(self, jid: str) -> Job:
         if jid not in self.jobs:
@@ -202,6 +215,8 @@ class AppState:
     def export(self, job: Job, folder: str | None) -> str | None:
         """Copy a finished build into a new folder inside ``folder`` (asked with Windows'
         own window if not given). Returns the new folder, or None if none was chosen."""
+        if not job.readable:
+            raise ValueError(i18n.t("app.unreadable"))
         folder = folder or ask_folder(i18n.t("app.dialog_title"))
         if not folder:
             return None
@@ -245,7 +260,7 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
         crop_mm=crop,
         width_mm=float(o["width"]) if o.get("width") and not plate else None,
         region_mm=tuple(float(v) for v in region) if region else None,
-        title=None if details.get("title", True) else "",
+        title=(str(o.get("name") or "").strip() or None) if details.get("title", True) else "",
         map_scale=float(o["map_scale"]) if o.get("map_scale") else None,
         scale=float(o["scale"]) if plate and o.get("scale") else None,
         validate=validate,
@@ -343,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/job":
                 job = st.job((q.get("id") or [""])[0])
                 self._json({"state": job.state, "lines": job.lines, "error": job.error, "page": self._page_url(job),
-                            "unknown": job.unknown})
+                            "unknown": job.unknown, "readable": job.readable})
             elif url.path == "/api/preview":
                 job = st.job((q.get("job") or [""])[0])
                 self._send(200, (job.out / "relief_preview.png").read_bytes(), "image/png")
@@ -374,7 +389,9 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/rebuild":
                 base = st.job(data["job"])
                 saved = st.memory(base.map).get("settings_of", {})
-                st.remember(base.map, settings_of={**saved, preset_of(base.options): data.get("toml", "")})
+                which = preset_of(base.options)
+                st.remember(base.map, settings_of={**saved, which: data.get("toml", "")},
+                            design_of={**st.memory(base.map).get("design_of", {}), which: st.design(which)})
                 job = st.start("build", base.map, base.options, data.get("toml", ""))
             elif url.path == "/api/tile":
                 base = st.job(data["job"])

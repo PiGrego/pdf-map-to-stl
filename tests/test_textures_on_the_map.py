@@ -164,9 +164,9 @@ def _textures(t: TactileModel):
 
 def test_test_tiles_line_up():
     # "lowered": only the patterns on the map's grid (no fitted patterns, no raised smooth pieces).
-    lowered = "generalize.narrow_texture=lowered"
-    a = navile_model(config(lowered), region=(70, 40, 111, 80))  # open land, forest, canopy
-    b = navile_model(config(lowered), region=(71, 40, 111, 80))  # starts 1 mm to the right on the map
+    lowered = ("generalize.narrow_texture=lowered", "generalize.object_clear_mm=0")  # the trees would leave little of it here
+    a = navile_model(config(*lowered), region=(70, 40, 111, 80))  # open land, forest, canopy
+    b = navile_model(config(*lowered), region=(71, 40, 111, 80))  # starts 1 mm to the right on the map
     inner = box(4, 3, 38, 37)  # away from the tile edges, where generalisation differs
     tex_a = _textures(a).intersection(inner)
     tex_b = affinity.translate(_textures(b), 1, 0)

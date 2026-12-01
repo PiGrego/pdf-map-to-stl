@@ -99,8 +99,12 @@ navigation app.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `pin_mm` | `3.0` | pin diameter; point 1 is one pin, point 2 two pins side by side |
-| `pin_height_mm` | `3.0` | above the plate, higher than anything else on the map, so they are easy to find |
+| `pin_shape` | `"cone"` | point 1, "you are here": a `"cone"`, or a `"pin"` with straight sides ([why](FONTI.md)) |
+| `pin_mm` | `6.0` | its diameter at the foot |
+| `pin_top_mm` | `1.5` | the flat top of the cone: no sharp tip |
+| `pin_height_mm` | `4.2` | above the plate: 3 mm above the buildings, the most prominent thing on the plate |
+| `clear_mm` | `3.0` | no texture or raised border this near to it |
+| `second_pin_mm`, `second_pin_height_mm` | `3.0`, `2.4` | point 2: two pins side by side, of this diameter and height |
 | `decimals` | `5` | decimals of the degrees in Braille; 5 is about 1 m |
 | `qr` | `true` | a QR code of point 1 at the bottom right of the plate, in a raised frame with "qr" in Braille beside it: a phone camera opens the place in a map app |
 | `qr_link` | `"https://maps.google.com/?q={lat},{lon}"` | what the code holds; `{lat}` and `{lon}` are the point's decimal degrees |
@@ -198,7 +202,8 @@ higher) and the SLOPES section of `description.txt`.
 | `textures` | `true` | raised patterns on areas; `false` = every area smooth |
 | `standard_symbols` | `true` | trees, boulders and man-made objects drawn as standard tactile symbols (dot, ring, cross); `false` = as drawn on the map |
 | `north_symbol` | `true` | raised north symbols at the top-right and bottom-left corners |
-| `second_north_symbol` | `true` | `false` (the simple plate) = only the one at the top right |
+| `second_north_symbol` | `true` | `false` = only the one at the top right |
+| `north_style` | `"symbol"` | how north is marked: `"symbol"` (two dots, a ring and a stem), `"line"` (a raised line along the north edge, as on the simple plate) or `"arrow"` (with a Braille n) ([why](FONTI.md)) |
 | `scale_bar` | `true` | a raised scale bar under the Braille title, with its distance in Braille (see `[scale_bar]`) |
 | `legend_frames` | `true` | a raised frame around flat samples (paved) on the legend, so they can be found |
 | `window_edge` | `true` | polygon windows: a raised line just outside the polygon, so the edge of the map can be felt (outside it the plate is flat, like paved ground) |
@@ -232,7 +237,7 @@ the plate taller. It needs the map's scale (read from the page, or `--map-scale`
 | `group` | the heading of the class in the app and the tuner: `"ground"`, `"objects"` or `"lines"` (contours and paths); empty = by role |
 | `same_as` | "Join to…" in the app: this class is shown as that other class, with its height, texture, STL part and legend entry; for example `class.barrier.same_as = "forbidden"` makes walls part of the forbidden areas. What joins a ground class is taken out of the ground below it. Empty = a layer of its own |
 | `role` | `terrain` (areas that tile the map), `object` (on top) or `ignore` (never shown) |
-| `height_mm` | top above the base plate, including the texture on it (see `output.heights_include_texture`); negative = recessed into it |
+| `height_mm` | top above the base plate, including the texture on it (see `output.heights_include_texture`); negative = recessed into it, and the texture stands on its floor |
 | `texture` | a name from the texture library, `"none"`, or an inline table |
 | `shape` | objects: `dot`, `ring` or `cross` draws every instance as that standard symbol of `size_mm`; `as_drawn` keeps the shape on the map |
 | `profile` | objects: `"flat"` (straight sides, flat top) or `"dome"` (a rounded bump: trees, so they do not feel like columns) |
@@ -360,6 +365,10 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `merge_close_objects` | `true` | objects of one class closer than `merge_gap_mm` merge into one (double walls, the dashes of a path); not classes with `merge_gaps = false` (trees) |
 | `merge_gap_mm` | `3.0` | |
 | `widen_objects` | `true` | lines and small objects are widened to their class `min_width_mm`; `false` = drawn width |
+| `border_at_map_edge` | `false` | `true` = an area has its raised border also where the edge of the map cuts it, which feels like a frame |
+| `join_small_mm` | `0` | pieces of soft ground (`join_small_classes`) smaller than a square with this side join the area around them they share most edge with, other ground first; `3` on the simple plate, and a handle in "Adjust"; `0` = off ([what the guides say](FONTI.md)) |
+| `join_small_classes` | `["open_land", "forest", "canopy"]` | soft ground. Buildings, obstacles and water are never joined: a small obstacle is still one |
+| `object_clear_mm` | `1.0` | no texture this near to a point symbol (a tree): a point is lost among dots and ridges |
 | `min_area_mm2` | `0.4` | pieces smaller than this are dropped (too small to feel or print) |
 | `narrow_texture` | `"smaller"` | a piece of a textured area too narrow for its texture: `"smaller"` = the pattern moved or made smaller to fit, and smooth at the full height of its class if even that does not fit; `"full_height"` = smooth, at the full height of its class; `"lowered"` = smooth, at the height of the area under the texture (as before 29 November 2026: it can feel like a lower class, and the tactile check reports it) |
 | `narrow_texture_min_scale` | `0.6` | the smallest pattern, as a share of its pitch and size (forest rings: 1.44 mm every 2.4 mm) |
@@ -410,6 +419,12 @@ build prints a warning, so check those rows.
 | `lone_dash_class` | `"footpath"` | a cross (a class with `shape = "cross"`) is two short strokes crossing in an X. A stroke its rule matched that no other stroke crosses is a dash of a dashed line (a small path, a fence tick), and gets this class instead; maps with other line widths fool rules that go by width alone |
 | `known` | `[]` | kinds of symbols of one map told by hand, tried before the rules: `{ kind = "fill", rgb = "#ffdb00", class = "open_land" }`; a stroke also has `width_mm`, dots `dot_mm` and `pitch_mm`. Page 2 of the app asks about the symbols no rule recognises, with a picture of each, and writes this; each map remembers its own. The class `not_shown` leaves a symbol out |
 | `fill_rings` | `["water"]` | ground classes whose small closed rings (circles or squares drawn with a line) are point symbols: fountains and wells. They are shown as full discs, and the ground around and the standard symbols of trees and other point objects stay out of them; a wall that crosses one on the map still does. `[]` = as drawn: a moat around whatever lies under the ring |
+| `outline_width_mm` | `"auto"` | black lines up to this wide, in mm on the PDF page, are outlines of areas and edges of paths, not walls. `"auto"` measures the lines around the buildings (on the whole page if the window has few): on every map tried they have one width. `0` = off: only the rules decide |
+| `outline_margin` | `1.06` | ...times this |
+| `path_dash_width` | `1.2` | a short line up to this many times as wide as the outlines, with paved ground beside it, is a dash of a path's edge; `0` = off |
+| `path_dash_mm` | `4.0` | ...at most this long, in mm on the PDF page |
+| `dashed_gap_mm` | `1.2` | short black lines of one width, at least three in a row, each going on where the one before it stopped after a gap of up to this (mm on the PDF page), are a dashed path (`lone_dash_class`) and not walls; a dash bent around a corner belongs to a ruin and stays. `0` = off |
+| `max_unknown_share` | `0.1` | where more of the window than this is painted with colours the rules do not know, a plate would be wrong (a river shown as green): the app does not give it and asks what the symbols are; a build from the terminal warns. `1` = never refuse. Measured on nine maps: at most 0.09 where the colours are known, 0.58 and more on most of one whose colours are not |
 | `fill_rings_max_mm` | `2.0` | the largest such ring, in mm on the PDF page; a larger one stays as drawn |
 
 ### `[validate]`: warnings from the comparison with the PDF
@@ -435,6 +450,7 @@ A low result means something is wrong with the input, not with the map.
 | `window_edge_mm`, `window_edge_height_mm` | `1.5`, `1.0` | width and height of the line along a polygon window's edge |
 | `orientation_corner_mm` | `0` | cut off the top-right corner of the plate by this much |
 | `title` | `"auto"` | Braille title at the top left: `"auto"` = the file name, `""` = none |
+| `title_skip` | `["orienteering", "map", ...]` | with `title = "auto"`, these words of the file name are left out, and numbers of four digits or more (years): `orienteering-map-sample-Navile.pdf` becomes "Navile". `[]` = leave every word |
 | `title_scale` | `true` | the scale after the title ("navile 1:1000"); `false` (the simple plate) = only the name |
 | `map_scale` | `0` | scale of the printed map (or `--map-scale`); 0 = unknown |
 | `read_map_scale` | `true` | when the scale is unknown, read it from the page ("1:5000") |

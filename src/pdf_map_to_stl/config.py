@@ -257,6 +257,7 @@ class Features:
     standard_symbols: bool = True  # trees, boulders, crosses as standard symbols; false = as drawn
     north_symbol: bool = True  # raised north symbols at the top-right and bottom-left
     second_north_symbol: bool = True  # false = only the one at the top right
+    north_style: str = "symbol"  # "symbol" (dots, ring and stem), "line" (along the north edge) or "arrow" (with a Braille n)
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
     window_edge: bool = True  # polygon windows: a raised line along the edge of the map
@@ -285,6 +286,10 @@ class Generalize:
     merge_close_objects: bool = True  # merge objects closer than merge_gap_mm (double walls)
     merge_gap_mm: float = 3.0
     widen_objects: bool = True  # widen lines and small objects to their class min_width_mm
+    border_at_map_edge: bool = False  # true = the border of an area also where the map's edge cuts it (it feels like a frame)
+    join_small_mm: float = 0.0  # pieces of soft ground smaller than a square with this side join the area around them; 0 = off
+    join_small_classes: tuple = ("open_land", "forest", "canopy")  # soft ground: never buildings, obstacles or water
+    object_clear_mm: float = 1.0  # no texture this near to a point symbol: a point is lost among dots and ridges
     min_area_mm2: float = 0.4  # drop pieces smaller than this (cannot be felt or printed)
     # A piece of a textured area too narrow for its texture: "smaller" (a smaller pattern,
     # moved to fit; if even that does not fit, as "full_height"), "full_height" (smooth, at
@@ -329,6 +334,12 @@ class Recognition:
     colour_margin_de: float = 3.0  # ...only if every other rule colour is at least this much farther
     lone_dash_class: str = "footpath"  # a stroke of a cross class that no stroke crosses (a path dash) gets this
     known: tuple = ()  # kinds of symbols of this map told by hand ("this is a ..."), tried before the rules
+    outline_width_mm: float | str = "auto"  # lines up to this wide (page mm) are outlines, not walls; "auto" = as around buildings; 0 = off
+    outline_margin: float = 1.06  # ...times this
+    path_dash_width: float = 1.2  # ...and up to this many times as wide, if a dash along the edge of paved ground
+    path_dash_mm: float = 4.0  # ...at most this long (page mm)
+    dashed_gap_mm: float = 1.2  # short walls in a row with gaps up to this (page mm) are a dashed path (lone_dash_class); 0 = off
+    max_unknown_share: float = 0.1  # where more of the window than this is of unknown colours, the app gives no plate; 1 = always
     fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
     fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
 
@@ -370,8 +381,13 @@ class ReliefRules:
 class PositionRules:
     """Position points (geo.py): pins on the map and their coordinates in Braille."""
 
-    pin_mm: float = 3.0  # pin diameter; point 1 is one pin, point 2 two pins side by side
-    pin_height_mm: float = 3.0  # above the plate: higher than anything else, easy to find
+    pin_shape: str = "cone"  # point 1 ("you are here"): "cone", or "pin" with straight sides
+    pin_mm: float = 6.0  # its diameter at the foot: under 4.7 mm a symbol is not read reliably (docs/FONTI.md)
+    pin_top_mm: float = 1.5  # the flat top of the cone: no sharp tip
+    pin_height_mm: float = 5.0  # above the plate: 3 mm above the buildings, the most prominent thing there is
+    clear_mm: float = 3.0  # no texture or border this near to it
+    second_pin_mm: float = 3.0  # point 2: two pins side by side, of this diameter
+    second_pin_height_mm: float = 2.5  # ...and this height above the plate
     decimals: int = 5  # decimals of the degrees in Braille (5 = about 1 m)
     qr: bool = True  # a QR code of point 1 in the bottom-right margin, which opens it in a map app on a phone
     qr_link: str = "https://maps.google.com/?q={lat},{lon}"  # what the QR code holds; {lat}, {lon} in degrees
@@ -429,6 +445,7 @@ class Output:
     orientation_corner_mm: float = 0.0  # cut at the top-right corner; 0 = none
     title: str = ""  # Braille title at the top left ("" = none, "auto" = file name)
     title_scale: bool = True  # the scale after the title ("navile 1:1000")
+    title_skip: tuple = ("orienteering", "orientamento", "map", "mappa", "carta", "cartina", "sample", "esempio", "pdf", "stampa", "print", "scan")  # "auto": words left out
     map_scale: float = 0.0  # e.g. 5000 for 1:5000; 0 = unknown (read it from the page if allowed)
     read_map_scale: bool = True  # look for "1:5000" printed on the page when map_scale is 0
     legend_max_height_mm: float = 200.0
@@ -461,6 +478,7 @@ class Config:
     orientation_corner_mm: float = 0.0
     title: str = ""
     title_scale: bool = True
+    title_skip: tuple = ()
     map_scale: float = 0.0
     read_map_scale: bool = True
     north_height_mm: float = 1.0
@@ -703,7 +721,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         rules=rules,
         tactile=_section(TactileRules, data.get("tactile", {}), "tactile"),
         braille=_braille(data.get("braille", {})),
-        features=_section(Features, data.get("features", {}), "features"),
+        features=_features(data.get("features", {})),
         smoothing=smoothing,
         generalize=generalize_rules,
         size=_section(SizeRules, data.get("size", {}), "size"),
@@ -718,6 +736,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         orientation_corner_mm=float(out.orientation_corner_mm),
         title=str(out.title),
         title_scale=bool(out.title_scale),
+        title_skip=tuple(str(w).lower() for w in out.title_skip),
         map_scale=float(out.map_scale),
         read_map_scale=bool(out.read_map_scale),
         north_height_mm=float(out.north_height_mm),
@@ -747,8 +766,19 @@ def _relief(d: dict) -> ReliefRules:
     return ReliefRules(**{**asdict(r), "classes": tuple(r.classes)})
 
 
+def _features(d: dict) -> Features:
+    f = _section(Features, d, "features")
+    if f.north_style not in ("symbol", "line", "arrow"):
+        raise ValueError(f"features.north_style is \"symbol\", \"line\" or \"arrow\", not {f.north_style!r}")
+    return f
+
+
 def _position(d: dict) -> PositionRules:
     pr = _section(PositionRules, d, "position")
+    if pr.pin_shape not in ("cone", "pin"):
+        raise ValueError(f"position.pin_shape is \"cone\" or \"pin\", not {pr.pin_shape!r}")
+    if min(pr.pin_mm, pr.pin_height_mm, pr.second_pin_mm, pr.second_pin_height_mm) <= 0 or not 0 < pr.pin_top_mm <= pr.pin_mm or pr.clear_mm < 0:
+        raise ValueError("position: the pins' sizes are above 0, pin_top_mm is at most pin_mm, clear_mm is not negative")
     if not 0 < pr.blank_share <= 1:
         raise ValueError(f"position.blank_share is above 0 and at most 1, not {pr.blank_share:g}")
     if abs(pr.north_deg) > 45:
@@ -799,6 +829,13 @@ def _recognition(d: dict, classes: dict) -> Recognition:
     s = rec.size_scale
     if s != "auto" and (isinstance(s, bool) or not isinstance(s, (int, float)) or s <= 0):
         raise ValueError(f"recognition.size_scale is a positive number or \"auto\", not {s!r}")
+    w = rec.outline_width_mm
+    if w != "auto" and (isinstance(w, bool) or not isinstance(w, (int, float)) or w < 0):
+        raise ValueError(f"recognition.outline_width_mm is 0, a positive number or \"auto\", not {w!r}")
+    if rec.outline_margin < 1 or min(rec.path_dash_width, rec.path_dash_mm, rec.dashed_gap_mm) < 0:
+        raise ValueError("recognition: outline_margin is at least 1, path_dash_width, path_dash_mm and dashed_gap_mm are not negative")
+    if not 0 < rec.max_unknown_share <= 1:
+        raise ValueError(f"recognition.max_unknown_share is above 0 and at most 1, not {rec.max_unknown_share:g}")
     if rec.fill_rings_max_mm < 0:
         raise ValueError(f"recognition.fill_rings_max_mm must be 0 or more, not {rec.fill_rings_max_mm:g}")
     return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings),
@@ -921,6 +958,7 @@ def settings_dict(cfg: Config) -> dict:
             "top_skin_mm": cfg.top_skin_mm, "north_height_mm": cfg.north_height_mm,
             "window_edge_mm": cfg.window_edge_mm, "window_edge_height_mm": cfg.window_edge_height_mm,
             "orientation_corner_mm": cfg.orientation_corner_mm, "title": cfg.title, "title_scale": cfg.title_scale,
+            "title_skip": list(cfg.title_skip),
             "map_scale": cfg.map_scale,
             "read_map_scale": cfg.read_map_scale, "legend_max_height_mm": cfg.legend_max_height_mm,
         },

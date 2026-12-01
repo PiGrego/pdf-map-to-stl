@@ -109,6 +109,7 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
         "title": t.title,
         "corner_mm": round(t.corner_mm, 1),
         "min_step_mm": cfg.tactile.min_height_step_mm,
+        "join_small_mm": cfg.generalize.join_small_mm,
         "check_lines": summary_lines(check),
         "check_ok": check["ok"],
         "features": {"textures": cfg.features.textures, "standard_symbols": cfg.features.standard_symbols},
