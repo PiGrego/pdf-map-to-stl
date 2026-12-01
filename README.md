@@ -18,16 +18,20 @@ full ISOM / ISSprOM set.
 
 | Tactile symbol | How it feels (default) | From map symbols |
 |---|---|---|
-| paved area | flat, smooth | paved areas, canopy (canopy can be switched on as its own class) |
-| open land | raised 0.5 mm, dots | 401, 402, 403, 412, 415 |
+| paved area | flat, smooth | paved areas |
+| canopy | raised 0.5 mm, fine ridges | canopies (portici) |
+| open land | raised 0.5 mm, dots, a raised border | 401, 402, 403, 412, 415 |
 | forest | raised 1 mm, small rings | 405, 406, 408 |
 | forbidden area | raised 1.5 mm, diagonal ridges | 520 out of bounds, 410 impassable vegetation |
-| building | raised 3 mm, smooth | 521 |
-| water | recessed 0.8 mm, wavy ridges | water |
-| barrier | ridge 3.5 mm high | walls, fences, impassable hedges |
+| building | raised 2 mm, smooth | 521 |
+| water | recessed 0.5 mm, wavy ridges | water |
+| barrier | ridge 1.65 mm high | walls, fences, impassable hedges |
 | tree | round dot, 2.5 mm | tree dots and rings |
 | man-made object | cross, 3.5 mm | the black × objects |
 | boulder | ring, 3 mm | (no rule yet) |
+
+The **simple** plate (`--settings simple`, or "Simple" in the app) keeps only streets, buildings,
+obstacles, portici, green and water, one north symbol, and a text of about ten lines.
 
 Footpaths and contours are switched off (they can be switched on), and the course and
 other symbols with no tactile use are left out. For a richer set with more classes,
@@ -147,34 +151,29 @@ Italian Braille has its own accented letters and punctuation. The texts are in
 ## The simple way: the app
 
 Double-click **`Avvia mappe tattili.cmd`** in the project folder (or run
-`pdf-map-to-stl app`). The browser opens the program, in two pages; there is nothing to
-type in a terminal.
+`pdf-map-to-stl app`). The browser opens one page; there is nothing to type in a terminal.
 
-1. **The area.**
-   - Choose the map from the list: the PDFs in `maps\` and `samples\`. To add one, drag
-     its PDF onto the page.
-   - Choose the part of the map. A plate of fixed size, 170 × 170 mm at 1:1000, is
-     already on the map: move it where you want. You can also draw a rectangle or a
-     polygon (right-click or double-click closes it).
-   - Choose what goes on the plate besides the map: Braille title, north symbols, scale
-     bar, QR code. **Only the map** switches them all off.
-   - Press **Build**. The page says how far the build has got.
-2. **The plate.**
-   - The 3D view, and each layer's height and texture or shape. **Adjust pattern and border**
-     sets the pattern's distance, size, height and direction, and a raised border.
-   - **Symbols to recognise:** if the map has symbols the program does not know, each is shown with a
-     picture and you say what it is; the map remembers it.
-   - **Join to…** makes a layer part of another: for example walls joined to private
-     areas. They get the same height and texture, one STL file and one legend entry.
-   - **Update** builds the plate again with your changes.
-   - **Build the tile** makes a small piece to try by touch.
-   - **Export** asks for a folder, then saves:
-     - the plate as one model (`model.stl`) and as separate parts (`parts\`), for the
-       slicer;
-     - the legend and `description.txt`.
+1. **Map:** choose it from the list, the PDFs in `maps\` and `samples\`. To add one, drag its
+   PDF onto the page.
+2. **Simple or detailed.**
+3. **Middle of the map**, which comes with the map, and **Where I am**, from a phone
+   (latitude, longitude). The page answers "Found", "You are near the edge" or "You are off
+   the map". Good to some tens of metres. Both can be left empty: then move the plate on the
+   map with the mouse.
+4. **Build.** The preview of the plate takes the place of the map.
+5. **Save the files** asks for a folder, then saves the plate as one model (`model.stl`) and as
+   separate parts (`parts\`), the legend and `description.txt`. Everything else goes in a
+   `dettagli` (details) folder.
 
-     Everything else goes in a `dettagli` (details) folder.
-   - **Back to the area** returns to page 1.
+**Adjust** opens another window with the 3D preview and, for each layer of the plate, its
+height and its texture. Heights show at once; **Update** builds the plate again, and the first
+page then shows and saves the new one. Under **Other**: pattern and border of each layer,
+**Join to…** (a layer becomes part of another, for example walls joined to private areas), a
+test tile to try by touch. If the map has symbols the program does not know, the window shows
+each with a picture and asks what it is; the map remembers it.
+
+**Other options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
+a polygon), what goes on the plate besides the map, the scale, points, the language.
 
 Each map remembers its area, its details and its settings (in `maps\.app\`). Keep the
 black window open while you work; close it to quit. The settings are in `[app]`

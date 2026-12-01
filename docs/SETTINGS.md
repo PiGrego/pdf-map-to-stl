@@ -109,6 +109,8 @@ navigation app.
 | `qr_height_mm` | `0.6` | how high the dark squares stand; print the `qr` part dark and the plate light |
 | `qr_frame_mm`, `qr_frame_height_mm` | `1.0`, `1.0` | the raised frame around the code, to find it by touch; print it in the plate's light colour |
 
+| `blank_share` | `0.5` | "Where I am" in the app: where this much of the plate would be blank paper (around the map, the title, a table) the person is off the map, and nothing is built; `1` = never, for maps of open, white forest |
+| `north_deg` | `2.0` | "Where I am" in the app: how many degrees east of true north the map's north points. Orienteering maps point to magnetic north as it was when they were drawn; 2 was measured on the sample map. At 500 m from the map's centre an error of 2 degrees is 17 m |
 | `coordinates_full_width` | `true` | where the coordinates need fewer Braille lines across the whole bottom margin than beside the QR code, the code moves below them, and the margin grows; `false` = always beside |
 
 Each point starts its own Braille line with its number. A point whose coordinates do not
@@ -128,6 +130,7 @@ Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on th
 
 | Setting | Default | What it does |
 |---|---|---|
+| `start_preset` | `"simple"` | the plate already chosen on a map not built before: `"simple"` (streets, buildings, obstacles, portici, green and water: the profile `simple`) or `"detailed"` |
 | `start_shape` | `"fixed"` | the shape already chosen on a map not built before: `"fixed"` (a plate of fixed size, 170 × 170 mm at 1:1000, to move on the map), `"rect"` or `"poly"` |
 | `map_folders` | `["maps", "samples"]` | the folders whose PDFs make the list of maps; a PDF dropped on the page is saved in the first |
 | `max_pages` | `2` | PDFs with more pages than this (guides, symbol sets) are left out of the list of maps |
@@ -156,6 +159,7 @@ of it. Three parts in a row or a column are said as one band ("along the top").
 
 | Setting | Default | What it does |
 |---|---|---|
+| `style` | `"full"` | `"short"` (the simple plate): only how to hold the plate and what each thing feels like, compared with the others instead of measured, in about ten lines |
 | `overview` | `true` | write the overview; `false` = leave it out |
 | `overview_near` | `0.5` | name every part that holds at least this share of what the largest part holds (so parts holding about the same are named together) |
 | `overview_cover` | `0.6` | ...and more parts, largest first, until they together hold this share of the item |
@@ -194,6 +198,7 @@ higher) and the SLOPES section of `description.txt`.
 | `textures` | `true` | raised patterns on areas; `false` = every area smooth |
 | `standard_symbols` | `true` | trees, boulders and man-made objects drawn as standard tactile symbols (dot, ring, cross); `false` = as drawn on the map |
 | `north_symbol` | `true` | raised north symbols at the top-right and bottom-left corners |
+| `second_north_symbol` | `true` | `false` (the simple plate) = only the one at the top right |
 | `scale_bar` | `true` | a raised scale bar under the Braille title, with its distance in Braille (see `[scale_bar]`) |
 | `legend_frames` | `true` | a raised frame around flat samples (paved) on the legend, so they can be found |
 | `window_edge` | `true` | polygon windows: a raised line just outside the polygon, so the edge of the map can be felt (outside it the plate is flat, like paved ground) |
@@ -358,6 +363,8 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `min_area_mm2` | `0.4` | pieces smaller than this are dropped (too small to feel or print) |
 | `narrow_texture` | `"smaller"` | a piece of a textured area too narrow for its texture: `"smaller"` = the pattern moved or made smaller to fit, and smooth at the full height of its class if even that does not fit; `"full_height"` = smooth, at the full height of its class; `"lowered"` = smooth, at the height of the area under the texture (as before 29 November 2026: it can feel like a lower class, and the tactile check reports it) |
 | `narrow_texture_min_scale` | `0.6` | the smallest pattern, as a share of its pitch and size (forest rings: 1.44 mm every 2.4 mm) |
+| `min_texture_elements` | `3` | a piece that would get fewer dots or lines than this gets a smaller pattern, or is smooth: one or two lines feel like a sign of their own. `1` = any |
+| `join_gap_mm` | `1.0` | ground layers joined with `class.NAME.same_as` also take the lower cracks between them, up to this wide |
 | `border_gap_mm` | `0.8` | space between a raised border (`class.NAME.border_mm`) and the pattern inside it |
 | `narrow_texture_min_size_mm` | `0.8` | dots, rings and ridges of a smaller pattern, and the gaps between them, stay at least this wide, so they can be printed |
 
@@ -428,6 +435,7 @@ A low result means something is wrong with the input, not with the map.
 | `window_edge_mm`, `window_edge_height_mm` | `1.5`, `1.0` | width and height of the line along a polygon window's edge |
 | `orientation_corner_mm` | `0` | cut off the top-right corner of the plate by this much |
 | `title` | `"auto"` | Braille title at the top left: `"auto"` = the file name, `""` = none |
+| `title_scale` | `true` | the scale after the title ("navile 1:1000"); `false` (the simple plate) = only the name |
 | `map_scale` | `0` | scale of the printed map (or `--map-scale`); 0 = unknown |
 | `read_map_scale` | `true` | when the scale is unknown, read it from the page ("1:5000") |
 | `legend_max_height_mm` | `200` | the legend plate wraps into columns above this height |

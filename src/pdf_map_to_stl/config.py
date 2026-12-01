@@ -256,6 +256,7 @@ class Features:
     textures: bool = True  # raised patterns on areas; false = every area smooth
     standard_symbols: bool = True  # trees, boulders, crosses as standard symbols; false = as drawn
     north_symbol: bool = True  # raised north symbols at the top-right and bottom-left
+    second_north_symbol: bool = True  # false = only the one at the top right
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
     window_edge: bool = True  # polygon windows: a raised line along the edge of the map
@@ -291,6 +292,8 @@ class Generalize:
     # the texture: the behaviour before 29 November 2026).
     narrow_texture: str = "smaller"
     narrow_texture_min_scale: float = 0.6  # the smallest pattern: this share of its pitch and size
+    min_texture_elements: int = 1  # a piece with fewer dots or lines than this is smooth (a lone line confuses)
+    join_gap_mm: float = 1.0  # joined ground layers also take the lower cracks between them, up to this wide
     border_gap_mm: float = 0.8  # between a raised border (class.NAME.border_mm) and the texture inside it
     narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
 
@@ -377,6 +380,8 @@ class PositionRules:
     qr_height_mm: float = 0.6  # how high the dark squares stand (print them in a dark colour)
     qr_frame_mm: float = 1.0  # width of the raised frame around the code, to find it by touch
     qr_frame_height_mm: float = 1.0
+    blank_share: float = 0.5  # "Where I am" is off the map where this much of the plate would be blank paper; 1 = never
+    north_deg: float = 2.0  # how far east of true north the map's north is ("With coordinates" in the app)
     # where the coordinates need fewer Braille lines across the whole bottom margin than
     # beside the QR code, the code moves below them (the margin grows); false = always beside
     coordinates_full_width: bool = True
@@ -386,6 +391,7 @@ class PositionRules:
 class AppRules:
     """The app (app.py): the program in the browser, started with ``pdf-map-to-stl app``."""
 
+    start_preset: str = "simple"  # the plate already chosen on a map not built before: simple | detailed
     start_shape: str = "fixed"  # the shape already chosen on a map not built before: fixed | rect | poly
     map_folders: tuple = ("maps", "samples")  # where the list of maps comes from; a dropped PDF goes in the first
     max_pages: int = 2  # PDFs with more pages (guides, symbol sets) are not listed as maps
@@ -401,6 +407,7 @@ class AppRules:
 class DescriptionRules:
     """description.txt (describe.py): the overview of what is where on the map."""
 
+    style: str = "full"  # "short": how to hold the plate and what each thing feels like, a few lines
     overview: bool = True  # a few lines on where each item of the legend is, the map split into thirds
     overview_near: float = 0.5  # name every third holding at least this share of what the largest one holds
     overview_cover: float = 0.6  # ...and more thirds, until they together hold this share of an item
@@ -421,6 +428,7 @@ class Output:
     window_edge_height_mm: float = 1.0
     orientation_corner_mm: float = 0.0  # cut at the top-right corner; 0 = none
     title: str = ""  # Braille title at the top left ("" = none, "auto" = file name)
+    title_scale: bool = True  # the scale after the title ("navile 1:1000")
     map_scale: float = 0.0  # e.g. 5000 for 1:5000; 0 = unknown (read it from the page if allowed)
     read_map_scale: bool = True  # look for "1:5000" printed on the page when map_scale is 0
     legend_max_height_mm: float = 200.0
@@ -452,6 +460,7 @@ class Config:
     textures: dict[str, Texture] = field(default_factory=dict)  # the texture library
     orientation_corner_mm: float = 0.0
     title: str = ""
+    title_scale: bool = True
     map_scale: float = 0.0
     read_map_scale: bool = True
     north_height_mm: float = 1.0
@@ -708,6 +717,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         textures=library,
         orientation_corner_mm=float(out.orientation_corner_mm),
         title=str(out.title),
+        title_scale=bool(out.title_scale),
         map_scale=float(out.map_scale),
         read_map_scale=bool(out.read_map_scale),
         north_height_mm=float(out.north_height_mm),
@@ -739,6 +749,10 @@ def _relief(d: dict) -> ReliefRules:
 
 def _position(d: dict) -> PositionRules:
     pr = _section(PositionRules, d, "position")
+    if not 0 < pr.blank_share <= 1:
+        raise ValueError(f"position.blank_share is above 0 and at most 1, not {pr.blank_share:g}")
+    if abs(pr.north_deg) > 45:
+        raise ValueError(f"position.north_deg is between -45 and 45, not {pr.north_deg:g}")
     if "{lat}" not in pr.qr_link or "{lon}" not in pr.qr_link:
         raise ValueError("position.qr_link must contain {lat} and {lon}")
     if min(pr.qr_module_mm, pr.qr_height_mm, pr.qr_frame_mm, pr.qr_frame_height_mm) <= 0 or pr.qr_quiet_modules < 0:
@@ -748,6 +762,8 @@ def _position(d: dict) -> PositionRules:
 
 def _description(d: dict) -> DescriptionRules:
     r = _section(DescriptionRules, d, "description")
+    if r.style not in ("full", "short"):
+        raise ValueError(f"description.style is \"full\" or \"short\", not {r.style!r}")
     if not (0 < r.overview_cover <= 1 and 0 < r.overview_near <= 1 and 0 < r.overview_only <= 1) or r.overview_max_places < 1 or r.overview_spread < 1:
         raise ValueError("description: overview_near, overview_cover and overview_only are above 0 and at most 1, "
                          "overview_max_places at least 1, overview_spread at least 1")
@@ -758,6 +774,8 @@ def _app(d: dict) -> AppRules:
     r = _section(AppRules, d, "app")
     if r.start_shape not in ("fixed", "rect", "poly"):
         raise ValueError(f"app.start_shape is fixed, rect or poly, not {r.start_shape!r}")
+    if r.start_preset not in ("simple", "detailed"):
+        raise ValueError(f"app.start_preset is simple or detailed, not {r.start_preset!r}")
     if not r.map_folders or min(r.keep_builds, r.max_pages, r.first_symbols) < 1:
         raise ValueError("app.map_folders needs at least one folder; app.keep_builds, app.max_pages and app.first_symbols are at least 1")
     return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
@@ -902,7 +920,8 @@ def settings_dict(cfg: Config) -> dict:
             "heights_include_texture": cfg.heights_include_texture, "language": cfg.language,
             "top_skin_mm": cfg.top_skin_mm, "north_height_mm": cfg.north_height_mm,
             "window_edge_mm": cfg.window_edge_mm, "window_edge_height_mm": cfg.window_edge_height_mm,
-            "orientation_corner_mm": cfg.orientation_corner_mm, "title": cfg.title, "map_scale": cfg.map_scale,
+            "orientation_corner_mm": cfg.orientation_corner_mm, "title": cfg.title, "title_scale": cfg.title_scale,
+            "map_scale": cfg.map_scale,
             "read_map_scale": cfg.read_map_scale, "legend_max_height_mm": cfg.legend_max_height_mm,
         },
         "size": asdict(cfg.size),

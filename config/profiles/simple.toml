@@ -1,0 +1,47 @@
+# Profile: the simple plate. Streets, buildings, obstacles, portici, green and water; nothing else.
+# "Imagine being blind: do you need that much information?" (30 November 2026)
+# Use with: pdf-map-to-stl build MAP.pdf --settings simple, or "Simple" in the app.
+
+[output]
+title_scale = false
+
+[features]
+scale_bar = false
+second_north_symbol = false
+
+[description]
+style = "short"
+
+[position]
+coordinates_full_width = false  # two short lines beside the QR code: more room for the map
+
+[generalize]
+min_area_mm2 = 12.0
+
+[class.tree]
+enabled = false
+
+[class.boulder]
+enabled = false
+
+[class.man_made_object]
+enabled = false
+
+[class.paved]
+label = { it = "strada", en = "street" }
+
+[class.open_land]
+label = { it = "verde", en = "green" }
+
+[class.forest]
+same_as = "open_land"
+
+[class.forbidden]
+label = { it = "ostacolo", en = "obstacle" }
+texture = "none"
+
+[class.barrier]
+same_as = "forbidden"
+
+[class.water]
+texture = "none"

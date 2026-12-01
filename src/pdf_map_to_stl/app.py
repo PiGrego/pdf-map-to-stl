@@ -58,6 +58,7 @@ class Job:
     state: str = "running"  # running, done, error
     lines: list[str] = field(default_factory=list)
     error: str = ""
+    unknown: int = 0  # kinds of symbols the program does not know (page "Adjust" asks what they are)
 
 
 class AppState:
@@ -68,6 +69,8 @@ class AppState:
         self.lang = lang
         self.root = (root or Path.cwd()).resolve()
         self.token = secrets.token_urlsafe(18)
+        position = load_config().position
+        self.north_deg, self.blank_share = position.north_deg, position.blank_share
         self.jobs: dict[str, Job] = {}
         self.running: Job | None = None
         self.lock = threading.Lock()
@@ -160,13 +163,14 @@ class AppState:
     def _run(self, job: Job, pdf: Path) -> None:
         try:
             job.out.mkdir(parents=True, exist_ok=True)
-            settings = ()
+            settings = ("simple",) if preset_of(job.options) == "simple" else ()
             if job.settings.strip():
                 path = job.out / "settings.toml"
                 path.write_text(job.settings, encoding="utf-8")
-                settings = (str(path),)
-            build(build_options(pdf, job.options, job.out, settings, job.region, self.rules.validate),
-                  progress=job.lines.append)
+                settings += (str(path),)
+            report = build(build_options(pdf, job.options, job.out, settings, job.region, self.rules.validate),
+                           progress=job.lines.append)
+            job.unknown = report["unknown_symbols"]
             job.state = "done"
         except Exception as e:  # noqa: BLE001 - any failure is shown on the page; details stay in the terminal
             job.error = str(e) or type(e).__name__
@@ -184,6 +188,11 @@ class AppState:
             for p in old:
                 if not any(j.out == p and j.state == "running" for j in self.jobs.values()):
                     shutil.rmtree(p, ignore_errors=True)
+
+    def saved_settings(self, map_id: str, preset: str) -> str:
+        """Page 2's settings for this map and this plate (each plate keeps its own)."""
+        mem = self.memory(map_id)
+        return mem.get("settings_of", {}).get(preset, mem.get("settings", "") if preset == "detailed" else "")
 
     def job(self, jid: str) -> Job:
         if jid not in self.jobs:
@@ -209,6 +218,11 @@ class AppState:
         if self.rules.open_folder and hasattr(os, "startfile"):
             os.startfile(dest)
         return str(dest)
+
+
+def preset_of(options: dict) -> str:
+    """The plate chosen on page 1: "simple" or "detailed"."""
+    return "simple" if options.get("preset") == "simple" else "detailed"
 
 
 def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: tuple | None = None,
@@ -317,16 +331,22 @@ class Handler(BaseHTTPRequestHandler):
                     st.pages[map_id] = picker_data(pdf)
                 st.remember("__app__", last_map=map_id)
                 app = {"token": st.token, "maps": st.maps(), "map": map_id,
-                       "memory": st.memory(map_id).get("state"), "start_shape": st.rules.start_shape}
+                       "memory": st.memory(map_id).get("state"), "north_deg": st.north_deg,
+                       "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
+                       "start_preset": st.rules.start_preset}
                 self._html(picker_html(st.pages[map_id], app))
             elif url.path == "/tavoletta":
                 job = st.job((q.get("job") or [""])[0])
                 html = (job.out / "tuner.html").read_text(encoding="utf-8")
-                app = {"token": st.token, "job": job.id, "zone_url": f"/zona?map={quote(job.map)}&t={st.token}"}
+                app = {"token": st.token, "job": job.id}
                 self._html(html.replace("/*__APP_DATA__*/null", json.dumps(app)))
             elif url.path == "/api/job":
                 job = st.job((q.get("id") or [""])[0])
-                self._json({"state": job.state, "lines": job.lines, "error": job.error, "page": self._page_url(job)})
+                self._json({"state": job.state, "lines": job.lines, "error": job.error, "page": self._page_url(job),
+                            "unknown": job.unknown})
+            elif url.path == "/api/preview":
+                job = st.job((q.get("job") or [""])[0])
+                self._send(200, (job.out / "relief_preview.png").read_bytes(), "image/png")
             elif url.path == "/api/maps":
                 self._json({"maps": st.maps()})
             else:
@@ -349,11 +369,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self._body() or b"{}")
             if url.path == "/api/build":
                 map_id = data["map"]
-                job = st.start("build", map_id, data["options"], st.memory(map_id).get("settings", ""))
+                job = st.start("build", map_id, data["options"], st.saved_settings(map_id, preset_of(data["options"])))
                 st.remember(map_id, state=data.get("state"), options=data["options"])
             elif url.path == "/api/rebuild":
                 base = st.job(data["job"])
-                st.remember(base.map, settings=data.get("toml", ""))
+                saved = st.memory(base.map).get("settings_of", {})
+                st.remember(base.map, settings_of={**saved, preset_of(base.options): data.get("toml", "")})
                 job = st.start("build", base.map, base.options, data.get("toml", ""))
             elif url.path == "/api/tile":
                 base = st.job(data["job"])

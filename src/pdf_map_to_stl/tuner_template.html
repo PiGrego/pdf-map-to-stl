@@ -79,7 +79,7 @@
     #view { position: static; height: 60vh; }
     main { border-left: 0; border-top: 1px solid var(--line); }
   }
-  fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { opacity: .5; }
+  fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { border-style: dashed; color: var(--muted); }
   button.help { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; }
   .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
   .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
@@ -87,6 +87,9 @@
   .symbol { display: grid; grid-template-columns: 76px 1fr; gap: 4px 10px; align-items: start; }
   .symbol img { width: 72px; height: 72px; object-fit: cover; border: 1px solid #c9c9c2; border-radius: 4px; }
   .symbol label { grid-column: 2; } .symbol select { grid-column: 2; max-width: 100%; }
+  .quick { display: grid; grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.4fr); gap: 8px 10px; align-items: center; margin: 12px 0; }
+  .quick .head { color: var(--muted); font-size: 14px; } .quick select { grid-column: auto; width: 100%; }
+  .app #view { order: -1; } #other { margin-top: 16px; } #other > summary { cursor: pointer; padding: 4px 0; }
   [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
@@ -117,11 +120,15 @@
     <div id="appSave" hidden>
       <div class="buttons">
         <button type="button" class="primary" id="appRebuild" data-t="app_rebuild"></button>
-        <button type="button" id="appExport" data-t="app_export"></button>
-        <a id="appBack" href="#" data-t="app_back"></a>
       </div>
       <p id="appStatus" role="status" aria-live="polite" class="hint"></p>
     </div>
+
+    <div id="quick" hidden>
+      <div id="quickRows" class="quick"></div>
+      <div class="buttons" id="quickButtons"></div>
+    </div>
+    <details id="other" hidden><summary data-t="app_other"></summary><div id="otherBox"></div></details>
 
     <div id="symbolsBox" hidden>
       <h2 id="symbolsTitle"></h2>
@@ -222,7 +229,7 @@ document.querySelectorAll("[data-t-aria]").forEach(el => el.setAttribute("aria-l
 const MIN_FLOOR = 0.4;          // a recess always leaves this much plate below it (as in model3d.py)
 const SHAPES = { as_drawn: T("shape_as_drawn"), dot: T("shape_dot"), ring: T("shape_ring"), cross: T("shape_cross") };
 const $ = id => document.getElementById(id);
-const fmt = v => (Math.round(v * 10) / 10).toString();
+const fmt = v => (Math.round(v * 100) / 100).toString();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const CLASSES = MODEL.classes;
@@ -244,7 +251,7 @@ const initial = {
 };
 // Saved values belong to the build they started from: after a rebuild with other values,
 // old browser-saved values must not silently override the new ones.
-const STORE_KEY = "pdf-map-to-stl:tuner:" + MODEL.pdf + ":" + JSON.stringify(initial);
+const STORE_KEY = "pdf-map-to-stl:tuner2:" + MODEL.pdf + ":" + JSON.stringify(initial);
 let state = structuredClone(initial);
 try {
   const saved = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -308,13 +315,13 @@ function heightFields(key, label, value, min, max, onChange) {
   const id = "h-" + key.replace(/\W/g, "_");
   const html = `
       <label for="${id}">${T("height_mm")}</label>
-      <input id="${id}" type="number" step="0.1" min="${min}" max="${max}" value="${value}" aria-describedby="${id}-meta">
-      <input id="${id}-range" type="range" step="0.1" min="${min}" max="${max}" value="${value}"
+      <input id="${id}" type="number" step="0.05" min="${min}" max="${max}" value="${value}" aria-describedby="${id}-meta">
+      <input id="${id}-range" type="range" step="0.05" min="${min}" max="${max}" value="${value}"
         aria-label="${esc(T("height_slider", { label }))}" aria-describedby="${id}-meta">`;
   const wire = fs => {
     const num = fs.querySelector(`#${id}`), rng = fs.querySelector(`#${id}-range`);
     const set = (v, quiet) => {
-      v = Math.min(max, Math.max(min, Math.round(Number(v) * 10) / 10));
+      v = Math.min(max, Math.max(min, Math.round(Number(v) * 100) / 100));  // a height is not changed by showing it
       if (Number.isNaN(v)) return;
       num.value = v; rng.value = v; rng.setAttribute("aria-valuetext", T("millimetres", { v: fmt(v) }));
       onChange(v, quiet);
@@ -677,8 +684,8 @@ $("exagNum").addEventListener("change", e => setExag(e.target.value));
 document.querySelectorAll("#viewControls button").forEach(b => b.addEventListener("click", () => view("move", b.dataset.view)));
 
 // ================================================================ the app (app.py)
-// "Update" rebuilds the plate with these settings, "Export" saves the files in a folder
-// chosen in Windows' own window, "Back to the area" returns to the first page.
+// This page is the window "Adjust": each layer of the plate with its height and its texture,
+// and "Update", which builds the plate again and tells the first page. The rest is in "Other".
 async function api(path, body) {
   const url = `${path}${path.includes("?") ? "&" : "?"}t=${APP.token}`;
   const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
@@ -687,10 +694,9 @@ async function api(path, body) {
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
-async function follow(job, status) {
+async function follow(job) {
   for (;;) {
     const j = await api(`/api/job?id=${job}`);
-    if (j.lines.length) status.textContent = j.lines[j.lines.length - 1];
     if (j.state === "done") return j;
     if (j.state === "error") throw new Error(j.error);
     await new Promise(r => setTimeout(r, 600));
@@ -711,7 +717,7 @@ async function appTile(region) {
   status.textContent = T("app_tile_building");
   try {
     const { job } = await api("/api/tile", { job: APP.job, region, toml: toml() });
-    await follow(job, status);
+    await follow(job);
     tileJob = job;
     status.textContent = T("app_tile_ready", { w: fmt(region[2] - region[0]), h: fmt(region[3] - region[1]) });
     $("appTileExport").hidden = false;
@@ -722,10 +728,8 @@ if (APP) {
   $("cliSave").hidden = true;
   $("tileCmd").hidden = true;
   $("download").hidden = true;
-  $("intro").textContent = T("app_intro");
   $("saveTitle").textContent = T("app_save_title");
   $("tileMake").textContent = T("app_tile_make");
-  $("appBack").href = APP.zone_url;
   $("appRebuild").addEventListener("click", async () => {
     const status = $("appStatus"), bad = badPatterns();
     if (bad.length) { status.textContent = T("bad_pattern", { label: bad.join(", ") }); return; }
@@ -733,16 +737,44 @@ if (APP) {
     status.textContent = T("app_rebuilding");
     try {
       const { job } = await api("/api/rebuild", { job: APP.job, toml: toml() });
-      const done = await follow(job, status);
+      const done = await follow(job);
+      new BroadcastChannel("pdf-map-to-stl").postMessage({ from: APP.job, job });
       location.href = done.page;
     } catch (e) { status.textContent = T("app_failed", { text: e.message }); $("appRebuild").disabled = false; }
   });
-  $("appExport").addEventListener("click", () => exportJob(APP.job, $("appStatus")));
   $("appTileExport").addEventListener("click", () => exportJob(tileJob, $("tileStatus")));
 }
 
+function quickForm() {  // the app: only height and texture of what is on the plate; the same fields, moved
+  document.body.classList.add("app");
+  const main = $("controls"), rest = [...main.children].filter(e => e.tagName !== "H1" && !["quick", "other"].includes(e.id));
+  document.querySelector("main > h1").textContent = document.title = T("app_heading");
+  $("quickRows").innerHTML = ["app_layer", "app_mm", "texture"].map(k => `<span class="head" aria-hidden="true">${esc(T(k))}</span>`).join("");
+  for (const c of [...CLASSES].filter(x => x.on_model && x.enabled).sort((a, b) => a.height_mm - b.height_mm)) {
+    const key = c.class.replace(/\W/g, "_"), name = document.createElement("span");
+    const num = $("h-" + key), sel = $((c.role === "terrain" ? "tx-" : "sh-") + key);
+    name.textContent = c.label;
+    name.setAttribute("aria-hidden", "true");  // each field says it
+    num.setAttribute("aria-label", T("app_height_of", { label: c.label }));
+    num.removeAttribute("aria-describedby");
+    if (c.role === "terrain") for (const o of sel.options)  // a word or two; the numbers are in "Other"
+      o.textContent = o.value === "none" ? T("smooth") : MODEL.text[`tex_name_${o.value}`] ?? o.value;
+    sel.setAttribute("aria-label", T(c.role === "terrain" ? "app_texture_of" : "app_shape_of", { label: c.label }));
+    $("quickRows").append(name, num, sel);
+  }
+  $("quick").hidden = $("other").hidden = false;
+  $("quickButtons").append($("appRebuild"));
+  $("quick").append($("appStatus"));
+  const unknown = MODEL.symbols.some(s => s.state === "unknown");
+  for (const e of rest) if (e.id !== "appSave" && !(e.id === "symbolsBox" && unknown)) $("otherBox").append(e);
+  if (unknown) $("quick").before($("symbolsBox"));
+  main.append($("other"));
+  $("app").append($("view"));  // the picture after the fields, also for the Tab key
+  document.querySelector(".skip").hidden = $("appSave").hidden = $("hud").hidden = true;
+}
 buildForm();
 changed(true);
+if (APP) quickForm();
 // A "?" that explains the control before it. The text opens with the mouse over it, with
 // the keyboard on it, or with a click or Enter (then it stays); Esc closes it. The control
 // is described by the text, so a screen reader reads it there too.
@@ -780,7 +812,7 @@ renderer.setPixelRatio(window.devicePixelRatio);
 renderer.domElement.setAttribute("role", "img");
 renderer.domElement.setAttribute("tabindex", "0");
 renderer.domElement.setAttribute("aria-label",
-  "3D view of the model. Arrow keys rotate and tilt, plus and minus zoom. The model summary table has the same information as text.");
+  T("view_aria"));
 box.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -788,7 +820,7 @@ scene.background = new THREE.Color(getComputedStyle(document.documentElement).ge
 const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 5000);
 camera.up.set(0, 0, 1);
 const W = MODEL.width_mm, H = MODEL.height_mm, cx = W / 2, cy = H / 2;
-const home = new THREE.Vector3(cx - W * 0.2, cy - H * 1.3, W * 0.9);
+const home = new THREE.Vector3(cx - W * 0.25, cy - H * 1.65, W * 1.3);  // the whole plate is in view
 camera.position.copy(home);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(cx, cy, 0);

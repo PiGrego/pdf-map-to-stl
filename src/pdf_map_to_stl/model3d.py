@@ -208,7 +208,7 @@ class Margins:
 
     top: float
     bottom: float
-    north: bool
+    north: bool  # a north symbol at the top right
     title_lines: list[str]
     geo_lines: list[str]
     geo_x: float  # where the coordinates start, right of the bottom north symbol
@@ -218,6 +218,7 @@ class Margins:
     bar_y: float = 0.0  # top edge of the band: down from the plate's top ("top"), up from its bottom ("bottom")
     qr: dict | None = None  # the QR code of point 1, bottom right: link, matrix, x, block, side, label_x, down
     geo_point_lines: list[int] = field(default_factory=list)  # Braille lines of each point's coordinates
+    second_north: bool = False  # and one at the bottom left
 
 
 def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] = (),
@@ -228,13 +229,14 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
     Test tiles (``region``) have none."""
     spec = cfg.braille
     north = cfg.features.north_symbol and region is None
+    second = north and cfg.features.second_north_symbol
     title = "" if region is not None else (title or "")
     room = w - 2 * EDGE_PAD_MM - (NORTH_W_MM + EDGE_PAD_MM if north else 0)
     lines = braille.wrap(title, _cells_that_fit(room, spec)) if title else []
     title_h = (len(lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm if lines else 0.0
     # Bottom margin: north symbol at the left, then the position points' coordinates, and at
     # the right the QR code of point 1 (in a raised frame, "qr" in Braille beside it).
-    geo_x = EDGE_PAD_MM + (NORTH_W_MM + EDGE_PAD_MM if north else 0.0)
+    geo_x = EDGE_PAD_MM + (NORTH_W_MM + EDGE_PAD_MM if second else 0.0)
     qr = None
     if geo and region is None and cfg.position.qr:
         pr = cfg.position
@@ -271,14 +273,14 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
     under_title = title_h + (BAR_GAP_MM if lines else 0.0) + band_h
     where = ""
     if bar:
-        where = "bottom" if north and not geo_lines and under_title > NORTH_H_MM else "top"
+        where = "bottom" if second and not geo_lines and under_title > NORTH_H_MM else "top"
     left_h = under_title if where == "top" else title_h
     top = 2 * EDGE_PAD_MM + max(left_h, NORTH_H_MM if north else 0.0) if (lines or north or where) else 0.0
     qr_h = qr["down"] + qr["block"] if qr else 0.0
-    bottom = 2 * EDGE_PAD_MM + max(NORTH_H_MM if north else 0.0, geo_h, qr_h) if (north or geo_lines or qr) else 0.0
+    bottom = 2 * EDGE_PAD_MM + max(NORTH_H_MM if second else 0.0, geo_h, qr_h) if (second or geo_lines or qr) else 0.0
     bar_x, bar_y = (EDGE_PAD_MM, under_title - band_h + EDGE_PAD_MM) if where == "top" else (geo_x, bottom - EDGE_PAD_MM)
     return Margins(top, bottom, north, lines, geo_lines, geo_x, bar, where, bar_x, bar_y, qr,
-                   [len(lines) for lines in per_point])
+                   [len(lines) for lines in per_point], second)
 
 
 def coordinate_lines(point: int, text: str, cells: int) -> list[str]:
@@ -411,11 +413,10 @@ def build_layers(
     if pin_shapes:
         layers.append(Layer("position", "pin", cfg.position.pin_height_mm, unary_union(pin_shapes)))
     if north:
-        glyphs = unary_union([
-            north_symbol(w - EDGE_PAD_MM - NORTH_W_MM / 2 - c, total_h - EDGE_PAD_MM),
-            north_symbol(EDGE_PAD_MM + NORTH_W_MM / 2, bottom - EDGE_PAD_MM),
-        ])
-        layers.append(Layer("north", "north", cfg.north_height_mm, glyphs))
+        glyphs = [north_symbol(w - EDGE_PAD_MM - NORTH_W_MM / 2 - c, total_h - EDGE_PAD_MM)]
+        if mg.second_north:
+            glyphs.append(north_symbol(EDGE_PAD_MM + NORTH_W_MM / 2, bottom - EDGE_PAD_MM))
+        layers.append(Layer("north", "north", cfg.north_height_mm, unary_union(glyphs)))
     qr_info = {}
     if mg.qr:
         q, pr = mg.qr, cfg.position
@@ -523,6 +524,13 @@ def join_layers(layers: list[Layer], cfg: Config) -> list[Layer]:
             by_class[target] = layer
         layer.geom = unary_union([layer.geom, add])
         if tc.role == "terrain":
+            # What lay between the two (a drawn edge, a hairline) is no edge any more.
+            close = cfg.generalize.join_gap_mm / 2
+            cracks = layer.geom.buffer(close, join_style="mitre").buffer(-close, join_style="mitre").difference(layer.geom)
+            higher = unary_union([lyr.geom for lyr in keep if lyr.role == "terrain" and lyr is not layer
+                                  and lyr.height_mm > layer.height_mm])
+            add = unary_union([add, cracks.difference(higher)])
+            layer.geom = unary_union([layer.geom, add])
             for other in keep:
                 if other.role == "terrain" and other is not layer:
                     other.geom = other.geom.difference(add)
@@ -706,6 +714,13 @@ def _fit_scales(min_scale: float) -> list[float]:
     return scales
 
 
+def _enough(g: BaseGeometry, tex: Texture, cfg: Config) -> bool:
+    """Whether a piece got enough of its pattern to be recognised
+    (``generalize.min_texture_elements``). Crossed ridges are one shape: any will do."""
+    least = 1 if tex.kind == "crosshatch" else cfg.generalize.min_texture_elements
+    return sum(1 for e in polygons(g) if e.area > 1e-3) >= least
+
+
 def fit_texture(piece: BaseGeometry, pattern: Texture, cfg: Config,
                 origin: tuple[float, float] = (0.0, 0.0)) -> tuple[BaseGeometry, float]:
     """A pattern for a piece too narrow to get one on the map's grid: first the same
@@ -721,12 +736,12 @@ def fit_texture(piece: BaseGeometry, pattern: Texture, cfg: Config,
         for i in range(FIT_SHIFTS):
             for j in range(FIT_SHIFTS if tex.kind in (*POINT_PATTERNS, "crosshatch") else 1):
                 g = texture_geometry(piece, tex, (origin[0] + j * step, origin[1] + i * step))
-                if g.area > best.area:
+                if g.area > best.area and _enough(g, tex, cfg):
                     best = g
         if not best.is_empty:
             return best, s
     tex = scaled_texture(pattern, scales[-1], gen.narrow_texture_min_size_mm)
-    if tex.kind in POINT_PATTERNS:  # room for one element, but no grid position hits it
+    if tex.kind in POINT_PATTERNS and gen.min_texture_elements <= 1:  # room for one element, but no grid position hits it
         inner = piece.buffer(-(_reach(tex) + 0.3))
         if not inner.is_empty:
             c = inner.representative_point()
@@ -768,6 +783,10 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tup
     else:
         shapely.prepare(tex)
         has = shapely.intersects(np.array(pieces, dtype=object), tex)
+        few = np.array([h and not _enough(tex.intersection(p), pattern, cfg) for p, h in zip(pieces, has)], dtype=bool)
+        if few.any():  # one or two lines, or a lone dot, feel like a sign of their own
+            tex = tex.difference(unary_union([p for p, f in zip(pieces, few) if f]).buffer(1e-6))
+            has = has & ~few
     use.normal = int(has.sum())
     extra, smooth = [], []
     for piece in (p for p, h in zip(pieces, has) if not h):

@@ -13,32 +13,38 @@ import base64
 import json
 from dataclasses import replace
 from importlib import resources
+from itertools import product
 from pathlib import Path
 
 import pymupdf
 
 from . import i18n
 from .config import load_config
+from .geo import GeoPoint
 from .model3d import margins
 from .scene import PT_TO_MM, read_map_scale
 
 PREVIEW_LONG_SIDE_PX = 2400
+MARGIN_WIDTH_MM = 170.0  # the plate the app starts with
+A_POINT = (GeoPoint(0.0, 0.0, 44.0, 11.0),)
 
 
-def _margins_by_details() -> dict[str, list[float]]:
-    """The usual top and bottom margins (mm) of a plate, for each choice of what is on it
-    besides the map: key "TNB" with 1 or 0 for the Braille title, the north symbols and
-    the scale bar. The page uses them to size a fixed plate's window."""
+def _margins_by_details() -> dict[str, dict[str, list[float]]]:
+    """The usual top and bottom margins (mm) of the detailed and of the simple plate, for
+    each choice of what is on it besides the map: key "TNBPQ" with 1 or 0 for the Braille
+    title, the north symbols, the scale bar, a position point and its QR code. The page
+    uses them to size a fixed plate's window."""
     lang = i18n.language()  # chosen by the caller (--lang); loading the config would reset it
-    cfg = load_config()
-    i18n.set_language(lang)
     out = {}
-    for title in (1, 0):
-        for north in (1, 0):
-            for bar in (1, 0):
-                c = replace(cfg, features=replace(cfg.features, north_symbol=bool(north), scale_bar=bool(bar)))
-                m = margins(c, 1000.0, "title" if title else "", metres_per_mm=1.0)
-                out[f"{title}{north}{bar}"] = [round(m.top, 2), round(m.bottom, 2)]
+    for preset, settings in (("detailed", ()), ("simple", ("simple",))):
+        cfg = load_config(settings=settings)
+        out[preset] = {}
+        for title, north, bar, point, qr in product((1, 0), repeat=5):
+            c = replace(cfg, features=replace(cfg.features, north_symbol=bool(north), scale_bar=bool(bar)),
+                        position=replace(cfg.position, qr=bool(qr)))
+            m = margins(c, MARGIN_WIDTH_MM, "title" if title else "", A_POINT if point else (), metres_per_mm=1.0)
+            out[preset][f"{title}{north}{bar}{point}{qr}"] = [round(m.top, 2), round(m.bottom, 2)]
+    i18n.set_language(lang)
     return out
 
 
@@ -58,7 +64,7 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "width_mm": round(r.width * PT_TO_MM, 2),
         "height_mm": round(r.height * PT_TO_MM, 2),
         "map_scale": read_map_scale(pdf, page_number) or None,  # for "Fixed size"; typed if not printed
-        "margins_mm": by_details["111"],  # one line of title, north symbols, scale bar
+        "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)
         "languages": {code: i18n.catalogue(code)["meta.name"] for code in i18n.languages()},

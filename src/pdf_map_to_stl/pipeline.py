@@ -83,6 +83,12 @@ def resolve_title(option: str | None, config_title: str, pdf: Path) -> str:
     return pdf.stem.replace("_", " ").replace("-", " ") if title == "auto" else title
 
 
+def plate_title(o: BuildOptions, cfg: Config, scale: float) -> str:
+    """The Braille title, followed by the plate's scale if it is known (``output.title_scale``)."""
+    title = resolve_title(o.title, cfg.title, o.pdf)
+    return f"{title} 1:{scale:.0f}" if title and scale and cfg.title_scale else title
+
+
 def set_map_scale(cfg: Config, map_scale: float | None, pdf: Path, page: int) -> str:
     """The printed map's scale: --map-scale, else the config, else read from the page."""
     if map_scale is not None:
@@ -116,9 +122,7 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     else:
         x0, y0, x1, y1 = o.crop_mm
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    title = resolve_title(o.title, cfg.title, o.pdf)
-    if title:
-        title += f" 1:{o.scale:.0f}"  # as build() writes it
+    title = plate_title(o, cfg, o.scale)  # as build() writes it
     mg = margins(cfg, w, title, o.geo, o.region_mm, o.scale / 1000)  # 1:1000 = 1 m on the ground per mm
     map_h = h - mg.top - mg.bottom
     if map_h < MIN_PLATE_MAP_MM:
@@ -269,9 +273,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     write_settings(cfg, o.out / "settings_used.toml", o.pdf.name)
 
     # 5. Tactile model and legend at print scale; one body and one part per layer each.
-    title = resolve_title(o.title, cfg.title, o.pdf)
-    if title and cfg.map_scale:
-        title += f" 1:{cfg.map_scale * scene.width_pt * PT_TO_MM / cfg.width_mm:.0f}"
+    title = plate_title(o, cfg, cfg.map_scale * scene.width_pt * PT_TO_MM / cfg.width_mm)
     if len(o.geo) > MAX_POINTS:
         raise ValueError(f"at most {MAX_POINTS} position points (--geo)")
     relief = find_relief(m, cfg) if cfg.relief.enabled else None
@@ -301,8 +303,9 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     relief_image(legend, colours).save(o.out / "legend_preview.png")
     check_image(t, check.problems).save(o.out / "tactile_check.png")
     write_layers_svg(t, colours, o.out / "layers.svg")
+    symbols = unknown_symbols(m, cfg, o.pdf, o.page)
     write_tuner(t, colours, o.out / "tuner.html", o.pdf.name, cfg, check.summary, switchable_classes(m.items, cfg),
-                rebuild_command(o), unknown_symbols(m, cfg, o.pdf, o.page))
+                rebuild_command(o), symbols)
     inventory = symbol_inventory(m)
     write_csv(inventory, o.out / "symbols.csv")
     validation = {}
@@ -350,6 +353,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
         "settings": cfg.sources,
         "validation": validation,
         "unclassified": [r for r in inventory if r["class"] == "unclassified"],
+        "unknown_symbols": sum(s["state"] == "unknown" for s in symbols),
         "warnings": input_warnings(validation, cfg, [stl, legend_stl, *parts, *legend_parts], inventory),
         "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note},
         "seconds": round(time.perf_counter() - t0, 2),

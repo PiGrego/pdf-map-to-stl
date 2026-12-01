@@ -81,12 +81,12 @@ def test_heights_include_the_texture_on_top():
     load_config()
 
 
-def test_the_default_model_is_4_6_mm_high_and_steps_by_0_6_mm():
+def test_the_default_model_is_3_45_mm_high_and_steps_by_0_5_mm():
     cfg = load_config()
     heights = {c: cfg.classes[c].height_mm for c in ("paved", "open_land", "forest", "forbidden", "building")}
-    assert heights == {"paved": 0.0, "open_land": 0.6, "forest": 1.2, "forbidden": 1.8, "building": 2.4}
-    assert cfg.base_mm + heights["building"] == pytest.approx(4.6)
-    assert cfg.classes["tree"].height_mm == cfg.classes["barrier"].height_mm < heights["building"]
+    assert heights == {"paved": 0.0, "open_land": 0.5, "forest": 1.0, "forbidden": 1.5, "building": 2.0}
+    assert cfg.base_mm + heights["building"] == pytest.approx(3.45)
+    assert cfg.classes["tree"].height_mm <= cfg.classes["barrier"].height_mm < heights["building"]
 
 
 def test_braille_dots_and_trees_are_rounded():
