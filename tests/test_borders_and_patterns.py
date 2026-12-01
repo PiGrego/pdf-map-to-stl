@@ -57,11 +57,12 @@ def test_a_border_is_in_the_texture_part_the_legend_and_the_words(tmp_path):
 
 def test_the_legend_sample_has_the_border():
     over = load_config(overrides=("class.open_land.border_mm=1",))
+    plain = load_config(overrides=("class.open_land.border_mm=0",))
     with_border = next(lyr for lyr in build_legend(["open_land"], over).layers if lyr.role == "texture")
-    without = next(lyr for lyr in build_legend(["open_land"], load_config()).layers if lyr.role == "texture")
+    without = next(lyr for lyr in build_legend(["open_land"], plain).layers if lyr.role == "texture")
     assert with_border.geom.intersection(texture_border(box(*with_border.geom.bounds), 0.9)).area > 30
     assert without.geom.bounds[0] > with_border.geom.bounds[0] + 0.5
-    assert "bordo" in feel(over, "open_land") and "bordo" not in feel(load_config(), "open_land")
+    assert "bordo" in feel(over, "open_land") and "bordo" not in feel(plain, "open_land")
 
 
 def test_a_pattern_set_number_by_number(tmp_path):

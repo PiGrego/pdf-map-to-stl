@@ -130,61 +130,220 @@ def app_url(tmp_path_factory):
     load_config()
 
 
-def test_the_app_builds_from_page_1_and_opens_page_2(browser, app_url):
-    p = browser.new_page(viewport={"width": 1400, "height": 900})
-    p.goto(app_url)
+@pytest.fixture
+def context(browser):
+    c = browser.new_context(viewport={"width": 1400, "height": 900})
+    c.errors = []
+    c.on("weberror", lambda e: c.errors.append(str(e.error)))
+    yield c
+    assert not c.errors
+    c.close()
+
+
+def _open(context, url):
+    p = context.new_page()
+    p.goto(url)
     p.wait_for_function("() => document.getElementById('page').complete")
-    assert p.locator("#appBar").is_visible() and not p.locator("#cmdSection").is_visible()
-    assert p.evaluate("() => mode") == "fixed"  # the plate of fixed size is already there
-    assert not p.locator("#addGeo").is_visible() and p.locator("#buildBtn").is_visible()  # a short page
-    words = p.evaluate("() => document.querySelector('main').innerText.trim().split(/\\s+/).length")
-    assert words < 140, words  # it was 284
+    return p
+
+
+def _tabs(p):
+    """What the Tab key meets, in order: really pressed, as whoever does not use a mouse does."""
+    p.evaluate("() => document.activeElement.blur()")
+    out = []
+    for _ in range(200):
+        p.keyboard.press("Tab")
+        name = p.evaluate("""() => { const e = document.activeElement; if (e === document.body) return null;
+            return (e.getAttribute('aria-label') || (e.labels && e.labels[0] ? e.labels[0].textContent : e.textContent)).trim(); }""")
+        if name is None:
+            break
+        out.append(name.split("\n")[0].strip())
+    return out
+
+
+def _build(p, name="Costruisci"):
+    p.get_by_role("button", name=name).click()
+    p.wait_for_selector("#resultBox:not([hidden])", timeout=180_000)
+
+
+def _adjust(context, p):
+    with context.expect_page() as other:
+        p.get_by_role("button", name="Regola").click()
+    q = other.value
+    q.wait_for_load_state("load")
+    return q
+
+
+def _small(p):
+    """A small plate, quick to build, where the map has green, portici, walls and buildings."""
     p.fill("#plateW", "120")
     p.fill("#plateH", "120")
-    p.click("#buildBtn")
-    p.wait_for_url("**/tavoletta?**", timeout=180_000)
-    p.wait_for_load_state("load")
-    assert p.locator("#appSave").is_visible()
-    assert p.locator("#appRebuild").text_content() == "Aggiorna"
-    assert p.locator("#appExport").text_content() == "Esporta"
-    assert "/zona?map=" in p.locator("#appBack").get_attribute("href")
-    assert not p.locator("#download").is_visible()
+    p.evaluate("() => { centre = [95, 208]; update(); }")
+
+
+def test_one_page_with_the_few_things_that_matter(context, app_url):
+    p = _open(context, app_url)
+    assert not p.locator("#cmdSection").is_visible()
+    assert [t.split(" ")[0] for t in _tabs(p)] == ["Mappa", "Semplice", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
+    words = p.evaluate("() => document.body.innerText.trim().split(/\\s+/).length")
+    assert words < 30, words  # it was 94
+    assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
+    assert p.evaluate("() => buildOptions().preset") == "simple" and p.evaluate("() => mode") == "fixed"
+    assert p.locator("#resultBox").is_hidden() and p.locator("#preview").is_hidden()
+    p.click("#more > summary")  # everything else is still there
+    for i in ("shapeBox", "fixedBox", "detailsBox", "addGeo", "lang", "slopes"):
+        assert p.locator(f"#{i}").is_visible(), i
+
+
+def test_build_preview_adjust_and_update(context, app_url):
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    _small(p)
+    p.click("#more > summary")
+    p.get_by_role("button", name="Costruisci").focus()
+    p.keyboard.press("Enter")
+    assert p.locator("#buildStatus").text_content() == "Costruisco…"
+    p.wait_for_selector("#resultBox:not([hidden])", timeout=180_000)
+    assert p.locator("#buildStatus").text_content() == "Fatta."
+    assert p.evaluate("() => document.activeElement.id") == "buildBtn"  # the focus did not get lost
+    assert p.locator("#buildProgress").text_content() == "" and p.locator("#buildProgress").get_attribute("aria-hidden") == "true"
+    assert "/zona?" in p.url  # the page is still this one
+    p.wait_for_function("() => document.getElementById('preview').naturalWidth > 300")
+    assert p.locator("#preview").is_visible() and p.locator("#wrap").is_hidden()
+    p.click("#flip")
+    assert p.locator("#wrap").is_visible() and p.locator("#flip").text_content() == "Mostra la tavoletta"
+    p.click("#flip")
+
+    # The other window: each layer of the plate, its height and its texture, and "Update".
+    q = _adjust(context, p)
+    assert q.locator("h1").text_content() == "Regola"
+    names = _tabs(q)
+    fields = names[:names.index("Aggiorna")]
+    assert all(", altezza in millimetri" in n or n.endswith((", texture", ", forma")) for n in fields)
+    assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 14
+    assert names[names.index("Aggiorna") + 1] == "Altro" and len(names) < 30  # it was 76
+    assert not [n for n in names if "3D view" in n]  # nothing in another language
+    assert q.locator("#quick #appStatus").count() == 1 and q.locator("#fTextures").is_hidden() and q.locator("#download").is_hidden()
+    green = q.get_by_label("verde, texture")
+    assert green.locator("option:checked").text_content() == "puntini"
+    green.select_option("rings")
+    first = p.evaluate("() => built")
+    before = p.locator("#preview").get_attribute("src")
+    q.get_by_role("button", name="Aggiorna").click()
+    q.wait_for_function("j => APP.job !== j", arg=first, timeout=180_000)
+    q.wait_for_load_state("load")
+    p.wait_for_function("j => built !== j", arg=first)
+    assert p.evaluate("() => built") == q.evaluate("() => APP.job")  # the page saves the last one
+    assert p.locator("#buildStatus").text_content() == "Aggiornata." and p.locator("#preview").get_attribute("src") != before
+    assert q.evaluate("() => CLASSES.find(c => c.class === 'open_land').texture") == "rings"
+
+    # Something changes on the page: what was built is not what it says any more.
+    p.get_by_label("Dettagliata").check()
+    assert p.locator("#resultBox").is_hidden() and p.locator("#wrap").is_visible()
+    assert p.locator("#buildStatus").text_content() == ""
+
+
+def test_save_the_files_says_where(context, app_url):
+    p = _open(context, app_url)
+    asked = []
+
+    def answer(route):
+        asked.append(route.request.post_data_json)
+        route.fulfill(json={"folder": "C:\\Mappe\\navile"} if len(asked) == 1 else {"folder": None})
+
+    p.route("**/api/export?**", answer)  # Windows' own window would wait for a person
+    p.click("#more > summary")
+    _small(p)
+    _build(p)
+    p.get_by_role("button", name="Salva i file").click()
+    p.wait_for_function("() => document.getElementById('saveStatus').textContent.includes('navile')")
+    assert asked[0] == {"job": p.evaluate("() => built")}
+    p.get_by_role("button", name="Salva i file").click()
+    p.wait_for_function("() => document.getElementById('saveStatus').textContent.startsWith('Non salvata')")
+
+
+def test_the_other_options_of_the_adjust_window(context, app_url):
+    p = _open(context, app_url)
+    p.get_by_label("Dettagliata").check()
+    p.click("#more > summary")
+    assert p.locator("#scalebar").is_visible() and p.locator("#scalebar").is_checked()
+    _small(p)
+    _build(p)
+    q = _adjust(context, p)
+    # Opening the window changes nothing: it used to round 1.45 to 1.5 and 1.65 to 1.7.
+    toml = q.evaluate("() => toml()")
+    assert "base_mm = 1.45" in toml and "height_mm = 1.65" in toml
+    barrier = q.get_by_label("muro, altezza in millimetri")
+    if barrier.count():
+        assert barrier.input_value() == "1.65"
+    q.click("#other > summary")
     # "Join to…": one layer joined to another, for the next Update.
-    a, b = p.evaluate("() => CLASSES.filter(c => c.on_model).slice(0, 2).map(c => [c.class, c.label])")
-    p.select_option(f"#jn-{a[0]}", b[0])
-    assert f'same_as = "{b[0]}"' in p.evaluate("() => toml()")
-    assert f"{a[1]} unito a: {b[1]}" in p.locator("#rebuild").text_content()
+    a, b = q.evaluate("() => CLASSES.filter(c => c.on_model).slice(0, 2).map(c => [c.class, c.label])")
+    q.select_option(f"#jn-{a[0]}", b[0])
+    assert f'same_as = "{b[0]}"' in q.evaluate("() => toml()")
+    assert f"{a[1]} unito a: {b[1]}" in q.locator("#rebuild").text_content()
     # The two switches are short; the explanation opens with the keyboard and closes with Esc.
-    assert p.locator("#tipTextures").is_hidden()
-    p.focus("button[aria-controls=tipTextures]")
-    assert p.locator("#tipTextures").is_visible()
-    assert p.locator("#fTextures").get_attribute("aria-describedby") == "tipTextures"
-    p.keyboard.press("Escape")
-    assert p.locator("#tipTextures").is_hidden()
+    assert q.locator("#tipTextures").is_hidden()
+    q.focus("button[aria-controls=tipTextures]")
+    assert q.locator("#tipTextures").is_visible()
+    assert q.locator("#fTextures").get_attribute("aria-describedby") == "tipTextures"
+    q.keyboard.press("Escape")
+    assert q.locator("#tipTextures").is_hidden()
     # A pattern changed number by number, and a raised border, for the next Update.
-    c = p.evaluate("() => CLASSES.find(c => c.role === 'terrain' && c.texture_def && c.on_model && "
+    c = q.evaluate("() => CLASSES.find(c => c.role === 'terrain' && c.texture_def && c.on_model && "
                    "!state.classes[c.class].same_as).class")
-    p.click(f"#px-{c} > summary")
+    q.click(f"#px-{c} > summary")
 
     def put(field, value):
-        p.fill(f"#{field}-{c}", value)
-        p.press(f"#{field}-{c}", "Tab")
+        q.fill(f"#{field}-{c}", value)
+        q.press(f"#{field}-{c}", "Tab")
 
     put("pitch_mm", "5")
     put("bd", "1.2")
-    block = p.evaluate("() => toml()").split(f"[class.{c}]")[1].split("[class.")[0]
+    block = q.evaluate("() => toml()").split(f"[class.{c}]")[1].split("[class.")[0]
     assert "pitch_mm = 5" in block and "border_mm = 1.2" in block and "texture = {" in block
     put("size_mm", "9")  # larger than the distance: said at once, and not built
-    assert p.locator(f"#pw-{c}").text_content()
-    p.click("#appRebuild")
-    assert "deve essere più grande" in p.locator("#appStatus").text_content()
+    assert q.locator(f"#pw-{c}").text_content()
+    q.click("#appRebuild")
+    assert "deve essere più grande" in q.locator("#appStatus").text_content()
     put("size_mm", "1")
-    first = p.url
-    p.click("#appRebuild")  # the changed pattern and border do build
-    p.wait_for_function("u => location.href !== u", arg=first, timeout=180_000)
-    p.wait_for_load_state("load")
-    assert p.evaluate(f"() => CLASSES.find(c => c.class === '{c}').border_mm") == 1.2
+    first = q.url
+    q.click("#appRebuild")  # the changed pattern and border do build
+    q.wait_for_function("u => location.href !== u", arg=first, timeout=180_000)
+    q.wait_for_load_state("load")
+    assert q.evaluate(f"() => CLASSES.find(c => c.class === '{c}').border_mm") == 1.2
+    p = _open(context, app_url)
+    assert p.evaluate("() => document.getElementById('plateW').value") == "120"  # the map remembers
+    assert p.evaluate("() => preset()") == "detailed"  # which plate too
+    # The simple plate of the same map: its own settings, not those of the detailed one.
+    p.get_by_label("Semplice").check()
+    _build(p)
+    q = _adjust(context, p)
+    simple = {c["class"]: c for c in q.evaluate("() => CLASSES")}
+    assert simple["forbidden"]["texture"] == "none" and not simple.get("tree", {"enabled": False})["enabled"]
+    assert all(c["border_mm"] != 1.2 for c in simple.values())
+
+
+def test_a_narrow_window_has_the_fields_first_and_a_map_to_see(browser, app_url):
+    context = browser.new_context(viewport={"width": 640, "height": 700})
+    p = context.new_page()
+    errors = []
+    p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     p.goto(app_url)
     p.wait_for_function("() => document.getElementById('page').complete")
-    assert p.evaluate("() => document.getElementById('plateW').value") == "120"  # the map remembers
-    p.close()
+    p.wait_for_function("() => document.getElementById('page').clientWidth > 500")
+    top = [p.locator(i).bounding_box()["y"] for i in ("h1", "#buildBtn", "#page")]
+    assert top == sorted(top) and not errors
+    assert not p.evaluate("() => document.documentElement.scrollWidth > innerWidth")
+    context.close()
+
+
+def test_text_can_be_read_in_dark_mode(browser, app_url):
+    context = browser.new_context(color_scheme="dark", viewport={"width": 1400, "height": 900})
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    _small(p)
+    _build(p)
+    q = _adjust(context, p)
+    assert q.locator("a:visible").count() == 0  # the link that was dark blue on black is gone
+    context.close()

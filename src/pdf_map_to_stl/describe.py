@@ -270,7 +270,7 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
     if any(lyr.role == "edge" for lyr in tm.layers):
         hold.append(t("describe.edge"))
     if any(lyr.role == "north" for lyr in tm.layers):
-        hold.append(t("describe.north_symbols"))
+        hold.append(t("describe.north_symbols" if cfg.features.second_north_symbol else "describe.north_symbol_one"))
     if tm.corner_mm:
         hold.append(t("describe.corner"))
     if tm.title:
@@ -297,6 +297,8 @@ def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: lis
 
 def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
     """description.txt: what whoever reads the plate needs, and nothing else."""
+    if cfg.description.style == "short":
+        return short_text(tm, cfg)
     lines = [t("describe.heading", title=tm.plain_title or t("describe.untitled")), "",
              t("describe.reader_plate", w=num(tm.width_mm, ".0f"), h=num(tm.height_mm, ".0f"),
                top=num(check["total_height_mm"]))]
@@ -326,6 +328,48 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
     if relief is not None:
         lines += ["", t("describe.slopes_heading")] + relief_lines(relief, cfg, tm)
     return "\n".join(lines) + "\n"
+
+
+def short_text(tm: TactileModel, cfg: Config) -> str:
+    """The shortest useful text (``description.style = "short"``): how to hold the plate, who
+    the pin is, and what each thing feels like, compared with the others instead of measured."""
+    name = tm.plain_title
+    lines = [t("short.name", title=name[0].upper() + name[1:])] if name else []
+    if cfg.map_scale:
+        lines.append(t("short.scale", metres=num(tactile_scale(cfg, tm) / 100, ".0f")))
+    north = any(lyr.role == "north" for lyr in tm.layers)
+    lines.append(t("short.hold_ring" if north else "short.hold"))
+    if tm.positions:
+        lines.append(t("short.you" if len(tm.positions) == 1 else "short.two_points"))
+        lines.append(t("short.coordinates_qr" if tm.qr else "short.coordinates"))
+    if any(lyr.role == "edge" for lyr in tm.layers):
+        lines.append(t("describe.edge"))
+    return "\n".join([*lines, "", *short_legend(tm, cfg)]) + "\n"
+
+
+def short_legend(tm: TactileModel, cfg: Config) -> list[str]:
+    """One line for each thing on the plate: flat, its pattern, or how high it is next to the
+    other smooth ones, the highest first."""
+    flat, patterned, smooth, rest = [], [], [], []
+    for cls in classes_in_model(tm, cfg):
+        tc, pattern = cfg.classes[cls], shown_pattern(cfg, cls, tm.textures)
+        if pattern:
+            patterned.append((t(f"short.{pattern.kind}"), cls))
+        elif tc.role == "object" and (cfg.shape(cls) or tc.shape):
+            rest.append((t(f"short.{cfg.shape(cls) or 'dot'}"), cls))
+        elif tc.role == "object":
+            rest.append((t("short.ridge"), cls))
+        elif tc.height_mm < 0:
+            rest.append((t("short.hollow"), cls))
+        elif tc.height_mm == 0:
+            flat.append((t("short.flat"), cls))
+        else:
+            smooth.append(cls)
+    smooth.sort(key=lambda c: -cfg.classes[c].height_mm)
+    heights = sorted({cfg.classes[c].height_mm for c in smooth}, reverse=True)
+    raised = [(t(f"short.smooth_{min(heights.index(cfg.classes[c].height_mm), 2)}"), c) for c in smooth]
+    return [t("short.line", feel=feel_, label=cfg.classes[c].legend_label)
+            for feel_, c in flat + patterned + raised + rest]
 
 
 def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],

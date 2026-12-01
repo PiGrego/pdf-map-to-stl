@@ -28,6 +28,7 @@ def app(tmp_path_factory):
     server, state = make_server("it", root=ROOT, rules=rules)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
+    state.base_url = base
 
     def call(path, body=None, token=True, raw=None, headers=None):
         url = base + path + (("&" if "?" in path else "?") + f"t={state.token}" if token else "")
@@ -86,7 +87,10 @@ def test_build_update_tile_and_export(app):
 
     # Page 2: the plate, in app mode.
     html = call(done["page"].split("&t=")[0])
-    assert f'"job": "{job}"' in html and '"zone_url": "/zona?map=' in html
+    assert f'"job": "{job}"' in html
+    assert done["unknown"] == 0
+    with urlopen(f"{state.base_url}/api/preview?job={job}&t={state.token}", timeout=30) as r:  # the picture on page 1
+        assert r.headers.get_content_type() == "image/png" and r.read(8) == b"\x89PNG\r\n\x1a\n"
 
     # The map remembers page 1's choices.
     assert call(f"/zona?map={NAVILE_ID}").count('"centre": [95, 208]') == 1
