@@ -36,7 +36,7 @@ SETTING_OR_FILE = re.compile(r"\b[a-z_]+\.[a-z_]+\b")  # class.forest.enabled, l
 def plate(request, tmp_path_factory):
     """A 170 x 170 mm plate at 1:1000 with two position points and the QR code."""
     out = tmp_path_factory.mktemp(f"plate_{request.param}")
-    r = build(BuildOptions(NAVILE, out, crop_mm=CROP_MM, plate_mm=(170, 170), scale=1000, geo=POINTS, validate=False,
+    r = build(BuildOptions(NAVILE, out, crop_mm=CROP_MM, plate_mm=(170, 170), scale=1000, geo=POINTS, title="orienteering map sample Navile", validate=False,
                            overrides=(f"output.language={request.param}",)))
     yield request.param, out, r
     load_config()  # back to the default language for the other tests
@@ -123,7 +123,7 @@ def test_coordinates_take_the_whole_margin_when_that_keeps_them_on_one_line():
 def test_water_has_one_depth_and_small_shares_say_so():
     cfg = load_config()
     water = feel(cfg, "water")
-    assert "incavo profondo 0,8 mm" in water and "0,5 mm sotto la tavoletta" in water  # floor 0.8 mm, waves up to 0.5 mm
+    assert "incavo profondo 0,6 mm" in water and "0,2 mm sotto la tavoletta" in water  # floor 0.6 mm, waves up to 0.2 mm
     tm = SimpleNamespace(map_box=(0.0, 0.0, 100.0, 100.0))
     assert _share(cfg, tm, "water", 40.0) == ", meno dell'1 % della mappa"
     assert _share(cfg, tm, "water", 1200.0) == ", circa 12 % della mappa"

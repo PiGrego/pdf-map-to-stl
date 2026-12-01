@@ -24,6 +24,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import Config, estimate_size_scale
+from .outlines import not_walls
 from .scene import Primitive, Scene
 
 
@@ -44,6 +45,7 @@ class MapModel:
     objects: dict[str, list[Primitive]]  # object primitives per class
     background_class: str
     discs: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # filled rings: (class, shape in PDF points)
+    outlines: dict = field(default_factory=dict)  # thin lines that are not walls (outlines.py)
 
 
 def _luminance(rgb: tuple[int, int, int]) -> float:
@@ -178,10 +180,11 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
     items = [replace(c, prim=replace(c.prim, geom=c.prim.geom.intersection(scene.area)))
              if c.isom.endswith(RING_NOTE) else c for c in items]
     terrain = visible_terrain(items, scene.area, background_class)
+    items, outlines = not_walls(items, terrain, scene, cfg, classify)  # lines do not change the terrain
     discs = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
     objects: dict[str, list[Primitive]] = defaultdict(list)
     for c in items:
         if c.role == "object":
             objects[c.cls].append(c.prim)
     return MapModel(scene, items, terrain, dict(objects), background_class,
-                    [(cls, g) for cls, g in discs if not g.is_empty])
+                    [(cls, g) for cls, g in discs if not g.is_empty], outlines)

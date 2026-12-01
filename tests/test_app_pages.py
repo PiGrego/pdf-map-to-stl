@@ -270,12 +270,15 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     _small(p)
     _build(p)
     q = _adjust(context, p)
-    # Opening the window changes nothing: it used to round 1.45 to 1.5 and 1.65 to 1.7.
+    # Opening the window changes nothing: it used to round to 0.1, 1.45 to 1.5 and 1.65 to 1.7.
     toml = q.evaluate("() => toml()")
-    assert "base_mm = 1.45" in toml and "height_mm = 1.65" in toml
+    assert "base_mm = 1.8" in toml and "height_mm = 1.2" in toml
+    q.get_by_label("edificio, altezza in millimetri").fill("1.65")
+    q.keyboard.press("Tab")
+    assert "height_mm = 1.65" in q.evaluate("() => toml()")
     barrier = q.get_by_label("muro, altezza in millimetri")
     if barrier.count():
-        assert barrier.input_value() == "1.65"
+        assert barrier.input_value() == "1.2"
     q.click("#other > summary")
     # "Join to…": one layer joined to another, for the next Update.
     a, b = q.evaluate("() => CLASSES.filter(c => c.on_model).slice(0, 2).map(c => [c.class, c.label])")
@@ -320,7 +323,7 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     _build(p)
     q = _adjust(context, p)
     simple = {c["class"]: c for c in q.evaluate("() => CLASSES")}
-    assert simple["forbidden"]["texture"] == "none" and not simple.get("tree", {"enabled": False})["enabled"]
+    assert simple["forest"]["same_as"] == "open_land" and simple["building"]["height_mm"] == 1.2  # not the 1.65 of the other
     assert all(c["border_mm"] != 1.2 for c in simple.values())
 
 

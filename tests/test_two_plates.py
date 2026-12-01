@@ -37,23 +37,26 @@ def detailed():
     return _plate()
 
 
-def test_the_simple_plate_has_six_things_and_two_textures(tmp_path):
+def test_the_simple_plate_has_seven_things_and_three_textures(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False, settings=("simple",)))
     shown = {lyr["class"] for lyr in r["layers"] if lyr["role"] in ("terrain", "object")}
-    assert shown <= {"paved", "canopy", "open_land", "forbidden", "building", "water"}
-    assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "texture"} <= {"open_land texture", "canopy texture"}
+    assert shown <= {"paved", "canopy", "open_land", "forbidden", "building", "water", "tree"}
+    assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "texture"} <= {"open_land texture", "canopy texture", "forbidden texture"}
     assert r["stl"]["open_edges"] == 0 and not any(p.get("open_edges") for p in r["parts"])
     text = (tmp_path / "description.txt").read_text(encoding="utf-8")
-    assert "Piatto: strada." in text and "Puntini: verde." in text and "liscio: ostacolo." in text
+    assert "Piatto: strada." in text and "Basso, a puntini: verde." in text and "Alto, a righe oblique: ostacolo." in text
     assert len(text.splitlines()) < 15 and len(text.split()) < 60
 
 
-def test_the_plate_is_three_quarters_as_high_and_braille_stays_as_high(detailed):
+def test_heights_are_multiples_of_the_height_of_braille(detailed):
     t, cfg = detailed
     top = t.base_mm + max(lyr.height_mm for lyr in t.layers if lyr.role not in ("pin", "braille"))
-    assert top == pytest.approx(0.75 * 4.6)
+    assert top == pytest.approx(3.0)  # it was 4.6, then 3.45
     heights = sorted({tc.height_mm for tc in cfg.classes.values() if tc.role == "terrain" and tc.enabled})
     assert all(b - a >= cfg.tactile.min_height_step_mm for a, b in pairwise(heights))
+    assert heights == [-0.6, 0.0, 0.6, 1.2] and max(tc.height_mm for tc in cfg.classes.values()) == 1.2
+    others = (cfg.base_mm, cfg.north_height_mm, cfg.position.pin_height_mm, cfg.scale_bar.height_mm, cfg.position.qr_height_mm)
+    assert all(v / 0.6 == pytest.approx(round(v / 0.6)) for v in others)
     assert cfg.braille.dot_height_mm == 0.6  # a scaled print would flatten the Braille too
 
 
@@ -105,7 +108,8 @@ def test_joined_areas_have_no_crack_between_them():
 def test_each_plate_of_a_map_remembers_its_own_settings(tmp_path):
     rules = replace(load_config().app, memory_dir=str(tmp_path))
     st = AppState(rules, "it", ROOT)
-    st.remember("m.pdf", settings="old")  # from before there were two plates
+    design = {which: st.design(which) for which in ("simple", "detailed")}
+    st.remember("m.pdf", settings="old", design_of=design)  # "settings" is from before there were two plates
     assert st.saved_settings("m.pdf", "detailed") == "old" and st.saved_settings("m.pdf", "simple") == ""
     st.remember("m.pdf", settings_of={"simple": "a", "detailed": "b"})
     assert (st.saved_settings("m.pdf", "simple"), st.saved_settings("m.pdf", "detailed")) == ("a", "b")
@@ -131,9 +135,10 @@ def simple(tmp_path_factory):
 def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     r, text, _ = simple
     assert text.splitlines() == [
-        "Navile.", "1 centimetro sono 10 metri.", "Tienila con l'anello in alto a destra: il nord è in alto.",
-        "Il perno sei tu.", "In basso ci sono le coordinate e il QR code.", "", "Piatto: strada.", "Righe: portici.",
-        "Puntini: verde.", "Alto e liscio: edificio.", "Un po' più basso, liscio: ostacolo.", "Incavo: acqua."]
+        "Navile.", "1 centimetro sono 10 metri.", "Tienila con la linea lunga in alto: lì è il nord.",
+        "Il cono sei tu.", "In basso ci sono le coordinate e il QR code.", "", "Piatto: strada.", "Basso, a righe: portici.",
+        "Basso, a puntini: verde.", "Alto, liscio: edificio.", "Alto, a righe oblique: ostacolo.", "Incavo: acqua.",
+        "Cupola: albero.", "Dove è alto non si passa."]
     assert not re.search(r"\d", text.replace("1 centimetro sono 10 metri", ""))  # no other number
     assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "terrain"} == {
         "paved", "canopy", "open_land", "forbidden", "building", "water"}
@@ -141,14 +146,14 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     assert [r["model"]["width_mm"], r["model"]["height_mm"]] == pytest.approx([170.0, 170.0], abs=0.01)
 
 
-def test_one_north_symbol_the_name_only_the_coordinates_and_the_code():
+def test_one_line_for_north_the_name_only_the_coordinates_and_the_code():
     cfg = load_config(settings=("simple",))
     scene = load_scene(NAVILE, 0, WINDOW_SIMPLE, cfg.smoothing.curve_step_mm)
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     t = build_layers(build_map(scene, cfg), cfg, None, "navile", (HERE,))
     north = next(lyr for lyr in t.layers if lyr.role == "north")
     x0, y0, x1, y1 = north.geom.bounds
-    assert x1 - x0 < 8 and y1 - y0 < 21 and x0 > t.width_mm / 2 and y0 > t.height_mm / 2  # one, at the top right
+    assert x1 - x0 == pytest.approx(160) and y1 - y0 == pytest.approx(1.8) and y1 == pytest.approx(t.height_mm - 5)  # one line, along the top
     assert t.title == "navile" and t.qr and len(t.positions) == 1 and not t.scale_bar
     assert t.positions[0]["braille_lines"] == 2  # two short lines, beside the code
     assert any(lyr.role == "pin" for lyr in t.layers)
@@ -167,23 +172,24 @@ def test_the_detailed_plate_keeps_both_north_symbols(detailed):
     assert len({round(p.centroid.x) // 60 for p in polygons(north.geom)}) == 2
 
 
-@pytest.mark.parametrize("language, words", [("it", ("Alto e liscio: edificio.", "Tienila")), ("en", ("High and smooth: building.", "Hold it"))])
+@pytest.mark.parametrize("language, words", [("it", ("Alto, liscio: edificio.", "Tienila")), ("en", ("High, smooth: building.", "Hold it"))])
 def test_the_short_text_in_both_languages_and_without_a_north_symbol(language, words):
     cfg = load_config(settings=("simple",), overrides=(f"output.language={language}", "features.north_symbol=false"))
     scene = load_scene(NAVILE, 0, WINDOW_SIMPLE, cfg.smoothing.curve_step_mm)
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     text = short_text(build_layers(build_map(scene, cfg), cfg, None, "", ()), cfg)
     load_config()
-    assert all(w in text for w in words) and "anello" not in text and "ring" not in text
+    assert all(w in text for w in words) and not any(w in text for w in ("anello", "ring", "linea", "long line"))
 
 
-def test_three_smooth_heights_are_told_apart():
-    cfg = load_config(overrides=("class.forest.texture=none", "class.forbidden.texture=none", "class.open_land.texture=none"))
+def test_three_heights_are_told_apart_and_then_high_does_not_mean_no_way_through():
+    cfg = load_config(overrides=("class.forbidden.height_mm=1.8",))
     scene = load_scene(NAVILE, 0, WINDOW_SIMPLE, cfg.smoothing.curve_step_mm)
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     lines = short_legend(build_layers(build_map(scene, cfg), cfg, None, "", ()), cfg)
-    smooth = [s.split(":")[0] for s in lines if "liscio" in s]
-    assert smooth[:2] == ["Alto e liscio", "Un po' più basso, liscio"] and set(smooth[2:]) <= {"Ancora più basso, liscio"}
+    words = {s.split(":")[1].strip(" ."): s.split(",")[0] for s in lines if "," in s}
+    assert words["prato"] == "Basso" and words["edificio"] == "Di mezzo" and words["vietato"] == "Alto"
+    assert "Dove è alto non si passa." not in lines
 
 
 def test_the_style_of_the_text_is_checked():

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import base64
 import io
+from dataclasses import replace
 from pathlib import Path
 
 import pymupdf
 from PIL import Image, ImageDraw
 
 from . import i18n
-from .compose import MapModel
+from .compose import MapModel, visible_terrain
 from .config import NOT_SHOWN, TOLD, Config, colour_distance, hex_rgb
 from .geometry import polygons
 from .scene import PT_TO_MM
@@ -95,6 +96,18 @@ def unknown_symbols(m: MapModel, cfg: Config, pdf: Path, page_number: int = 0) -
                         "area_mm2": round(area, 1), "words": _words(dict(key), example.rgb), "colour": hex_rgb(example.rgb),
                         "image": _picture(page, example.geom)})
     return sorted(out, key=lambda s: -s["area_mm2"])
+
+
+def unknown_share(m: MapModel) -> float:
+    """How much of the window (0 to 1) is painted, where it can be seen, with areas of colours
+    the rules do not know. The plate shows there what lies under them, so above
+    ``recognition.max_unknown_share`` it is a plate of something else."""
+    items = [replace(c, role="terrain", cls="unknown") if c.source == "unclassified" else replace(c, cls="known")
+             for c in m.items if c.role == "terrain" or (c.source == "unclassified" and c.prim.kind == "fill")]
+    if not any(c.cls == "unknown" for c in items) or not m.scene.area.area:
+        return 0.0
+    seen = visible_terrain(items, m.scene.area, "known").get("unknown")
+    return 0.0 if seen is None else min(1.0, seen.area / m.scene.area.area)
 
 
 def class_options(cfg: Config) -> list[dict]:

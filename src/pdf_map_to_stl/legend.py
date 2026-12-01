@@ -23,6 +23,7 @@ from shapely.ops import unary_union
 from . import braille
 from .compose import Classified
 from .config import Config, Texture
+from .geo import pins
 from .i18n import num, t
 from .model3d import (
     EDGE_PAD_MM,
@@ -88,18 +89,20 @@ def shown_pattern(cfg: Config, cls: str, textures: dict | None = None) -> Textur
 
 
 def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TITLE,
-                 textures: dict | None = None) -> TactileModel:
+                 textures: dict | None = None, you: bool = False) -> TactileModel:
     """The tactile legend. With ``textures`` (from the map's model) each sample has the
     texture the reader finds on that map: none if no piece of the class has one there."""
     if title is None:
         title = t("legend.title")
     spec = cfg.braille
     labels = [cfg.classes[c].legend_label for c in classes]
+    if you:  # "you are here" is the first thing of the legend (docs/FONTI.md)
+        labels = [t("legend.you"), *labels]
     label_w = max([braille.width_mm(s, spec) for s in labels] + [0.0])
     entry_w = SWATCH_W_MM + LABEL_GAP_MM + label_w
     row_h = max(SWATCH_H_MM, spec.cell_height_mm) + 5.0
 
-    title_lines, title_h, n_cols, n_rows = _layout(len(classes), cfg, title)
+    title_lines, title_h, n_cols, n_rows = _layout(len(labels), cfg, title)
     w = 2 * EDGE_PAD_MM + n_cols * entry_w + (n_cols - 1) * COLUMN_GAP_MM
     w = max(w, 2 * EDGE_PAD_MM + max([braille.width_mm(s, spec) for s in title_lines] + [0.0]))
     h = 2 * EDGE_PAD_MM + title_h + n_rows * row_h
@@ -110,15 +113,18 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
 
     samples: dict[str, list] = defaultdict(list)
     frames = []
-    for i, (cls, label) in enumerate(zip(classes, labels)):
+    for i, (cls, label) in enumerate(zip([None, *classes] if you else classes, labels)):
         row, col = divmod(i, n_cols)  # reading order: left to right, then the next row
         x0 = EDGE_PAD_MM + col * (entry_w + COLUMN_GAP_MM)
         cy = h - EDGE_PAD_MM - title_h - (row + 0.5) * row_h
+        dots += braille.dot_centres(label, spec, x0 + SWATCH_W_MM + LABEL_GAP_MM, cy + spec.cell_height_mm / 2)
+        if cls is None:
+            here = (x0 + SWATCH_W_MM / 2, cy)
+            continue
         geom, frame = _sample(cls, cfg, x0, cy)
         samples[cls].append(geom)
         if frame is not None:
             frames.append(frame)
-        dots += braille.dot_centres(label, spec, x0 + SWATCH_W_MM + LABEL_GAP_MM, cy + spec.cell_height_mm / 2)
 
     layers: list[Layer] = []
     for cls in classes:
@@ -137,6 +143,10 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             if levels is not None:
                 area.height_mm, z0, top = levels
                 layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls))
+    if you:
+        pr = cfg.position
+        layers.append(Layer("position", "pin", pr.pin_height_mm, pins(1, *here, pr.pin_mm),
+                            profile="cone" if pr.pin_shape == "cone" else "flat", top_mm=pr.pin_top_mm))
     if frames:
         layers.append(Layer("frame", "frame", FRAME_HEIGHT_MM, unary_union(frames)))
     r = spec.dot_diameter_mm / 2

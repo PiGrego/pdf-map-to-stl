@@ -23,6 +23,7 @@ from .config import Config
 from .i18n import num, t
 from .legend import classes_in_model, feel, shown_pattern
 from .model3d import TactileModel
+from .outlines import DASH_NOTE, NOTE, ROW_NOTE
 from .scene import PT_TO_MM
 from .tactile_check import summary_lines
 
@@ -65,6 +66,9 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
     if joined:
         lines.append(t("describe.joined", list=", ".join(
             t("describe.joined_item", off=_name(cfg, c), shown=_name(cfg, target)) for c, target in sorted(joined.items()))))
+    edges = sum(1 for c in items if c.isom.endswith((NOTE, DASH_NOTE, ROW_NOTE)))
+    if edges:
+        lines.append(t("describe.not_walls", n=edges))
     rings = sum(1 for c in items if c.isom.endswith(RING_NOTE))
     if rings:
         lines.append(t("describe.rings", n=rings, mm=num(cfg.recognition.fill_rings_max_mm)))
@@ -174,7 +178,7 @@ def position_lines(tm: TactileModel) -> list[str]:
     """For the reader: where the position points are, on the plate and on Earth."""
     lines = []
     for p in tm.positions:
-        pins = t("describe.one_pin") if p["pins"] == 1 else t("describe.n_pins", n=p["pins"])
+        pins = t("describe.n_pins", n=p["pins"]) if p["pins"] > 1 else t(f"describe.one_{p['shape']}")
         lines.append(t("describe.point", point=p["point"], pins=pins, x=num(p["x_mm"]), y=num(p["y_mm"]), text=p["text"]))
     if lines:
         split = any(p.get("braille_lines", 1) > 1 for p in tm.positions)
@@ -270,7 +274,9 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
     if any(lyr.role == "edge" for lyr in tm.layers):
         hold.append(t("describe.edge"))
     if any(lyr.role == "north" for lyr in tm.layers):
-        hold.append(t("describe.north_symbols" if cfg.features.second_north_symbol else "describe.north_symbol_one"))
+        style = cfg.features.north_style
+        hold.append(t(f"describe.north_{style}") if style != "symbol" else
+                    t("describe.north_symbols" if cfg.features.second_north_symbol else "describe.north_symbol_one"))
     if tm.corner_mm:
         hold.append(t("describe.corner"))
     if tm.title:
@@ -338,38 +344,48 @@ def short_text(tm: TactileModel, cfg: Config) -> str:
     if cfg.map_scale:
         lines.append(t("short.scale", metres=num(tactile_scale(cfg, tm) / 100, ".0f")))
     north = any(lyr.role == "north" for lyr in tm.layers)
-    lines.append(t("short.hold_ring" if north else "short.hold"))
+    lines.append(t(f"short.hold_{cfg.features.north_style}" if north else "short.hold"))
     if tm.positions:
-        lines.append(t("short.you" if len(tm.positions) == 1 else "short.two_points"))
+        lines.append(t("short.you", what=t(f"short.{cfg.position.pin_shape}")))
+        if len(tm.positions) > 1:
+            lines.append(t("short.second_point"))
         lines.append(t("short.coordinates_qr" if tm.qr else "short.coordinates"))
     if any(lyr.role == "edge" for lyr in tm.layers):
         lines.append(t("describe.edge"))
     return "\n".join([*lines, "", *short_legend(tm, cfg)]) + "\n"
 
 
+BLOCKS = {"building", "forbidden", "barrier"}  # what nobody walks through
+
+
 def short_legend(tm: TactileModel, cfg: Config) -> list[str]:
-    """One line for each thing on the plate: flat, its pattern, or how high it is next to the
-    other smooth ones, the highest first."""
-    flat, patterned, smooth, rest = [], [], [], []
-    for cls in classes_in_model(tm, cfg):
+    """One line for each thing on the plate: how high it is next to the others, in a word, and
+    how it feels. From the lowest to the highest; then lines and points, then hollows."""
+    flat, raised, rest = [], [], []
+    classes = classes_in_model(tm, cfg)
+    heights = sorted({cfg.classes[c].height_mm for c in classes if cfg.classes[c].role == "terrain" and cfg.classes[c].height_mm > 0})
+    names = {1: ["raised"], 2: ["low", "high"]}.get(len(heights), ["low", *["middle"] * (len(heights) - 2), "high"])
+    level = dict(zip(heights, names))
+    for cls in classes:
         tc, pattern = cfg.classes[cls], shown_pattern(cfg, cls, tm.textures)
-        if pattern:
-            patterned.append((t(f"short.{pattern.kind}"), cls))
-        elif tc.role == "object" and (cfg.shape(cls) or tc.shape):
-            rest.append((t(f"short.{cfg.shape(cls) or 'dot'}"), cls))
-        elif tc.role == "object":
-            rest.append((t("short.ridge"), cls))
+        slanted = "_slanted" if pattern and pattern.kind == "lines" and pattern.angle_deg % 90 else ""
+        surface = t(f"short.{pattern.kind}{slanted}") if pattern else t("short.smooth")
+        if tc.role == "object":
+            shape = cfg.shape(cls) or ("dot" if tc.shape else "ridge")
+            rest.append((t("short.dome" if shape == "dot" and tc.profile == "dome" else f"short.{shape}"), cls))
         elif tc.height_mm < 0:
             rest.append((t("short.hollow"), cls))
         elif tc.height_mm == 0:
             flat.append((t("short.flat"), cls))
         else:
-            smooth.append(cls)
-    smooth.sort(key=lambda c: -cfg.classes[c].height_mm)
-    heights = sorted({cfg.classes[c].height_mm for c in smooth}, reverse=True)
-    raised = [(t(f"short.smooth_{min(heights.index(cfg.classes[c].height_mm), 2)}"), c) for c in smooth]
-    return [t("short.line", feel=feel_, label=cfg.classes[c].legend_label)
-            for feel_, c in flat + patterned + raised + rest]
+            raised.append((tc.height_mm, t("short.level", level=t(f"short.{level[tc.height_mm]}"), surface=surface), cls))
+    raised.sort(key=lambda r: r[0])
+    lines = [t("short.line", feel=feel_, label=cfg.classes[c].legend_label) for feel_, c in
+             [*flat, *((f, c) for _, f, c in raised), *rest]]
+    top = {c for c in classes if cfg.classes[c].role == "terrain" and heights and cfg.classes[c].height_mm == heights[-1]}
+    if len(heights) == 2 and top <= BLOCKS:
+        lines.append(t("short.high_blocks"))
+    return lines
 
 
 def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],

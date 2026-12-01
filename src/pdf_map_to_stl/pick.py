@@ -22,6 +22,7 @@ from . import i18n
 from .config import load_config
 from .geo import GeoPoint
 from .model3d import margins
+from .pipeline import short_name
 from .scene import PT_TO_MM, read_map_scale
 
 PREVIEW_LONG_SIDE_PX = 2400
@@ -57,8 +58,12 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         png = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False).tobytes("png")
         pages = len(doc)
     by_details = _margins_by_details()
+    lang = i18n.language()
+    cfg = load_config()
+    i18n.set_language(lang)
     return {
         "pdf": str(pdf),
+        "name": short_name(pdf.stem, cfg.title_skip),  # the Braille title, if none is typed
         "page": page_number,
         "pages": pages,
         "width_mm": round(r.width * PT_TO_MM, 2),

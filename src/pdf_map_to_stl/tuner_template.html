@@ -147,6 +147,13 @@
       <button type="button" class="help" aria-expanded="false" aria-controls="tipSymbols">?</button><span class="tip" id="tipSymbols" data-t="f_symbols_help" hidden></span>
     </div>
 
+    <div class="fields" id="smallBox">
+      <label class="wide" for="joinSmall" data-t="join_small"></label>
+      <span></span><input id="joinSmall" type="number" min="0" max="20" step="0.5" aria-describedby="joinSmallTip">
+      <input id="joinSmall-range" type="range" min="0" max="20" step="0.5" data-t-aria="join_small_aria">
+      <span class="meta" id="joinSmallTip" data-t="join_small_help"></span>
+    </div>
+
     <h2 id="baseTitle" data-t="base_title"></h2>
     <div id="base"></div>
 
@@ -243,6 +250,7 @@ const keyOf = k => JSON.stringify(["kind", "rgb", "width_mm", "dot_mm", "pitch_m
   .map(f => [f, typeof k[f] === "number" ? Number(k[f].toFixed(3)) : k[f]]));
 const initial = {
   base: MODEL.base_mm,
+  join_small: MODEL.join_small_mm || 0,
   features: { ...MODEL.features },
   known: Object.fromEntries(MODEL.known.map(({ class: c, ...k }) => [keyOf(k), c])),
   classes: Object.fromEntries(CLASSES.map(c => [c.class,
@@ -251,7 +259,7 @@ const initial = {
 };
 // Saved values belong to the build they started from: after a rebuild with other values,
 // old browser-saved values must not silently override the new ones.
-const STORE_KEY = "pdf-map-to-stl:tuner2:" + MODEL.pdf + ":" + JSON.stringify(initial);
+const STORE_KEY = "pdf-map-to-stl:tuner3:" + MODEL.pdf + ":" + JSON.stringify(initial);
 let state = structuredClone(initial);
 try {
   const saved = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -306,7 +314,7 @@ const TEX_THICK = Object.fromEntries(TEXTURES.map(t => [t.on, t.height_mm - t.z0
 function areaHeight(cls, v) {
   const h = v.heights[cls], th = TEX_THICK[cls];
   if (!MODEL.heights_include_texture || !th || v.hidden[cls + " texture"]) return h;
-  return h >= 0 ? Math.max(h - Math.min(th, h), 0) : h - th;
+  return h >= 0 ? Math.max(h - Math.min(th, h), 0) : h;
 }
 
 // ---------------------------------------------------------------- one labelled group per layer
@@ -489,6 +497,16 @@ function buildForm() {
     $(id).addEventListener("change", e => { state.features[k] = e.target.checked; changed(); });
   }
   baseRow();
+  const setSmall = (v, quiet) => {
+    v = Math.min(20, Math.max(0, Number(v) || 0));
+    $("joinSmall").value = $("joinSmall-range").value = state.join_small = v;
+    $("joinSmall-range").setAttribute("aria-valuetext", T("millimetres", { v: fmt(v) }));
+    if (!quiet) changed();
+  };
+  setters.__small = setSmall;
+  setSmall(state.join_small, true);
+  $("joinSmall").addEventListener("change", e => setSmall(e.target.value));
+  $("joinSmall-range").addEventListener("input", e => setSmall(e.target.value));
   const ordered = [...CLASSES].sort((a, b) => (b.on_model - a.on_model) || (a.height_mm - b.height_mm));
   for (const c of ordered) rows[c.class] = classRow(c);
   const checks = $("checks");
@@ -549,6 +567,7 @@ function rebuildList() {
     if (state.features[k] !== initial.features[k]) out.push(`${text} ${state.features[k] ? T("on") : T("off")}`);
   const told = k => JSON.stringify(Object.entries(k).sort());
   if (told(state.known) !== told(initial.known)) out.push(T("change_known"));
+  if (state.join_small !== initial.join_small) out.push(T("change_small", { v: fmt(state.join_small) }));
   for (const c of CLASSES) {
     const s = state.classes[c.class], i = initial.classes[c.class];
     if (s.enabled !== i.enabled && (c.role === "terrain" || !c.on_model)) out.push(`${c.label} ${s.enabled ? T("on") : T("off")}`);
@@ -588,7 +607,8 @@ function changed(quiet) {
 function toml() {
   const lines = [T("toml_header", { pdf: MODEL.pdf }), T("toml_apply", { command: MODEL.command }), "",
     "[output]", `base_mm = ${state.base}`, "", "[features]",
-    `textures = ${state.features.textures}`, `standard_symbols = ${state.features.standard_symbols}`];
+    `textures = ${state.features.textures}`, `standard_symbols = ${state.features.standard_symbols}`,
+    "", "[generalize]", `join_small_mm = ${state.join_small}`];
   for (const c of CLASSES) {
     const s = state.classes[c.class];
     lines.push("", `[class.${c.class}]`, `enabled = ${s.enabled}`, `height_mm = ${s.height}`);
@@ -624,6 +644,7 @@ $("reset").addEventListener("click", () => {
   state = structuredClone(initial);
   symbolRows.forEach(sync => sync());
   setters.__base(initial.base, true);
+  setters.__small(initial.join_small, true);
   $("fTextures").checked = state.features.textures; $("fSymbols").checked = state.features.standard_symbols;
   for (const c of CLASSES) {
     setters[c.class](initial.classes[c.class].height, true);

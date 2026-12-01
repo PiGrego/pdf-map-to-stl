@@ -75,7 +75,9 @@
   <main>
     <div id="appBar" hidden>
       <label><span data-t="app_map"></span> <select id="appMap"></select></label>
-      <p class="hint" id="appDrop" data-t="app_drop"></p>
+      <div id="addBox"><button type="button" id="addMap" data-t="app_add"></button>
+        <input type="file" id="addFile" accept=".pdf,application/pdf" hidden></div>
+      <label id="nameBox"><span data-t="app_name"></span> <input type="text" id="plateName"></label>
     </div>
     <h1 data-t="heading"></h1>
     <fieldset id="presetBox" hidden>
@@ -577,13 +579,13 @@ function setPreset(v) {
   update();
 }
 function pageState() {
-  return { mapCentre: $("mapCentre").value, mode, preset: preset(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
+  return { mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
     tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
     slopes: $("slopes").checked, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
     geo: geo.map(g => ({ x: g.x, y: g.y, text: g.text, me: !!g.me })) };
 }
 function restoreState(st) {
-  for (const id of ["mapCentre", "plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
+  for (const id of ["mapCentre", "plateName", "plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
   if (st.lang && PAGE.languages[st.lang]) $("lang").value = st.lang;
   $("slopes").checked = !!st.slopes;
   for (const [id, on] of Object.entries(st.details || {})) if ($(id)) $(id).checked = on;
@@ -597,7 +599,7 @@ function restoreState(st) {
 }
 function buildOptions() {
   const M = Number($("mscale").value);
-  const o = { mode, preset: preset(), crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
+  const o = { mode, preset: preset(), name: $("plateName").value.trim(), crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
                qr: $("dQr").checked, edge: $("dEdge").checked }, geo: [] };
   if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; o.scale = s.N; } }
@@ -682,12 +684,14 @@ function stale() {  // something changed on the page: the plate on it is no long
   showBuilt(null);
   $("buildStatus").textContent = "";
 }
-function showBuilt(job) {
+function showBuilt(job, readable = true) {  // a map that cannot be read: only "Adjust", no plate to look at or to save
   built = job;
-  $("resultBox").hidden = $("flip").hidden = !job;
+  $("resultBox").hidden = !job;
+  $("saveBtn").hidden = !readable;
+  $("flip").hidden = !job || !readable;
   $("saveStatus").textContent = $("buildProgress").textContent = "";
-  if (job) $("preview").src = `/api/preview?job=${job}&t=${APP.token}`;
-  showPlate(!!job);
+  if (job && readable) $("preview").src = `/api/preview?job=${job}&t=${APP.token}`;
+  showPlate(!!job && readable);
 }
 function showPlate(on) {
   $("preview").hidden = !on;
@@ -702,7 +706,7 @@ function onePage() {  // the things that matter first; all the others in "Other 
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
   main.prepend(document.querySelector("main > h1"));
   $("buildSection").after(more);
-  more.querySelector("summary").after($("appDrop"), $("shapeBox"), $("fixedBox"), $("howto"), $("drawRow"), $("crop"),
+  more.querySelector("summary").after($("addBox"), $("nameBox"), $("shapeBox"), $("fixedBox"), $("howto"), $("drawRow"), $("crop"),
     $("detailsTitle"), $("detailsBox"));
   if (!PAGE.map_scale) $("buildSection").before($("scaleBox"));
   $("stageBar").hidden = false;
@@ -723,9 +727,25 @@ if (APP) {
     const o = document.createElement("option"); o.value = m.id; o.textContent = m.name; o.selected = m.id === APP.map;
     $("appMap").appendChild(o);
   }
-  $("appMap").addEventListener("change", e => {
-    location.href = `/zona?map=${encodeURIComponent(e.target.value)}&t=${APP.token}`;
+  // With the keyboard the arrows only go through the list: the map opens with Enter, or on
+  // leaving the list. Then the focus goes on from there, not from the top of the page.
+  const openMap = id => {
+    try { sessionStorage.setItem("pdf-map-to-stl:focus", "1"); } catch (e) { /* not kept: from the top */ }
+    location.href = `/zona?map=${encodeURIComponent(id)}&t=${APP.token}`;
+  };
+  let browsing = false;
+  $("appMap").addEventListener("keydown", e => {
+    if (e.key === "Enter" && e.target.value !== APP.map) { e.preventDefault(); openMap(e.target.value); } else if (!["Tab", "Shift"].includes(e.key)) browsing = true;
   });
+  $("appMap").addEventListener("pointerdown", () => { browsing = false; });
+  $("appMap").addEventListener("change", e => { if (!browsing && e.target.value !== APP.map) openMap(e.target.value); });
+  $("appMap").addEventListener("blur", e => { if (e.target.value !== APP.map) openMap(e.target.value); });
+  try {
+    if (sessionStorage.getItem("pdf-map-to-stl:focus")) document.querySelector("input[name=preset]:checked").focus();
+    sessionStorage.removeItem("pdf-map-to-stl:focus");
+  } catch (e) { /* not kept */ }
+  $("plateName").placeholder = PAGE.name;
+  $("plateName").addEventListener("input", () => stale());
   if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "simple"); }
   $("buildBtn").addEventListener("click", async () => {
     const status = $("buildStatus"), btn = $("buildBtn");
@@ -739,9 +759,9 @@ if (APP) {
     try {
       const { job } = await api("/api/build", { map: APP.map, options: buildOptions(), state: pageState() });
       const done = await follow(job);
-      if (edits === from) showBuilt(job);
+      if (edits === from) showBuilt(job, done.readable);
       $("buildProgress").textContent = "";
-      status.textContent = T(edits !== from ? "build_again" : done.unknown ? "done_unknown" : "done");
+      status.textContent = T(edits !== from ? "build_again" : !done.readable ? "unreadable" : done.unknown ? "done_unknown" : "done");
     } catch (e) {
       $("buildProgress").textContent = "";
       status.textContent = T("build_failed", { text: e.message });
@@ -759,17 +779,23 @@ if (APP) {
     } catch (e) { status.textContent = T("save_failed", { text: e.message }); }
   });
   // The other window built the plate again: its picture and its files take the place of the first.
-  new BroadcastChannel("pdf-map-to-stl").addEventListener("message", e => {
+  new BroadcastChannel("pdf-map-to-stl").addEventListener("message", async e => {
     if (!built || e.data.from !== built) return;
-    showBuilt(e.data.job);
-    $("buildStatus").textContent = T("updated");
+    const j = await api(`/api/job?id=${e.data.job}`);
+    showBuilt(e.data.job, j.readable);
+    $("buildStatus").textContent = T(j.readable ? "updated" : "unreadable");
   });
   // A PDF dropped on the page joins the list of maps and opens.
   document.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("dragging"); });
   document.addEventListener("dragleave", () => document.body.classList.remove("dragging"));
-  document.addEventListener("drop", async e => {
+  document.addEventListener("drop", e => {
     e.preventDefault(); document.body.classList.remove("dragging");
-    const file = [...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name));
+    addMap([...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name)));
+  });
+  // Without a mouse: the button opens Windows' own window to choose a file.
+  $("addMap").addEventListener("click", () => $("addFile").click());
+  $("addFile").addEventListener("change", e => addMap(e.target.files[0]));
+  async function addMap(file) {
     if (!file) return;
     $("buildStatus").textContent = T("uploading");
     try {
@@ -777,9 +803,9 @@ if (APP) {
         headers: { "X-File-Name": encodeURIComponent(file.name) } });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || r.statusText);
-      location.href = `/zona?map=${encodeURIComponent(data.map)}&t=${APP.token}`;
+      openMap(data.map);
     } catch (err) { $("buildStatus").textContent = T("upload_failed", { text: err.message }); }
-  });
+  }
 }
 </script>
 </body>

@@ -74,19 +74,19 @@ def test_heights_include_the_texture_on_top():
     cfg = load_config()
     dots = Texture("dots", 3.0, 1.2, 0.5, name="dots")
     assert texture_levels(0.6, dots, cfg) == (0.1, 0.1, 0.6)  # open land: the dots end at 0.6 mm
-    assert texture_levels(-0.6, Texture("waves", 3.0, 0.8, 0.4), cfg) == pytest.approx((-1.0, -1.0, -0.6))
+    assert texture_levels(-0.6, Texture("waves", 3.0, 0.8, 0.4), cfg) == pytest.approx((-0.6, -0.6, -0.2))
     assert texture_levels(0.0, dots, cfg) is None  # flat and textured: no room for the texture
     old = load_config(overrides=["output.heights_include_texture=false"])
     assert texture_levels(0.6, dots, old) == (0.6, 0.6, 1.1)
     load_config()
 
 
-def test_the_default_model_is_3_45_mm_high_and_steps_by_0_5_mm():
+def test_the_default_model_is_3_mm_high_and_steps_by_0_6_mm():
     cfg = load_config()
     heights = {c: cfg.classes[c].height_mm for c in ("paved", "open_land", "forest", "forbidden", "building")}
-    assert heights == {"paved": 0.0, "open_land": 0.5, "forest": 1.0, "forbidden": 1.5, "building": 2.0}
-    assert cfg.base_mm + heights["building"] == pytest.approx(3.45)
-    assert cfg.classes["tree"].height_mm <= cfg.classes["barrier"].height_mm < heights["building"]
+    assert heights == {"paved": 0.0, "open_land": 0.6, "forest": 0.6, "forbidden": 1.2, "building": 1.2}
+    assert cfg.base_mm + heights["building"] == pytest.approx(3.0)
+    assert cfg.classes["tree"].height_mm == cfg.classes["barrier"].height_mm == heights["building"]
 
 
 def test_braille_dots_and_trees_are_rounded():

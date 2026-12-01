@@ -1,4 +1,5 @@
-# Profile: the simple plate. Streets, buildings, obstacles, portici, green and water; nothing else.
+# Profile: the simple plate. Streets, buildings, obstacles, portici, green, trees and water; nothing else.
+# Two heights: what is high (1.2 mm) is not a way through.
 # "Imagine being blind: do you need that much information?" (30 November 2026)
 # Use with: pdf-map-to-stl build MAP.pdf --settings simple, or "Simple" in the app.
 
@@ -7,7 +8,7 @@ title_scale = false
 
 [features]
 scale_bar = false
-second_north_symbol = false
+north_style = "line"
 
 [description]
 style = "short"
@@ -16,10 +17,8 @@ style = "short"
 coordinates_full_width = false  # two short lines beside the QR code: more room for the map
 
 [generalize]
-min_area_mm2 = 12.0
-
-[class.tree]
-enabled = false
+min_area_mm2 = 2.0  # a small obstacle is still one: it stays
+join_small_mm = 3.0  # green or portici smaller than 3 x 3 mm; the guides say 6 (docs/FONTI.md). A handle in "Adjust"
 
 [class.boulder]
 enabled = false
@@ -38,7 +37,6 @@ same_as = "open_land"
 
 [class.forbidden]
 label = { it = "ostacolo", en = "obstacle" }
-texture = "none"
 
 [class.barrier]
 same_as = "forbidden"
