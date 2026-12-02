@@ -234,10 +234,13 @@ def test_build_preview_adjust_and_update(context, app_url):
     q = _adjust(context, p)
     assert q.locator("h1").text_content() == "Regola"
     names = _tabs(q)
-    fields = names[:names.index("Aggiorna")]
+    first_pattern = next(i for i, n in enumerate(names) if n.startswith("Regola motivo e bordo: "))
+    fields, patterns = names[:first_pattern], names[first_pattern:names.index("Aggiorna")]
     assert all(", altezza in millimetri" in n or n.endswith((", texture", ", forma")) for n in fields)
     assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 14
-    assert names[names.index("Aggiorna") + 1] == "Altro" and len(names) < 30  # it was 76
+    assert all(n.startswith("Regola motivo e bordo: ") for n in patterns)  # at hand, not in "Other"
+    after = names[names.index("Aggiorna") + 1:]
+    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 34  # it was 76
     assert not [n for n in names if "3D view" in n]  # nothing in another language
     assert q.locator("#quick #appStatus").count() == 1 and q.locator("#fTextures").is_hidden() and q.locator("#download").is_hidden()
     green = q.get_by_label("verde, texture")
@@ -311,6 +314,7 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     # A pattern changed number by number, and a raised border, for the next Update.
     c = q.evaluate("() => CLASSES.find(c => c.role === 'terrain' && c.texture_def && c.on_model && "
                    "!state.classes[c.class].same_as).class")
+    assert q.locator(f"#quick #px-{c}").count() == 1  # at hand, not in "Other"
     q.click(f"#px-{c} > summary")
 
     def put(field, value):
@@ -331,6 +335,9 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     q.wait_for_function("u => location.href !== u", arg=first, timeout=180_000)
     q.wait_for_load_state("load")
     assert q.evaluate(f"() => CLASSES.find(c => c.class === '{c}').border_mm") == 1.2
+    q.wait_for_function("() => document.getElementById('appStatus').textContent.includes('pagina della mappa')")
+    with q.expect_event("close"):
+        q.click("#appClose")  # back to the map's page, which has updated itself
     p = _open(context, app_url)
     assert p.evaluate("() => document.getElementById('plateW').value") == "120"  # the map remembers
     assert p.evaluate("() => preset()") == "detailed"  # which plate too
