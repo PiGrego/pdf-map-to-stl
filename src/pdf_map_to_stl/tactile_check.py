@@ -27,7 +27,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import Config
-from .geometry import polygons
+from .geometry import areal, polygons
 from .model3d import TactileModel
 
 MAX_EXAMPLES = 8
@@ -88,7 +88,7 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
         for b in terrain[i + 1 :]:
             if abs(a.height_mm - b.height_mm) >= step or _texture_key(t, cfg, a.cls) != _texture_key(t, cfg, b.cls):
                 continue
-            edge = a.geom.boundary.intersection(b.geom.buffer(0.05))
+            edge = areal(a.geom).boundary.intersection(b.geom.buffer(0.05))  # a stray line has no edge to feel
             if edge.length > 1.0:
                 low_steps.append({
                     "a": a.cls, "b": b.cls, "step_mm": round(abs(a.height_mm - b.height_mm), 2),
