@@ -174,7 +174,12 @@ def narrow_note(cfg: Config, tm: TactileModel, cls: str) -> str:
     return out
 
 
-def position_lines(tm: TactileModel) -> list[str]:
+def _script(cfg: Config) -> str:
+    """How the short labels are written: "in Braille", or "in raised letters" if there is no Braille."""
+    return t("describe.in_braille" if cfg.letters.braille else "describe.in_letters")
+
+
+def position_lines(tm: TactileModel, cfg: Config) -> list[str]:
     """For the reader: where the position points are, on the plate and on Earth."""
     lines = []
     for p in tm.positions:
@@ -183,9 +188,10 @@ def position_lines(tm: TactileModel) -> list[str]:
     if lines:
         split = any(p.get("braille_lines", 1) > 1 for p in tm.positions)
         lines.append(t("describe.coordinates"))
-        lines.append(t("describe.coordinates_split" if split else "describe.coordinates_in_braille"))
+        lines.append(t("describe.coordinates_in_letters" if not cfg.letters.braille else
+                       "describe.coordinates_split" if split else "describe.coordinates_in_braille"))
     if tm.qr:
-        lines.append(t("describe.qr"))
+        lines.append(t("describe.qr", script=_script(cfg)))
     return lines
 
 
@@ -275,19 +281,21 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
         hold.append(t("describe.edge"))
     if any(lyr.role == "north" for lyr in tm.layers):
         style = cfg.features.north_style
-        hold.append(t(f"describe.north_{style}") if style != "symbol" else
+        hold.append(t(f"describe.north_{style}", script=_script(cfg)) if style != "symbol" else
                     t("describe.north_symbols" if cfg.features.second_north_symbol else "describe.north_symbol_one"))
     if tm.corner_mm:
         hold.append(t("describe.corner"))
     if tm.title:
         lines = tm.title_lines
         title = lines[0] if len(lines) == 1 else t("describe.then").join(f'"{s}"' for s in lines)
-        hold.append(t("describe.title", title=title, n=len(lines)))
+        hold.append(t("describe.title", title=title, n=len(lines), script=_script(cfg)))
+        if cfg.letters.show == "both":
+            hold.append(t("describe.title_letters"))
     if tm.scale_bar:
         b = tm.scale_bar
         where = t(f"bar.{b['where']}")
         ticks = t("describe.bar_ticks", metres=num(b["metres"] / b["divisions"])) if b["divisions"] > 1 else ""
-        hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks))
+        hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks, script=_script(cfg)))
     elif cfg.features.scale_bar and not cfg.map_scale:
         hold.append(t("describe.no_bar"))
     return hold
@@ -330,7 +338,7 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
         if overview:
             lines += ["", t("overview.heading")] + overview
     if tm.positions:
-        lines += ["", t("describe.where_heading")] + position_lines(tm)
+        lines += ["", t("describe.where_heading")] + position_lines(tm, cfg)
     if relief is not None:
         lines += ["", t("describe.slopes_heading")] + relief_lines(relief, cfg, tm)
     return "\n".join(lines) + "\n"

@@ -480,6 +480,41 @@ map, in the Braille code of the language (`output.language`): Italian Braille ha
 own cells for à è é ì ò ù and its question mark (dots 2-6). Dots are rounded domes, so
 the printed dot has no sharp tip (`dot_shape = "cone"`: the older cut cones).
 
+### `[letters]`: raised letters
+
+Most blind people do not read Braille: about 80 % in Italy, say the Italian guidelines (LVE,
+p. 81; docs/FONTI.md). The plates can be written in raised capitals too, or only in them.
+The capitals are strokes drawn after the LVE guidelines (p. 88): Verdana-like, 10 mm high,
+B with two bowls that part at once, E and F with a short middle bar, the leg of R where its
+bowl ends, M and W reaching half the height, more room between an I and a stem. An accented
+letter is written with an apostrophe (CITTA'). Never scaled with the map.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `show` | `"braille"` | what the plates are written in: `"braille"`; `"both"`, Braille and raised letters; `"letters"`, raised letters only. "Writing" on the first page of the app |
+| `height_mm` | `10` | of a capital. The sources do not agree: 10 mm (LVE, maps), at least 15 (ISO 24508), 16 to 51 on signs (ADA, USA) |
+| `stroke_mm` | `1.2` | width of the strokes; at most a quarter of the height |
+| `relief_mm` | `1.2` | how high they stand: a multiple of 0.6, and above the 0.8 mm of the American signs |
+| `gap_mm` | `3` | between two letters |
+| `stem_gap_mm` | `1.5` | more than that between an I and a letter with a stem, as in EDIFICI |
+| `space_mm` | `8` | between two words |
+| `line_spacing_mm` | `14` | from a line to the next |
+| `legend_max_width_mm` | `170` | `"both"`: where the legend would be wider (a 180 mm printer bed), each name's letters go under its Braille instead of at its right |
+
+What is written in letters:
+
+| | Braille | Both | Letters |
+|---|---|---|---|
+| title (name of the map) | Braille | Braille, and the name in letters at its right (under it if it does not fit) | letters, with the scale |
+| legend | Braille | Braille, and the letters at its right | letters |
+| coordinates, "qr", the n of the arrow, the scale bar's distance | Braille | Braille | letters |
+
+With both, the short labels stay in Braille: there is room for one writing. A 10 mm line takes
+3.5 mm more of the top margin than one of Braille: on a plate of fixed size the map is that much
+shorter (9 mm on the detailed plate, whose Braille title with the scale leaves no room beside it).
+The letters can be printed in another colour from the plate, like the QR code, for readers
+with some sight.
+
 ### `[[symbol]]` rules
 
 Which PDF paint operation becomes which class. These belong in the config file, not in

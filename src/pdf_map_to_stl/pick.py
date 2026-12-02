@@ -21,6 +21,7 @@ import pymupdf
 from . import i18n
 from .config import load_config
 from .geo import GeoPoint
+from .letters import SHOW as LETTERS_SHOW
 from .model3d import margins
 from .pipeline import short_name
 from .scene import PT_TO_MM, read_map_scale
@@ -32,19 +33,21 @@ A_POINT = (GeoPoint(0.0, 0.0, 44.0, 11.0),)
 
 def _margins_by_details() -> dict[str, dict[str, list[float]]]:
     """The usual top and bottom margins (mm) of the detailed and of the simple plate, for
-    each choice of what is on it besides the map: key "TNBPQ" with 1 or 0 for the Braille
-    title, the north symbols, the scale bar, a position point and its QR code. The page
-    uses them to size a fixed plate's window."""
+    each choice of what is on it besides the map: key "TNBPQ" with 1 or 0 for the
+    title, the north symbols, the scale bar, a position point and its QR code. With raised
+    letters, the same under "simple both", "simple letters"... The page uses them to size a
+    fixed plate's window."""
     lang = i18n.language()  # chosen by the caller (--lang); loading the config would reset it
     out = {}
     for preset, settings in (("detailed", ()), ("simple", ("simple",))):
         cfg = load_config(settings=settings)
-        out[preset] = {}
-        for title, north, bar, point, qr in product((1, 0), repeat=5):
-            c = replace(cfg, features=replace(cfg.features, north_symbol=bool(north), scale_bar=bool(bar)),
-                        position=replace(cfg.position, qr=bool(qr)))
-            m = margins(c, MARGIN_WIDTH_MM, "title" if title else "", A_POINT if point else (), metres_per_mm=1.0)
-            out[preset][f"{title}{north}{bar}{point}{qr}"] = [round(m.top, 2), round(m.bottom, 2)]
+        for show in LETTERS_SHOW:
+            by = out[preset if show == "braille" else f"{preset} {show}"] = {}
+            for title, north, bar, point, qr in product((1, 0), repeat=5):
+                c = replace(cfg, features=replace(cfg.features, north_symbol=bool(north), scale_bar=bool(bar)),
+                            position=replace(cfg.position, qr=bool(qr)), letters=replace(cfg.letters, show=show))
+                m = margins(c, MARGIN_WIDTH_MM, "title" if title else "", A_POINT if point else (), metres_per_mm=1.0)
+                by[f"{title}{north}{bar}{point}{qr}"] = [round(m.top, 2), round(m.bottom, 2)]
     i18n.set_language(lang)
     return out
 

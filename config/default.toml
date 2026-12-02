@@ -223,6 +223,21 @@ cell_spacing_mm = 6.0
 line_spacing_mm = 10.0
 dot_shape = "dome"        # "dome": rounded, no sharp tip when printed; "cone": a cut cone (the older shape)
 
+# ---------------------------------------------------------------- raised letters
+# Most blind people do not read Braille. The plates can be written in raised capitals too, or
+# only in them. Sizes: the Italian guidelines (LVE) say 10 mm for maps, ISO 24508 at least 15,
+# the American signs 16 (docs/FONTI.md). Never scaled with the map.
+[letters]
+show = "braille"          # "braille", "both" or "letters" (the choice "Writing" in the app)
+height_mm = 10.0          # of a capital
+stroke_mm = 1.2
+relief_mm = 1.2           # how high they stand
+gap_mm = 3.0              # between two letters
+stem_gap_mm = 1.5         # more than that, between an I and a letter with a stem (as in EDIFICI)
+space_mm = 8.0            # between two words
+line_spacing_mm = 14.0    # from a line to the next
+legend_max_width_mm = 170 # "both": where the legend would be wider, the letters go under the Braille
+
 # ---------------------------------------------------------------- texture library
 # Raised patterns a class can use by name (texture = "dots"), or "none".
 # kind: "dots" | "rings" | "lines" (straight ridges) | "waves" (wavy ridges).
@@ -286,7 +301,7 @@ role = "terrain"
 colour = [245, 220, 196]
 height_mm = 0.0
 texture = "none"
-label = { it = "pavimentato", en = "paved" }
+label = { it = "strada", en = "street" }
 [class.open_land]                   # guidebook: grass, open land (dots)
 role = "terrain"
 colour = [254, 191, 80]

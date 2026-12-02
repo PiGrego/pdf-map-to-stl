@@ -42,7 +42,7 @@ from .model3d import (
 @dataclass
 class Part:
     name: str
-    kind: str  # base | terrain | object | texture | north | frame | braille
+    kind: str  # base | terrain | object | texture | north | frame | braille | letters
     solid: Manifold
     z_top_mm: float  # highest point above the table
     note: str = ""
@@ -115,7 +115,7 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
             parts.append(Part(layer.cls.replace(" ", "_"), "texture", solid, base_z + layer.height_mm,
                               t("parts.texture", cls=layer.on)))
 
-    notes = {"north": t("parts.north"), "frame": t("parts.frame"), "edge": t("parts.edge"),
+    notes = {"letters": t("parts.letters"), "north": t("parts.north"), "frame": t("parts.frame"), "edge": t("parts.edge"),
              "scale_bar": t("parts.scale_bar", label=tm.scale_bar.get("label", "")),
              "qr": t("parts.qr"), "qr_frame": t("parts.qr_frame")}
     for layer in (lyr for lyr in tm.layers if lyr.role in notes):

@@ -3,12 +3,12 @@
 
 import pytest
 from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
-from shapely.geometry import Point, box
+from shapely.geometry import GeometryCollection, LineString, MultiPolygon, Point, box
 
 from pdf_map_to_stl.config import Texture, load_config
 from pdf_map_to_stl.generalize import generalize
 from pdf_map_to_stl.legend import build_legend, classes_in_model
-from pdf_map_to_stl.model3d import Layer, TactileModel, build_solid, texture_geometry
+from pdf_map_to_stl.model3d import Layer, TactileModel, _clip_layer, build_solid, texture_geometry
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.tactile_check import check_model
 
@@ -45,6 +45,22 @@ def test_check_flags_touching_areas_that_feel_the_same(cfg):
                Layer("building", "terrain", 0.3, box(30, 0, 60, 40))])
     pairs = check_model(t, cfg).summary["low_steps"]["pairs"]
     assert [(p["a"], p["b"]) for p in pairs] == [("paved", "building")]
+
+
+def test_a_line_left_by_the_cut_to_the_plate_does_not_stop_the_build():
+    # A piece that only touches the plate's edge from outside leaves a line when the layer is
+    # cut to the plate. With smooth green and smooth portici, equally high and side by side,
+    # that line stopped the build (2 December 2026). The cut keeps only areas, and the check
+    # copes with a line anyway; the two areas are still told to feel the same.
+    cfg = load_config(overrides=("class.open_land.texture=none", "class.canopy.texture=none"))
+    plate = box(0, 0, 60, 40)
+    green = Layer("open_land", "terrain", 0.6, box(0, 0, 30, 40))
+    portici = _clip_layer(Layer("canopy", "terrain", 0.6, MultiPolygon([box(30, 0, 50, 40), box(60, 10, 62, 20)])), plate)
+    assert portici.geom.geom_type in ("Polygon", "MultiPolygon")
+    with_line = Layer("canopy", "terrain", 0.6, GeometryCollection([box(30, 0, 50, 40), LineString([(60, 10), (60, 20)])]))
+    for canopy in (portici, with_line):
+        pairs = check_model(model([green, canopy]), cfg).summary["low_steps"]["pairs"]
+        assert [(p["a"], p["b"]) for p in pairs] == [("open_land", "canopy")]
 
 
 def test_a_texture_makes_equal_heights_distinguishable(cfg):

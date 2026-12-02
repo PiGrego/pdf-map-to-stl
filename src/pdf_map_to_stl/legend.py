@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from dataclasses import dataclass
 
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
 
-from . import braille
+from . import braille, letters
 from .compose import Classified
 from .config import Config, Texture
 from .geo import pins
@@ -40,6 +41,7 @@ SWATCH_W_MM = 16.0
 SWATCH_H_MM = 10.0
 LABEL_GAP_MM = 6.0
 COLUMN_GAP_MM = 8.0
+STACK_GAP_MM = 3.0  # a name in Braille and, under it, in raised letters
 FRAME_MM = 0.8  # width of the frame around flat samples
 FRAME_HEIGHT_MM = 0.6
 DEFAULT_TITLE = None  # the word for "legend" in the build's language (locales: legend.title)
@@ -94,30 +96,31 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     texture the reader finds on that map: none if no piece of the class has one there."""
     if title is None:
         title = t("legend.title")
-    spec = cfg.braille
+    spec, let = cfg.braille, cfg.letters
     labels = [cfg.classes[c].legend_label for c in classes]
     if you:  # "you are here" is the first thing of the legend (docs/FONTI.md)
         labels = [t("legend.you"), *labels]
-    label_w = max([braille.width_mm(s, spec) for s in labels] + [0.0])
-    entry_w = SWATCH_W_MM + LABEL_GAP_MM + label_w
-    row_h = max(SWATCH_H_MM, spec.cell_height_mm) + 5.0
-
-    title_lines, title_h, n_cols, n_rows = _layout(len(labels), cfg, title)
-    w = 2 * EDGE_PAD_MM + n_cols * entry_w + (n_cols - 1) * COLUMN_GAP_MM
-    w = max(w, 2 * EDGE_PAD_MM + max([braille.width_mm(s, spec) for s in title_lines] + [0.0]))
-    h = 2 * EDGE_PAD_MM + title_h + n_rows * row_h
+    lay = _layout(labels, cfg, title)
+    w, h = lay.width, lay.height
 
     dots: list[tuple[float, float]] = []
-    for i, line in enumerate(title_lines):
+    raised = []
+    for i, line in enumerate(lay.title_lines if let.braille else []):
         dots += braille.dot_centres(line, spec, EDGE_PAD_MM, h - EDGE_PAD_MM - i * spec.line_spacing_mm)
+    for i, line in enumerate(lay.title_letters):
+        raised.append(letters.shape(line, let, lay.title_letters_x, h - EDGE_PAD_MM - lay.title_letters_down - i * let.line_spacing_mm))
 
     samples: dict[str, list] = defaultdict(list)
     frames = []
     for i, (cls, label) in enumerate(zip([None, *classes] if you else classes, labels)):
-        row, col = divmod(i, n_cols)  # reading order: left to right, then the next row
-        x0 = EDGE_PAD_MM + col * (entry_w + COLUMN_GAP_MM)
-        cy = h - EDGE_PAD_MM - title_h - (row + 0.5) * row_h
-        dots += braille.dot_centres(label, spec, x0 + SWATCH_W_MM + LABEL_GAP_MM, cy + spec.cell_height_mm / 2)
+        row, col = divmod(i, lay.cols)  # reading order: left to right, then the next row
+        x0 = EDGE_PAD_MM + col * (lay.entry_w + COLUMN_GAP_MM)
+        cy = h - EDGE_PAD_MM - lay.title_h - (row + 0.5) * lay.row_h
+        x_label, up = x0 + SWATCH_W_MM + LABEL_GAP_MM, lay.stack_h / 2  # stacked: the Braille, and the letters under it
+        if let.braille:
+            dots += braille.dot_centres(label, spec, x_label, cy + (up or spec.cell_height_mm / 2))
+        if let.letters:
+            raised.append(letters.shape(label, let, x_label + lay.letters_dx, cy + let.height_mm / (1 if up else 2) - up))
         if cls is None:
             here = (x0 + SWATCH_W_MM / 2, cy)
             continue
@@ -152,20 +155,69 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     r = spec.dot_diameter_mm / 2
     if dots:
         layers.append(Layer("braille", "braille", spec.dot_height_mm, unary_union([Point(p).buffer(r, 8) for p in dots])))
+    if raised:
+        layers.append(Layer("letters", "letters", let.relief_mm, unary_union(raised)))
     plate = box(0, 0, w, h)
-    return TactileModel(w, h, cfg.base_mm, 1.0, layers, plate, (0.0, 0.0, w, h), dots, spec, " / ".join(title_lines), 0.0)
+    return TactileModel(w, h, cfg.base_mm, 1.0, layers, plate, (0.0, 0.0, w, h), dots, spec, " / ".join(lay.title_lines), 0.0,
+                        letters=[*lay.title_letters, *map(letters.to_letters, labels)] if let.letters else [])
 
 
-def _layout(n: int, cfg: Config, title: str) -> tuple[list[str], float, int, int]:
-    """Title lines, title block height, columns and rows of a legend with n entries."""
-    spec = cfg.braille
-    row_h = max(SWATCH_H_MM, spec.cell_height_mm) + 5.0
+@dataclass
+class Layout:
+    """Where the parts of the legend plate are, in mm."""
+
+    title_lines: list[str]  # as text, and in Braille
+    title_letters: list[str]  # in raised letters
+    title_letters_x: float
+    title_letters_down: float  # from the top of the title
+    title_h: float  # with the space under it
+    cols: int
+    rows: int
+    row_h: float
+    entry_w: float
+    letters_dx: float  # the letters of an entry, right of where its name starts
+    stack_h: float  # Braille and letters one under the other; 0 = side by side
+    width: float
+    height: float
+
+
+def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
+    """The legend of these names. In Braille and in letters, a name's letters are at the right
+    of its Braille, or under it where the plate would be wider than ``letters.legend_max_width_mm``."""
+    spec, let = cfg.braille, cfg.letters
     title_lines = braille.wrap(title, 40) if title else []
-    title_h = (len(title_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm + 5.0 if title_lines else 0.0
+    braille_w = max([braille.width_mm(s, spec) for s in labels] + [0.0]) if let.braille else 0.0
+    letters_w = max([letters.width_mm(s, let) for s in labels] + [0.0]) if let.letters else 0.0
+    both = let.braille and let.letters
+    beside = braille_w + LABEL_GAP_MM + letters_w
+    stacked = both and 2 * EDGE_PAD_MM + SWATCH_W_MM + LABEL_GAP_MM + beside > let.legend_max_width_mm
+    stack_h = spec.cell_height_mm + STACK_GAP_MM + let.height_mm if stacked else 0.0
+    letters_dx = braille_w + LABEL_GAP_MM if both and not stacked else 0.0
+    entry_w = SWATCH_W_MM + LABEL_GAP_MM + (beside if both and not stacked else max(braille_w, letters_w))
+    row_h = max(SWATCH_H_MM, spec.cell_height_mm, let.height_mm if let.letters else 0.0, stack_h) + 5.0
+
+    title_w = title_h = 0.0
+    if title_lines and let.braille:
+        title_w = max(braille.width_mm(s, spec) for s in title_lines)
+        title_h = (len(title_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm
+    title_letters, x, down = [], EDGE_PAD_MM, 0.0
+    if title and let.letters:
+        column = EDGE_PAD_MM + SWATCH_W_MM + LABEL_GAP_MM + letters_dx  # where the letters of the entries start
+        if letters_dx and EDGE_PAD_MM + title_w + LABEL_GAP_MM <= column:
+            x = column
+        elif title_h:
+            down = title_h + STACK_GAP_MM
+        title_letters = letters.wrap(title, let.legend_max_width_mm - EDGE_PAD_MM - x, let)
+        title_h = max(title_h, down + let.block_height_mm(len(title_letters)))
+        title_w = max([title_w, *(x - EDGE_PAD_MM + letters.width_mm(s, let) for s in title_letters)])
+    title_h += 5.0 if title_h else 0.0
+
     fit_rows = max(1, int((cfg.legend_max_height_mm - 2 * EDGE_PAD_MM - title_h) // row_h))
-    n_cols = max(1, math.ceil(n / fit_rows))
-    n_rows = math.ceil(n / n_cols) if n else 0
-    return title_lines, title_h, n_cols, n_rows
+    cols = max(1, math.ceil(len(labels) / fit_rows))
+    rows = math.ceil(len(labels) / cols) if labels else 0
+    width = 2 * EDGE_PAD_MM + max(cols * entry_w + (cols - 1) * COLUMN_GAP_MM, title_w)
+    height = 2 * EDGE_PAD_MM + title_h + rows * row_h
+    return Layout(title_lines, title_letters, x, down, title_h, cols, rows, row_h, entry_w, letters_dx, stack_h, width, height)
 
 
 def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
@@ -195,18 +247,19 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
 
 
 def legend_text(classes: list[str], cfg: Config, tm: TactileModel, sources: dict[str, set[str]] | None = None) -> str:
-    n_cols = _layout(len(classes), cfg, tm.title)[2]
+    n_cols = _layout([cfg.classes[c].legend_label for c in classes], cfg, tm.title).cols
     lines = [
         t("legend.heading", title=tm.plain_title or t("describe.untitled")),
         "",
         t("legend.plate", w=num(tm.width_mm, ".0f"), h=num(tm.height_mm, ".0f"), base=num(tm.base_mm)),
-        t("legend.reading", order=t("legend.order_rows") if n_cols > 1 else t("legend.order_column")),
+        t("legend.reading", order=t("legend.order_rows") if n_cols > 1 else t("legend.order_column"),
+          script=t(f"describe.in_{cfg.letters.show}")),
         "",
         t("legend.entries"),
     ]
     for cls in classes:
         tc = cfg.classes[cls]
-        line = t("legend.entry", label=tc.legend_label, feel=feel(cfg, cls))
+        line = t("legend.entry_letters" if cfg.letters.letters else "legend.entry", label=tc.legend_label, feel=feel(cfg, cls))
         if sources and sources.get(cls):
             line += t("legend.sources", list="; ".join(sorted(sources[cls])))
         lines.append(line)

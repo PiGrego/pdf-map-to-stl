@@ -86,6 +86,7 @@ each step to a `progress` callback.
 | `size.py` | suggested print size from the map's details and scale | `suggest_size` |
 | `generalize.py` | tactile simplification and optional smoothing of the layers | `generalize` |
 | `braille.py` | text → Braille cells → dot positions in mm | `to_cells`, `dot_centres` |
+| `letters.py` | text → raised capitals in mm, drawn as strokes (no font needed) | `shape`, `width_mm`, `wrap` |
 | `legend.py` | the tactile legend plate and its text | `build_legend`, `classes_in_map` |
 | `parts.py` | one STL per layer for slicers, with a README | `build_parts`, `write_parts` |
 | `tactile_check.py` | readability-by-touch checks | `check_model` |
