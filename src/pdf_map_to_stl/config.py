@@ -30,6 +30,8 @@ from shapely.geometry import LineString, Point
 
 from . import i18n
 from .braille import BrailleSpec
+from .letters import SHOW as LETTERS_SHOW
+from .letters import LetterSpec
 from .scene import PT_TO_MM, Primitive
 
 DOT_TOLERANCE = 0.15
@@ -461,6 +463,7 @@ class Config:
     rules: list[SymbolRule] = field(default_factory=list)
     tactile: TactileRules = field(default_factory=TactileRules)
     braille: BrailleSpec = field(default_factory=BrailleSpec)
+    letters: LetterSpec = field(default_factory=LetterSpec)
     features: Features = field(default_factory=Features)
     smoothing: Smoothing = field(default_factory=Smoothing)
     generalize: Generalize = field(default_factory=Generalize)
@@ -658,7 +661,7 @@ def _section(kind, d: dict, name: str):
 
 
 TOP_SECTIONS = ("output", "size", "position", "scale_bar", "relief", "features", "smoothing", "generalize", "tactile", "validate",
-                "recognition", "braille", "description", "app", "texture", "class", "symbol")
+                "recognition", "braille", "letters", "description", "app", "texture", "class", "symbol")
 
 
 def from_dict(data: dict, sources: list[str] | None = None) -> Config:
@@ -721,6 +724,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         rules=rules,
         tactile=_section(TactileRules, data.get("tactile", {}), "tactile"),
         braille=_braille(data.get("braille", {})),
+        letters=_letters(data.get("letters", {})),
         features=_features(data.get("features", {})),
         smoothing=smoothing,
         generalize=generalize_rules,
@@ -821,6 +825,17 @@ def _braille(d: dict) -> BrailleSpec:
     spec = _section(BrailleSpec, d, "braille")
     if spec.dot_shape not in DOT_SHAPES:
         raise ValueError(f"braille.dot_shape must be one of {DOT_SHAPES}, not {spec.dot_shape!r}")
+    return spec
+
+
+def _letters(d: dict) -> LetterSpec:
+    spec = _section(LetterSpec, d, "letters")
+    if spec.show not in LETTERS_SHOW:
+        raise ValueError(f"letters.show must be one of {LETTERS_SHOW}, not {spec.show!r}")
+    if not 0 < spec.stroke_mm <= spec.height_mm / 4 or spec.relief_mm <= 0:
+        raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
+    if min(spec.gap_mm, spec.stem_gap_mm, spec.space_mm) < 0 or spec.line_spacing_mm < spec.height_mm:
+        raise ValueError("letters: the gaps are not negative, line_spacing_mm is at least height_mm")
     return spec
 
 
@@ -974,6 +989,7 @@ def settings_dict(cfg: Config) -> dict:
         "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings),
                         "known": [k.as_dict() for k in cfg.recognition.known]},
         "braille": asdict(cfg.braille),
+        "letters": asdict(cfg.letters),
         "description": asdict(cfg.description),
         "app": {**asdict(cfg.app), "map_folders": list(cfg.app.map_folders)},
         "texture": {name: _texture_dict(t) for name, t in cfg.textures.items()},

@@ -38,6 +38,7 @@ import pymupdf
 from . import i18n
 from .config import AppRules, load_config
 from .geo import GeoPoint
+from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
 from .pipeline import BuildOptions, build
 
@@ -70,8 +71,8 @@ class AppState:
         self.lang = lang
         self.root = (root or Path.cwd()).resolve()
         self.token = secrets.token_urlsafe(18)
-        position = load_config().position
-        self.north_deg, self.blank_share = position.north_deg, position.blank_share
+        cfg = load_config()
+        self.north_deg, self.blank_share, self.start_writing = cfg.position.north_deg, cfg.position.blank_share, cfg.letters.show
         self.jobs: dict[str, Job] = {}
         self.running: Job | None = None
         self.lock = threading.Lock()
@@ -253,6 +254,8 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
             overrides.append(f"{setting}=false")
     if o.get("slopes"):
         overrides.append("relief.enabled=true")
+    if o.get("writing") in LETTERS_SHOW:
+        overrides.append(f"letters.show={o['writing']}")
     plate = tuple(float(v) for v in o["plate"]) if o.get("mode") == "fixed" and o.get("plate") else None
     crop = tuple(float(v) for v in o["crop"]) if o.get("crop") else None
     return BuildOptions(
@@ -348,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
                 app = {"token": st.token, "maps": st.maps(), "map": map_id,
                        "memory": st.memory(map_id).get("state"), "north_deg": st.north_deg,
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
-                       "start_preset": st.rules.start_preset}
+                       "start_preset": st.rules.start_preset, "start_writing": st.start_writing}
                 self._html(picker_html(st.pages[map_id], app))
             elif url.path == "/tavoletta":
                 job = st.job((q.get("job") or [""])[0])

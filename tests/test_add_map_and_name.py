@@ -98,6 +98,8 @@ def test_leaving_the_list_opens_the_map(page):
     p.wait_for_function("() => APP.map === 'maps/beta.pdf'")
     assert p.evaluate("() => document.activeElement.name") == "preset"
     p.keyboard.press("Tab")
+    assert p.evaluate("() => document.activeElement.name") == "writing"  # Braille, or raised letters
+    p.keyboard.press("Tab")
     assert p.evaluate("() => document.activeElement.id") == "mapCentre"
 
 
@@ -133,7 +135,7 @@ def test_the_name_is_proposed_typed_and_remembered(page):
     p.click("#more > summary")
     assert p.locator("#plateName").get_attribute("placeholder") == "alfa"
     assert p.evaluate("() => buildOptions().name") == ""
-    p.get_by_label("Nome in Braille").fill("Parco")
+    p.get_by_label("Nome sulla tavoletta").fill("Parco")
     assert p.evaluate("() => buildOptions().name") == "Parco" and p.evaluate("() => pageState().plateName") == "Parco"
     p.evaluate("() => restoreState({ ...pageState(), plateName: 'Giardino' })")
     assert p.input_value("#plateName") == "Giardino"

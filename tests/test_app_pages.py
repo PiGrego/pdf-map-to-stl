@@ -184,7 +184,7 @@ def _small(p):
 def test_one_page_with_the_few_things_that_matter(context, app_url):
     p = _open(context, app_url)
     assert not p.locator("#cmdSection").is_visible()
-    assert [t.split(" ")[0] for t in _tabs(p)] == ["Mappa", "Semplice", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
+    assert [t.split(" ")[0] for t in _tabs(p)] == ["Mappa", "Semplice", "Braille", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
     words = p.evaluate("() => document.body.innerText.trim().split(/\\s+/).length")
     assert words < 30, words  # it was 94
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
@@ -193,6 +193,22 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
     p.click("#more > summary")  # everything else is still there
     for i in ("shapeBox", "fixedBox", "detailsBox", "addGeo", "lang", "slopes"):
         assert p.locator(f"#{i}").is_visible(), i
+
+
+def test_the_plate_can_be_written_in_letters(context, app_url):
+    p = _open(context, app_url)
+    assert p.get_by_role("radio", name="Braille", exact=True).is_checked()  # as it was
+    fixed = p.evaluate("() => fixedSize().mapH")
+    p.get_by_role("radio", name="Braille", exact=True).focus()
+    p.keyboard.press("ArrowRight")  # without a mouse
+    assert p.get_by_role("radio", name="Braille e lettere").is_checked()
+    assert p.evaluate("() => buildOptions().writing") == "both"
+    assert p.evaluate("() => fixedSize().mapH") < fixed  # the letters take a little room from the map
+    p.get_by_role("radio", name="Solo lettere").check()
+    assert p.evaluate("() => pageState().writing") == "letters"
+    p.reload()
+    p.wait_for_function("() => document.getElementById('page').complete")
+    assert p.get_by_role("radio", name="Braille", exact=True).is_checked()  # kept only with a build (pageState)
 
 
 def test_build_preview_adjust_and_update(context, app_url):

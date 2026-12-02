@@ -341,6 +341,8 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
             "map_scale": cfg.map_scale,
             "map_scale_source": map_scale_source,
             "braille_title": t.title,
+            "writing": cfg.letters.show,
+            "letters": t.letters,
         },
         "size": {**suggestion.as_dict(), "used_width_mm": round(cfg.width_mm, 3), "source": size_source,
                  "plate_mm": list(o.plate_mm) if o.plate_mm else None, "window_mm": list(o.crop_mm or ()),

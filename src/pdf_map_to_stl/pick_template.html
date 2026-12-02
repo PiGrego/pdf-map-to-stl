@@ -58,7 +58,7 @@
   @media (min-width: 761px) { .app #stage { order: -1; } } .app main > * + * { margin-top: 12px; }
   .app main input[type=text], .app main select { width: 100%; font: inherit; padding: 4px 6px; }
   .app #appBar { border: 0; padding: 0; } .app #coordBox { border: 0; padding: 0; } .app #buildBtn { font-size: 18px; }
-  .app #presetBox { border: 0; padding: 0; }
+  .app #presetBox, .app #writingBox { border: 0; padding: 0; }
   @media (max-width: 760px) { .app #app { grid-template-rows: auto 80vh; height: auto; } }
   #stageBar { position: sticky; top: 0; left: 0; z-index: 2; margin: 0 0 8px; }
   #preview { display: block; max-width: 100%; max-height: calc(100vh - 80px); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
@@ -85,6 +85,14 @@
       <div class="row">
         <label><input type="radio" name="preset" value="simple" checked> <span data-t="preset_simple"></span></label>
         <label><input type="radio" name="preset" value="detailed"> <span data-t="preset_detailed"></span></label>
+      </div>
+    </fieldset>
+    <fieldset id="writingBox" hidden>
+      <legend data-t="writing"></legend>
+      <div class="row">
+        <label><input type="radio" name="writing" value="braille" checked> <span data-t="writing_braille"></span></label>
+        <label><input type="radio" name="writing" value="both"> <span data-t="writing_both"></span></label>
+        <label><input type="radio" name="writing" value="letters"> <span data-t="writing_letters"></span></label>
       </div>
     </fieldset>
     <div id="coordBox" hidden>
@@ -273,7 +281,8 @@ function showForMode() {
 }
 function margins() {  // top and bottom margins (mm) of the plate with the chosen details
   const key = `${+$("dTitle").checked}${+$("dNorth").checked}${+$("scalebar").checked}${+(geo.length > 0)}${+$("dQr").checked}`;
-  return (PAGE.margins_by_details[APP ? preset() : "detailed"] || {})[key] || PAGE.margins_mm;
+  const plate = (APP ? preset() : "detailed") + (writing() === "braille" ? "" : ` ${writing()}`);
+  return (PAGE.margins_by_details[plate] || {})[key] || PAGE.margins_mm;
 }
 function fixedSize() {
   const W = Number($("plateW").value), H = Number($("plateH").value);
@@ -570,6 +579,11 @@ function setMode(m) {
   if (r) { r.checked = true; r.dispatchEvent(new Event("change")); }
 }
 const preset = () => document.querySelector("input[name=preset]:checked").value;
+function writing() { return document.querySelector("input[name=writing]:checked").value; }
+function setWriting(v) {
+  const r = document.querySelector(`input[name=writing][value=${v}]`);
+  if (r) { r.checked = true; update(); }
+}
 function setPreset(v) {
   const r = document.querySelector(`input[name=preset][value=${v}]`);
   if (!r) return;
@@ -579,7 +593,7 @@ function setPreset(v) {
   update();
 }
 function pageState() {
-  return { mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
+  return { mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), writing: writing(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
     tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
     slopes: $("slopes").checked, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
     geo: geo.map(g => ({ x: g.x, y: g.y, text: g.text, me: !!g.me })) };
@@ -596,10 +610,11 @@ function restoreState(st) {
   $("more").open = geo.some(g => !g.me);  // points put by hand are in view again
   setMode(st.mode || "fixed");
   setPreset(st.preset || "detailed");
+  setWriting(st.writing || APP.start_writing);
 }
 function buildOptions() {
   const M = Number($("mscale").value);
-  const o = { mode, preset: preset(), name: $("plateName").value.trim(), crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
+  const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
                qr: $("dQr").checked, edge: $("dEdge").checked }, geo: [] };
   if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; o.scale = s.N; } }
@@ -716,7 +731,8 @@ function onePage() {  // the things that matter first; all the others in "Other 
 }
 if (APP) {
   onePage();
-  $("appBar").hidden = $("presetBox").hidden = $("coordBox").hidden = false;
+  $("appBar").hidden = $("presetBox").hidden = $("writingBox").hidden = $("coordBox").hidden = false;
+  document.querySelectorAll("input[name=writing]").forEach(r => r.addEventListener("change", () => update()));
   document.querySelectorAll("input[name=preset]").forEach(r => r.addEventListener("change", () => {
     if (r.value === "detailed") $("scalebar").checked = true;
     setPreset(r.value);
@@ -746,7 +762,7 @@ if (APP) {
   } catch (e) { /* not kept */ }
   $("plateName").placeholder = PAGE.name;
   $("plateName").addEventListener("input", () => stale());
-  if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "simple"); }
+  if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "simple"); setWriting(APP.start_writing); }
   $("buildBtn").addEventListener("click", async () => {
     const status = $("buildStatus"), btn = $("buildBtn");
     if (btn.getAttribute("aria-disabled") === "true") return;  // the focus stays here, unlike with "disabled"

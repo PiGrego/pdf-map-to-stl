@@ -24,6 +24,7 @@ Coordinates: millimetres on the printed model, origin at the bottom-left, y up.
 from __future__ import annotations
 
 import math
+import re
 import struct
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -39,7 +40,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from . import braille, i18n
+from . import braille, i18n, letters
 from .compose import MapModel
 from .config import Config, Texture
 from .generalize import generalize
@@ -124,6 +125,7 @@ class TactileModel:
     scale_bar: dict = field(default_factory=dict)  # the scale bar: metres, length_mm, divisions, label, where
     qr: dict = field(default_factory=dict)  # the QR code of position point 1: link, x_mm, y_mm, size_mm
     textures: dict = field(default_factory=dict)  # class -> TextureUse: what each texture became
+    letters: list[str] = field(default_factory=list)  # what is also, or only, written in raised letters
 
     def tactile_layers(self) -> list[Layer]:
         """Terrain and object layers (the map's content, without textures and Braille)."""
@@ -167,13 +169,14 @@ def scale_bar(cfg: Config, room_mm: float, metres_per_mm: float | None) -> Scale
     ``scale_bar.max_length_mm`` long and fits in ``room_mm`` with its Braille label; None
     if the scale is unknown or not even ``min_length_mm`` fits. A bar of 1 or 5 units has
     5 divisions (50 m: a tick every 10 m), one of 2 has 4, if the ticks are far enough apart."""
-    sb, spec = cfg.scale_bar, cfg.braille
+    sb = cfg.scale_bar
     if not metres_per_mm or metres_per_mm <= 0:
         return None
     for metres in sorted((d * 10**k for k in range(6) for d in (1, 2, 5)), reverse=True):
         length = metres / metres_per_mm
         label = f"{metres / 1000:g} km" if metres >= 1000 else f"{metres:g} m"
-        label_w = len(braille.to_cells(label)) * spec.cell_spacing_mm
+        label_w = (len(braille.to_cells(label)) * cfg.braille.cell_spacing_mm if cfg.letters.braille
+                   else letters.width_mm(label, cfg.letters))
         if length > sb.max_length_mm or sb.width_mm + length + BAR_GAP_MM + label_w > room_mm:
             continue
         if length < sb.min_length_mm:
@@ -185,12 +188,26 @@ def scale_bar(cfg: Config, room_mm: float, metres_per_mm: float | None) -> Scale
     return None
 
 
+def _label_height(cfg: Config) -> float:
+    """Height of a short label (the scale bar's, the QR code's, north's n). They have room
+    for one writing: raised letters only where the plate has no Braille."""
+    return cfg.braille.cell_height_mm if cfg.letters.braille else cfg.letters.height_mm
+
+
+def _label_width(text: str, cfg: Config) -> float:
+    return braille.width_mm(text, cfg.braille) if cfg.letters.braille else letters.width_mm(text, cfg.letters)
+
+
+def _bar_label_x(bar: ScaleBar, cfg: Config, x: float) -> float:
+    return x + cfg.scale_bar.width_mm + bar.length_mm + BAR_GAP_MM
+
+
 def scale_bar_shapes(bar: ScaleBar, cfg: Config, x: float, y_top: float) -> tuple[BaseGeometry, list[tuple[float, float]]]:
-    """The raised bar with its ticks, and the Braille dots of its label at its right, in a
-    band whose top-left corner is (x, y_top). The distance runs between the centres of
-    the end ticks."""
+    """The raised bar with its ticks, and the Braille dots of its label at its right (none
+    where the plate has no Braille), in a band whose top-left corner is (x, y_top). The
+    distance runs between the centres of the end ticks."""
     sb, spec = cfg.scale_bar, cfg.braille
-    yc = y_top - max(sb.tick_mm, spec.cell_height_mm) / 2
+    yc = y_top - max(sb.tick_mm, _label_height(cfg)) / 2
     half = sb.width_mm / 2
     x0 = x + half
     shapes = [box(x0, yc - half, x0 + bar.length_mm, yc + half)]
@@ -198,8 +215,8 @@ def scale_bar_shapes(bar: ScaleBar, cfg: Config, x: float, y_top: float) -> tupl
         tx = x0 + bar.length_mm * k / bar.divisions
         reach = sb.tick_mm / 2 if k in (0, bar.divisions) else sb.tick_mm * 0.3
         shapes.append(box(tx - half, yc - reach, tx + half, yc + reach))
-    dots = braille.dot_centres(bar.label, spec, x0 + bar.length_mm + half + BAR_GAP_MM, yc + spec.cell_height_mm / 2)
-    return unary_union(shapes), dots
+    dots = braille.dot_centres(bar.label, spec, _bar_label_x(bar, cfg, x), yc + spec.cell_height_mm / 2)
+    return unary_union(shapes), dots if cfg.letters.braille else []
 
 
 @dataclass
@@ -221,6 +238,10 @@ class Margins:
     geo_point_lines: list[int] = field(default_factory=list)  # Braille lines of each point's coordinates
     second_north: bool = False  # and one at the bottom left
     line_h: float = 0.0  # room of the north line, above the title
+    letter_lines: list[str] = field(default_factory=list)  # the title in raised letters...
+    letter_x: float = EDGE_PAD_MM  # ...its left edge: right of the Braille where it fits, else under it
+    letter_down: float = 0.0  # ...and its top, down from that of the Braille
+    geo_letters: list[str] = field(default_factory=list)  # the coordinates in raised letters
 
 
 def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] = (),
@@ -229,17 +250,27 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
     """Margins of a map ``w`` mm wide with this Braille title and these position points,
     and a scale bar if ``metres_per_mm`` (on the ground, per mm on the model) is known.
     Test tiles (``region``) have none."""
-    spec = cfg.braille
+    spec, let = cfg.braille, cfg.letters
     north = cfg.features.north_symbol and region is None
     style = cfg.features.north_style
     second = north and style == "symbol" and cfg.features.second_north_symbol
-    north_w = {"symbol": NORTH_W_MM, "line": 0.0, "arrow": ARROW_W_MM + _arrow_label_room(spec)}[style]
+    north_w = {"symbol": NORTH_W_MM, "line": 0.0, "arrow": ARROW_W_MM + _arrow_label_room(cfg)}[style]
     north_h = {"symbol": NORTH_H_MM, "line": 0.0, "arrow": ARROW_H_MM}[style]
     line_h = NORTH_LINE_MM + NORTH_LINE_GAP_MM if north and style == "line" else 0.0  # above the title
     title = "" if region is not None else (title or "")
     room = w - 2 * EDGE_PAD_MM - (north_w + EDGE_PAD_MM if north and north_w else 0)
-    lines = braille.wrap(title, _cells_that_fit(room, spec)) if title else []
+    lines = braille.wrap(title, _cells_that_fit(room, spec)) if title and let.braille else []
     title_h = (len(lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm if lines else 0.0
+    letter_lines, letter_x, letter_down = [], EDGE_PAD_MM, 0.0
+    if title and let.letters:
+        # With Braille, the name only (its scale is in the Braille): beside it, or under it.
+        letter_lines = letters.wrap(SCALE_AT_END.sub("", title) if lines else title, room, let)
+        braille_w = max([braille.width_mm(s, spec) for s in lines] + [0.0])
+        if len(lines) and len(letter_lines) == 1 and braille_w + LETTERS_GAP_MM + letters.width_mm(letter_lines[0], let) <= room:
+            letter_x = EDGE_PAD_MM + braille_w + LETTERS_GAP_MM
+        elif lines:
+            letter_down = title_h + BAR_GAP_MM
+        title_h = max(title_h, letter_down + let.block_height_mm(len(letter_lines)))
     # Bottom margin: north symbol at the left, then the position points' coordinates, and at
     # the right the QR code of point 1 (in a raised frame, "qr" in Braille beside it).
     geo_x = EDGE_PAD_MM + (NORTH_W_MM + EDGE_PAD_MM if second else 0.0)
@@ -251,7 +282,7 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
         side = (len(matrix) + 2 * pr.qr_quiet_modules) * pr.qr_module_mm
         block = side + 2 * pr.qr_frame_mm
         label = i18n.t("position.qr_label")
-        label_w = braille.width_mm(label, spec)
+        label_w = _label_width(label, cfg)
         x = w - EDGE_PAD_MM - block
         qr = {"link": link, "matrix": matrix, "x": x, "block": block, "side": side, "label": label,
               "label_x": x - BAR_GAP_MM - label_w, "room": block + 2 * BAR_GAP_MM + label_w}
@@ -267,26 +298,31 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
                  and max(map(len, wide)) < max(map(len, per_point)))
     if below:
         per_point = wide
-    geo_lines = [line for lines in per_point for line in lines]
+    geo_lines, geo_letters = [line for point in per_point for line in point], []
     geo_h = (len(geo_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm if geo_lines else 0.0
+    if not let.braille:  # in raised letters, beside the code
+        room_beside = w - geo_x - EDGE_PAD_MM - (qr["room"] if qr else 0.0)
+        per_point = [letter_coordinates(s, i if len(texts) > 1 else 0, room_beside, let) for i, s in enumerate(texts, 1)]
+        geo_lines, geo_letters, below = [], [line for point in per_point for line in point], False
+        geo_h = let.block_height_mm(len(geo_letters))
     if qr:
         qr["down"] = geo_h + BAR_GAP_MM if below and geo_lines else 0.0  # from the top of the bottom margin
     # The scale bar, where the plate does not have to grow for it: under the title, beside
     # the top-right north symbol; under a long title, beside the bottom-left north symbol
     # (if no coordinates are there); else under the title, in a taller top margin.
     bar = scale_bar(cfg, room, metres_per_mm) if cfg.features.scale_bar and region is None else None
-    band_h = max(cfg.scale_bar.tick_mm, spec.cell_height_mm)
-    under_title = title_h + (BAR_GAP_MM if lines else 0.0) + band_h
+    band_h = max(cfg.scale_bar.tick_mm, _label_height(cfg))
+    under_title = title_h + (BAR_GAP_MM if title_h else 0.0) + band_h
     where = ""
     if bar:
-        where = "bottom" if second and not geo_lines and under_title > NORTH_H_MM else "top"
+        where = "bottom" if second and not geo_h and under_title > NORTH_H_MM else "top"
     left_h = under_title if where == "top" else title_h
-    top = 2 * EDGE_PAD_MM + line_h + max(left_h, north_h if north else 0.0) if (lines or north or where) else 0.0
+    top = 2 * EDGE_PAD_MM + line_h + max(left_h, north_h if north else 0.0) if (title_h or north or where) else 0.0
     qr_h = qr["down"] + qr["block"] if qr else 0.0
-    bottom = 2 * EDGE_PAD_MM + max(NORTH_H_MM if second else 0.0, geo_h, qr_h) if (second or geo_lines or qr) else 0.0
+    bottom = 2 * EDGE_PAD_MM + max(NORTH_H_MM if second else 0.0, geo_h, qr_h) if (second or geo_h or qr) else 0.0
     bar_x, bar_y = (EDGE_PAD_MM, under_title - band_h + EDGE_PAD_MM + line_h) if where == "top" else (geo_x, bottom - EDGE_PAD_MM)
     return Margins(top, bottom, north, lines, geo_lines, geo_x, bar, where, bar_x, bar_y, qr,
-                   [len(lines) for lines in per_point], second, line_h)
+                   [len(point) for point in per_point], second, line_h, letter_lines, letter_x, letter_down, geo_letters)
 
 
 def coordinate_lines(point: int, text: str, cells: int) -> list[str]:
@@ -304,6 +340,16 @@ def coordinate_lines(point: int, text: str, cells: int) -> list[str]:
     k = min(range(1, len(words)), key=lambda k: max(n(" ".join(words[:k])), n(" ".join(words[k:]))))
     first, second = head + " ".join(words[:k]), " " * n(head) + " ".join(words[k:])
     return [first, second] if max(n(first), n(second)) <= cells else braille.wrap(line, cells)
+
+
+def letter_coordinates(text: str, point: int, room_mm: float, spec: letters.LetterSpec) -> list[str]:
+    """A point's coordinates in raised letters: latitude and longitude, each on its line (or
+    both on one, where they fit). With two points each starts with its number."""
+    head = f"{point}: " if point else ""
+    if letters.width_mm(head + text, spec) <= room_mm:
+        return [head + text]
+    words = text.split()
+    return [line for part in (head + " ".join(words[:2]), " ".join(words[2:])) for line in letters.wrap(part, room_mm, spec)]
 
 
 def build_layers(
@@ -355,6 +401,18 @@ def build_layers(
         layer.geom = affinity.translate(layer.geom, 0, bottom)
     total_h = bottom + h + top
     dots: list[tuple[float, float]] = []
+    let, raised_letters, y_title = cfg.letters, [], total_h - EDGE_PAD_MM - mg.line_h
+    for i, line in enumerate(mg.letter_lines):
+        raised_letters.append(letters.shape(line, let, mg.letter_x, y_title - mg.letter_down - i * let.line_spacing_mm))
+    for i, line in enumerate(mg.geo_letters):
+        raised_letters.append(letters.shape(line, let, geo_x, bottom - EDGE_PAD_MM - i * let.line_spacing_mm))
+
+    def write_label(text: str, x: float, yc: float) -> None:  # in Braille, or in letters if there is no Braille
+        if let.braille:
+            dots.extend(braille.dot_centres(text, spec, x, yc + spec.cell_height_mm / 2))
+        else:
+            raised_letters.append(letters.shape(text, let, x, yc + let.height_mm / 2))
+
     for i, line in enumerate(lines):
         dots += braille.dot_centres(line, spec, EDGE_PAD_MM, total_h - EDGE_PAD_MM - mg.line_h - i * spec.line_spacing_mm)
     for i, line in enumerate(geo_lines):
@@ -439,10 +497,9 @@ def build_layers(
         if style == "line":
             glyphs = [box(EDGE_PAD_MM, total_h - EDGE_PAD_MM - NORTH_LINE_MM, right, total_h - EDGE_PAD_MM)]
         elif style == "arrow":
-            x = right - _arrow_label_room(spec) - ARROW_W_MM / 2
+            x = right - _arrow_label_room(cfg) - ARROW_W_MM / 2
             glyphs = [north_arrow(x, total_h - EDGE_PAD_MM)]
-            dots += braille.dot_centres(i18n.t("position.north_letter"), spec, x + ARROW_W_MM / 2 + BAR_GAP_MM,
-                                        total_h - EDGE_PAD_MM - (ARROW_H_MM - spec.cell_height_mm) / 2)
+            write_label(i18n.t("position.north_letter"), x + ARROW_W_MM / 2 + BAR_GAP_MM, total_h - EDGE_PAD_MM - ARROW_H_MM / 2)
         else:
             glyphs = [north_symbol(w - EDGE_PAD_MM - NORTH_W_MM / 2 - c, total_h - EDGE_PAD_MM)]
         if mg.second_north:
@@ -460,7 +517,7 @@ def build_layers(
         dark = [box(x0 + c * m, y0 - (r + 1) * m, x0 + (c + 1) * m, y0 - r * m)
                 for r, row in enumerate(q["matrix"]) for c, v in enumerate(row) if v]
         layers.append(Layer("qr", "qr", pr.qr_height_mm, unary_union(dark)))
-        dots += braille.dot_centres(q["label"], spec, q["label_x"], y_top)
+        write_label(q["label"], q["label_x"], y_top - _label_height(cfg) / 2)
         qr_info = {"link": q["link"], "size_mm": round(q["side"], 1), "x_mm": round(q["x"], 1),
                    "y_mm": round(y_top - q["block"], 1), "modules": len(q["matrix"])}
     bar_info = {}
@@ -469,12 +526,17 @@ def build_layers(
         shape, label_dots = scale_bar_shapes(mg.bar, cfg, mg.bar_x, y_top)
         layers.append(Layer("scale bar", "scale_bar", cfg.scale_bar.height_mm, shape))
         dots += label_dots
-        where = "bottom_left" if mg.bar_where == "bottom" else "under_title" if lines else "top_left"  # locales: bar.*
+        if not let.braille:
+            write_label(mg.bar.label, _bar_label_x(mg.bar, cfg, mg.bar_x), y_top - max(cfg.scale_bar.tick_mm, _label_height(cfg)) / 2)
+        titled = lines or mg.letter_lines
+        where = "bottom_left" if mg.bar_where == "bottom" else "under_title" if titled else "top_left"  # locales: bar.*
         bar_info = {"metres": mg.bar.metres, "length_mm": round(mg.bar.length_mm, 2), "divisions": mg.bar.divisions,
                     "label": mg.bar.label, "where": where}
     if dots:
         r = spec.dot_diameter_mm / 2
         layers.append(Layer("braille", "braille", spec.dot_height_mm, unary_union([Point(p).buffer(r, 8) for p in dots])))
+    if raised_letters:
+        layers.append(Layer("letters", "letters", let.relief_mm, unary_union(raised_letters)))
 
     terraces = []
     if relief is not None:
@@ -489,8 +551,9 @@ def build_layers(
                 terraces.append((g, lv * cfg.relief.step_mm))
 
     return TactileModel(
-        w, total_h, cfg.base_mm, scale, layers, plate, (0.0, bottom, w, bottom + h), dots, spec, " / ".join(lines), c,
-        report.as_dict(), positions, terraces, bar_info, qr_info, textures,
+        w, total_h, cfg.base_mm, scale, layers, plate, (0.0, bottom, w, bottom + h), dots, spec,
+        " / ".join(lines) if let.braille else (title or ""), c, report.as_dict(), positions, terraces, bar_info, qr_info, textures,
+        [*mg.letter_lines, *mg.geo_letters],
     )
 
 
@@ -499,6 +562,8 @@ NORTH_H_MM = 20.0
 NORTH_LINE_MM = 1.8  # a wider line is felt as two (docs/FONTI.md)
 NORTH_LINE_GAP_MM = 4.0  # between it and the title
 ARROW_W_MM, ARROW_H_MM = 8.0, 12.0
+LETTERS_GAP_MM = 10.0  # between the title in Braille and the same in raised letters
+SCALE_AT_END = re.compile(r" 1:\d+$")  # "navile 1:1000": the scale after the title
 
 
 def north_symbol(cx: float, y_top: float) -> BaseGeometry:
@@ -518,9 +583,9 @@ def north_arrow(cx: float, y_top: float) -> BaseGeometry:
     return unary_union([head, box(cx - NORTH_LINE_MM / 2, y_top - h, cx + NORTH_LINE_MM / 2, y_top - h / 2 + 0.1)])
 
 
-def _arrow_label_room(spec: braille.BrailleSpec) -> float:
-    """The room of the Braille n beside the arrow."""
-    return BAR_GAP_MM + braille.width_mm(i18n.t("position.north_letter"), spec)
+def _arrow_label_room(cfg: Config) -> float:
+    """The room of the n beside the arrow."""
+    return BAR_GAP_MM + _label_width(i18n.t("position.north_letter"), cfg)
 
 
 def texture_levels(height_mm: float, pattern: Texture, cfg: Config) -> tuple[float, float, float] | None:

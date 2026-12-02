@@ -26,9 +26,6 @@ enabled = false
 [class.man_made_object]
 enabled = false
 
-[class.paved]
-label = { it = "strada", en = "street" }
-
 [class.open_land]
 label = { it = "verde", en = "green" }
 

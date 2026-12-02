@@ -17,6 +17,8 @@ orienteering, che si possono ridistribuire, sono in [specifications](specificati
 | [BANA, Guidelines and Standards for Tactile Graphics](https://www.brailleauthority.org/tg/web-manual/tgmanual.html) (Nord America, 2010; c'è un'[edizione 2022](https://www.brailleauthority.org/tg/)) | 3 mm fra una cosa e l'altra (8.5.3); al massimo 5 texture (3.2.2); simboli da 6 mm in su (3.4.3.11); aree da 6 x 6 mm (3.4.3.1); niente cornici (2.5, 3.7.2); "tu sei qui" è il simbolo più evidente (8.5.6); **nord: una freccia con la N può andare, una linea lungo il lato nord è più utile** (8.5.8); legenda prima della mappa (8.5.9) | unità 1-8 |
 | [In-VisIBLe, linee guida per modelli 3D](https://site.unibo.it/invisible-eplus/en/resources/in-visible-guidelines-for-the-realization-of-3d-models.pdf) (Università di Bologna, Museo Omero e altri) | semplificare; niente riquadro intorno alla mappa; indicare il nord; titolo, legenda e "io sono qui"; al massimo 5 texture; Braille stampato in piedi o inclinato, perché in piano viene poco chiaro | capitolo 1, parti del 2 |
 | [Tactile Wayside Map Guidelines](https://www.npshistory.com/publications/interpretation/hfc/tactile-map-guidelines-2008.pdf) (parchi nazionali USA, 2008) | freccia del nord in rilievo con la parola in Braille vicino e niente altro intorno; scritte in Braille a 9,5 mm da ciò che non le riguarda; simboli alti almeno 0,635 mm | tutta |
+| [Linee guida LVE](https://www.mobilitaautonoma.org/documenti/Linee%20Guida%20LVE%20%28Ed.%2020%20-%202023%2003%2006%20-%20Ita%29.pdf) (INMACI, 20ª edizione, 2023): il riferimento italiano, sulle mappe installate in edifici e strade | il meno possibile: ogni segno non essenziale è un peso (8, p. 84); spazi che non servono del tutto lisci, niente campiture a rilievo (p. 85); niente cornice a rilievo, **niente segni incavati** (p. 87); **"Sei qui": uno solo, cupola da 12 mm alta almeno 1,2, che si trova incrociando due linee sottili a rilievo sul margine, sui due lati più vicini** (p. 83, 89); **scala: rettangolo rigato 16 x 14 mm, righe da 2 mm** (p. 89, 93); freccia: una riga a puntini con la punta, mai una figura piena (p. 87); simboli troppo grandi sono più difficili, come quelli troppo piccoli (p. 90); scritte anche in rilievo, perché circa l'80 % dei ciechi non legge il Braille (p. 81, 87): maiuscole Verdana da 10 mm, con alcune lettere ridisegnate (p. 88) | capitolo 8 e tavola dei simboli |
+| ISO 19028:2016 e ISO 24508:2019, solo le [anteprime](https://webstore.ansi.org/preview-pages/ISO/preview_ISO+19028-2016.pdf) [pubbliche](https://cdn.standards.iteh.ai/samples/69767/e9c6437d6f434a599f4b79dfb4499947/ISO-24508-2019.pdf) (gli standard sono a pagamento) | poche informazioni; nord e scala solo se servono; punto di partenza: punto grande o triangolo; di solito non si dice quanti gradini ha una scala; simboli da 10 mm, linee 0,5-3 mm con i fianchi inclinati o tondi, spigoli smussati | parti delle anteprime |
 | [Touch Mapper](https://touch-mapper.org/en/help) (mappe 3D da OpenStreetMap) | un cono per il posto scelto; l'angolo nord-est segnato; strato da 0,25-0,3 mm | pagina di aiuto |
 
 ## Studi
@@ -26,13 +28,20 @@ orienteering, che si possono ridistribuire, sono in [specifications](specificati
 | [Rassegna sulle mappe tattili per orientarsi negli edifici](https://infodesign.emnuvens.com.br/infodesign/article/download/1246/806/5412) (InfoDesign, 2026); raccoglie Edman 1992, Jehoel 2007, James 1982, ISO 19028 e altri | altezze: aree 0,5-1 mm, linee 1 mm, simboli 1,5 mm (James); le aree più basse, i simboli più alti (Edman); **per far spiccare un simbolo servono 3 mm in più** (Edman); **simboli: da 4,7 mm si leggono bene, oltre 7,1 non migliorano** (Jehoel), 6 mm (BANA), 10 mm (ISO 19028); linee al massimo 1,9 mm, più larghe sembrano due (Jehoel); aree con texture da 13 mm (Edman); **puntini più larghi di 2 mm o più stretti di 0,7, per non confonderli col Braille**; "tu sei qui" è la prima voce della legenda (Edman, ISO 19028) | le parti su simboli e misure |
 | [Altezze diverse per avvicinare i simboli](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0264564) (PLOS ONE, 2022), 30 persone cieche, mappe stampate in 3D | **aree 0,56 mm, linee 1,12, simboli 1,68**, quasi i multipli di 0,6; compiti non risolti 83 con altezze uguali, 3 con altezze diverse; con altezze diverse la distanza fra le cose può scendere da 3 a 1 mm; più una cosa è grande, meno deve essere alta; i punti si perdono dentro le texture; contorni da 1 mm | le parti su altezze, distanze e risultati |
 | [Mappe e icone 3D provate sul campo](https://arxiv.org/html/2501.09204v1) (Monash, 2019/2025), 10 persone cieche o ipovedenti | poche cose; sentieri di 7 mm troppo stretti per alcuni; sulla mappa piccola le strade incavate non si sentivano; laghi incavati molto chiari; il loro "tu sei qui" è stato difficile per 4 su 7 | tutto |
+| [Rassegna delle linee guida per le mappe tattili](https://pzn.org.pl/wp-content/uploads/2024/08/Wabinski-J.-Moscicka-A.-Touya-G.-Guidelines-for-Standardizing-the-Design-of-Tactile-Maps-A-Review-of-Research-and-Best-Practice.pdf) (Wabiński, Mościcka, Touya, Cartographic Journal 2022) | altezze: Braille 0,5, linee e aree 1, punti 1,5 mm; almeno 0,5 mm fra due livelli, al massimo 5 livelli; **un simbolo isolato non deve somigliare ai segni di una texture, neanche di un'altra misura**; segno per l'orientamento: angolo in alto a destra o linea lungo il lato nord; freccia con asta da 20 mm, non piena; la data sulla mappa; le fonti non sono d'accordo sulla cornice | il testo (le tavole dei simboli sono immagini) |
+| [TactIcons](https://arxiv.org/html/2407.20674v1) (Monash, 2024), icone 3D di circa 20 mm | alcune icone si riconoscono senza legenda; fra quelle provate c'è la scala a gradini; spessore almeno 2 mm, punte smussate | in parte, da un riassunto: i numeri non sono verificati |
 
 ## Dove ci scostiamo dalle fonti
 
 | Che cosa | Noi | Le fonti |
 |---|---|---|
 | alberi | cupola larga 2,5 mm | un simbolo si legge bene da 4,7 mm (Jehoel), 6 (BANA); così larghi coprirebbero i viali |
-| puntini del verde | 1,2 mm | più di 2 o meno di 0,7, per non confonderli col Braille |
+| puntini del verde | 1,2 mm | più di 2 o meno di 0,7, per non confonderli col Braille; spazi lisci (LVE); gli alberi non devono somigliare ai puntini (rassegna 2022) |
+| "Dove sono io" | cono largo 6 mm, nessun segno sul margine | cupola da 12 mm e due linee sul margine (LVE); 10 mm (ISO); oltre 7,1 mm non migliora (Jehoel) |
+| acqua | incavata di 0,6 mm | niente incavi (LVE); laghi incavati molto chiari (Monash) |
+| freccia del nord (facoltativa) | piena | mai piena (LVE, BANA) |
+| scale | righe vicine prese per muri su alcune mappe: è un errore | rettangolo rigato (LVE) |
+| lettere in rilievo | 10 mm, come la LVE | almeno 15 mm (ISO 24508), 16-51 sui cartelli (ADA, USA) |
 | texture dei portici | strisce larghe 5-6 mm | aree con texture da 13 mm (Edman) |
 | muri della dettagliata accanto alle aree private | alti uguali (1,2 mm) | i punti e le linee più alti delle aree (Edman) |
 
@@ -42,12 +51,11 @@ Non siamo riusciti a leggerle, e servirebbero.
 
 | Che cosa | Perché | Dove |
 |---|---|---|
-| Linee guida LVE, edizione 2023 (INMACI) | sono il riferimento italiano, anche per le mappe a rilievo | www.mobilitaautonoma.org |
-| ISO 19028:2016 (mappe tattili) e ISO 24508:2019 (simboli tattili) | misure di "tu sei qui" e del nord | a pagamento; spesso in biblioteca universitaria |
+| ISO 19028:2016 e ISO 24508:2019, testo intero | le misure che le anteprime non mostrano | a pagamento: non si possono copiare qui; bastano le fonti sopra |
 | BANA, edizione 2022 | l'edizione nuova della prima guida | [brailleauthority.org](https://www.brailleauthority.org/tg/) (PDF gratuito) |
 | P. Edman, *Tactile Graphics*, 1992 | è citata da tutte | biblioteca |
 | J. Gual e altri, simboli a volume stampati in 3D | quali forme (cono, piramide, cubo...) si confondono meno | chiederla agli autori |
-| Istituto Cavazza e Museo Anteros, Bologna | esperienza diretta con lettori ciechi | da contattare |
+| Istituto Cavazza e Museo Tolomeo, Bologna: [mappa tattile dei portici](https://portici.comune.bologna.it/en/node/320) (2026) | stessa città, stessi portici: come li hanno resi al tatto; le pagine non lo dicono | da vedere, se si vuole |
 
 ## Che cosa ne abbiamo fatto
 
@@ -60,3 +68,4 @@ Non siamo riusciti a leggerle, e servirebbero.
 | Niente bordo in rilievo dove la mappa è tagliata | `generalize.border_at_map_edge` | BANA, In-VisIBLe |
 | Verde e portici sotto i 3 x 3 mm uniti a ciò che hanno intorno (BANA dice 6 x 6: 6 era troppo, si regola in "Regola"); edifici, ostacoli e acqua restano sempre | `generalize.join_small_mm` | BANA, scelta del progetto |
 | Le strade restano il livello più basso: non si aggiunge un livello, semmai si abbassano gli altri | | scelta del progetto, 1 dicembre 2026 |
+| Scritte anche, o solo, in lettere maiuscole in rilievo, da 10 mm, con le lettere ridisegnate come chiede la guida italiana; nella pagina, "Scritte" | `[letters]` | LVE p. 81, 88; ISO 24508; ADA |

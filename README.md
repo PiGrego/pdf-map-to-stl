@@ -50,6 +50,9 @@ Every model also has:
   and the distance in Braille beside it (`[scale_bar]` in docs/SETTINGS.md).
 - **A tactile legend** (`legend.stl`) with one sample of every symbol used, each with
   its name in Braille. Flat symbols get a raised frame so they can be found.
+- **Raised letters** for readers who do not read Braille, most blind people: the plates can be
+  written in Braille, in Braille and raised capitals, or in capitals only ("Writing" in the app,
+  `[letters]` in docs/SETTINGS.md).
 - **Tactile generalisation:** drawing artefacts removed, passages narrower than 3 mm
   widened, areas narrower than 1 mm widened, walls closer than 3 mm merged. Walls are
   redrawn along their centre line at least 1 mm wide, with round ends and corners.
@@ -180,7 +183,7 @@ If the colours of most of the area are unknown, the plate would be wrong (a rive
 the page says so and saves nothing until **Adjust** has been told what they are.
 
 **Other options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
-a polygon), what goes on the plate besides the map, its name in Braille, the scale, points, the
+a polygon), what goes on the plate besides the map, its name on the plate, the scale, points, the
 language.
 
 Each map remembers its area, its details and its settings (in `maps\.app\`). Keep the
