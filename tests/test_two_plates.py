@@ -68,7 +68,7 @@ def test_meadows_have_a_border(detailed):
 
 def test_no_piece_has_a_lone_line(detailed):
     t, cfg = detailed
-    for cls in ("forbidden", "canopy", "forest"):
+    for cls in ("forbidden", "forest"):  # the portici are smooth
         area = next(lyr.geom for lyr in t.layers if lyr.cls == cls and lyr.role == "terrain")
         tex = next(lyr.geom for lyr in t.layers if lyr.on == cls and lyr.role == "texture")
         for p in polygons(area):
@@ -77,11 +77,10 @@ def test_no_piece_has_a_lone_line(detailed):
             assert whole or len(marks) >= cfg.generalize.min_texture_elements, (cls, len(marks))
 
 
-def test_the_portici_have_their_ridges_everywhere(detailed):
-    t, _ = detailed
-    area = next(lyr.geom for lyr in t.layers if lyr.cls == "canopy" and lyr.role == "terrain")
-    tex = next(lyr.geom for lyr in t.layers if lyr.on == "canopy" and lyr.role == "texture")
-    assert area.intersection(tex.buffer(1.6)).area > 0.99 * area.area
+def test_the_portici_are_raised_and_smooth(detailed):
+    t, _ = detailed  # strips 5-6 mm wide: too narrow for a texture (docs/FONTI.md)
+    area = next(lyr for lyr in t.layers if lyr.cls == "canopy" and lyr.role == "terrain")
+    assert area.height_mm == 0.6 and not any(lyr.on == "canopy" for lyr in t.layers)
 
 
 def test_a_lone_line_becomes_smooth_and_can_be_kept():
@@ -136,7 +135,7 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     r, text, _ = simple
     assert text.splitlines() == [
         "Navile.", "1 centimetro sono 10 metri.", "Tienila con la linea lunga in alto: lì è il nord.",
-        "Il cono sei tu.", "In basso ci sono le coordinate e il QR code.", "", "Piatto: strada.", "Basso, a righe: portici.",
+        "Il cono sei tu.", "In basso ci sono le coordinate e il QR code.", "", "Piatto: strada.", "Basso, liscio: portici.",
         "Basso, a puntini: verde.", "Alto, liscio: edificio.", "Alto, a righe oblique: ostacolo.", "Incavo: acqua.",
         "Cupola: albero.", "Dove è alto non si passa."]
     assert not re.search(r"\d", text.replace("1 centimetro sono 10 metri", ""))  # no other number

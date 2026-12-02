@@ -118,7 +118,7 @@ def test_lowered_pieces_are_a_problem_for_the_check():
 
 
 def test_legend_and_check_use_the_textures_that_are_there():
-    cfg = config()
+    cfg = config("class.canopy.texture=stripes")  # the portici as they were: ridges
     t = TactileModel(60, 40, 2.0, 1.0, [Layer("paved", "terrain", 0.0, box(0, 0, 30, 40)),
                                          Layer("canopy", "terrain", 0.0, box(30, 0, 60, 40))],
                      box(0, 0, 60, 40), (0.0, 0.0, 60, 40))
@@ -164,7 +164,8 @@ def _textures(t: TactileModel):
 
 def test_test_tiles_line_up():
     # "lowered": only the patterns on the map's grid (no fitted patterns, no raised smooth pieces).
-    lowered = ("generalize.narrow_texture=lowered", "generalize.object_clear_mm=0")  # the trees would leave little of it here
+    lowered = ("generalize.narrow_texture=lowered", "generalize.object_clear_mm=0",  # the trees would leave little of it here
+               "class.canopy.texture=stripes")
     a = navile_model(config(*lowered), region=(70, 40, 111, 80))  # open land, forest, canopy
     b = navile_model(config(*lowered), region=(71, 40, 111, 80))  # starts 1 mm to the right on the map
     inner = box(4, 3, 38, 37)  # away from the tile edges, where generalisation differs

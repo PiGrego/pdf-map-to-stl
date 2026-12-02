@@ -258,7 +258,7 @@ texture on top (the plate is 2.2 mm, so the model is 4.6 mm in all).
 |---|---|---|---|
 | paved | flat, smooth | 501 paved area (three colours) | on |
 | open land | 0.6 mm with its dots | 401, 402, 403, 404, 412, 415 | on |
-| canopy | 0.6 mm with fine east-west stripes, above the street (testers' choice); `texture = "none"` to use the slicer's Hilbert top pattern on its part instead | 522 canopy (portici, galleries) | on |
+| canopy | 0.6 mm, smooth, above the street: its strips are too narrow for a texture (docs/FONTI.md). `texture = "stripes"` for fine east-west ridges, or the slicer's Hilbert top pattern on its part | 522 canopy (portici, galleries) | on |
 | forest | 1.2 mm with small rings | 405 (white, and unpainted paper), 406, 408 | on |
 | forbidden | 1.8 mm with diagonal ridges | 520 out of bounds, 410 impassable vegetation | on |
 | building | 2.4 mm, smooth | 521 | on |
@@ -279,7 +279,7 @@ Examples:
 
 ```
 --set class.canopy.enabled=false                canopy off: shown as paved
---set class.canopy.texture=none                 canopy smooth (texture it in the slicer)
+--set class.canopy.texture=stripes              canopy with fine east-west ridges
 --set class.footpath.enabled=true               footpaths as raised lines
 --set class.tree.shape=ring                     trees as rings
 --set class.forest.texture=dots                 forest with the open-land dots
@@ -293,7 +293,7 @@ Examples:
 | `rings` | rings | 2.4 mm rings every 4 mm, 0.5 mm high | forest |
 | `hatching` | lines | 1 mm ridges every 3 mm at 45°, 0.5 mm high | forbidden |
 | `waves` | waves | 0.8 mm wavy ridges every 3 mm, 0.4 mm high | water |
-| `stripes` | lines | 0.8 mm ridges every 2.5 mm east-west, 0.4 mm high | canopy |
+| `stripes` | lines | 0.7 mm ridges every 1.6 mm east-west, 0.4 mm high | none (canopy until 2 December 2026) |
 
 Keys: `kind` (`dots`, `rings`, `lines`, `waves`), `pitch_mm` (distance between dots or
 ridges), `size_mm` (dot or ring diameter, ridge width), `height_mm`, `angle_deg` (ridge
