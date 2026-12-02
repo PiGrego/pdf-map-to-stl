@@ -33,6 +33,7 @@ from shapely import make_valid
 from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
+from . import i18n
 from .geometry import CURVE_STEP_PT, areal, centerlines, fill_geometry, stroke_geometry
 
 PT_TO_MM = 25.4 / 72.0
@@ -116,6 +117,14 @@ def read_map_scale(pdf_path: str | Path, page_number: int = 0) -> float:
     return float(found.pop()) if len(found) == 1 else 0.0
 
 
+def image_only(pdf_path: str | Path, page_number: int = 0) -> bool:
+    """True when the page is only a picture (a scan, or a map exported as an image): it
+    holds images and nothing drawn with lines, so there is nothing to convert."""
+    with pymupdf.open(pdf_path) as doc:
+        page = doc[page_number]
+        return bool(page.get_images()) and not page.get_cdrawings()
+
+
 def page_size_mm(pdf_path: str | Path, page_number: int = 0) -> tuple[float, float]:
     """Width and height of the page as it is shown (rotation applied), in mm."""
     with pymupdf.open(pdf_path) as doc:
@@ -192,11 +201,8 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         if not region.is_empty:
             prims.extend(_paint_primitives(paint.d, region, paint.blend, step))
     prims.sort(key=lambda p: p.seqno)
-    if not prims:
-        scan = (f" The page holds {images} image(s) and no vector drawings there: it may be a scan."
-                if images and not paints else "")
-        raise ValueError("nothing is drawn in the window (no vector paths). The tool needs a vector PDF exported "
-                         "from a map program such as OCAD; a scanned map or an image cannot be converted." + scan)
+    if not prims:  # a picture of a map (a scan, an image export), or a part of the page with nothing drawn
+        raise ValueError(i18n.t("pick.image_only" if images and not paints else "pipeline.nothing_drawn"))
 
     stats = {
         "drawings": len(drawings),
