@@ -5,6 +5,10 @@ map for blind and visually impaired orienteers: a 3D-printable model, as one STL
 one STL per layer for the slicer, with a tactile legend. Developed by BrailleFly and
 Corifea.
 
+The PDF must be drawn with lines, not be a picture: from OpenOrienteering Mapper export it
+as vector graphics, not raster. A scan, or a map exported as an image, gives no plate (the
+app says so as soon as the map is chosen).
+
 How it works inside: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The IOF map
 specifications (ISOM, ISSprOM) are in [docs/specifications](docs/specifications). Every setting, and every
 decision the tool takes on its own: [docs/SETTINGS.md](docs/SETTINGS.md).
