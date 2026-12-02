@@ -90,6 +90,7 @@ class TextureUse:
     scales: list = field(default_factory=list)  # size of each fitted pattern, as a share of the one set
     smooth_at: str = ""  # smooth pieces: "full" (at the height of the class) or "lowered" (under it)
     border_mm: float = 0.0  # width of the raised border around the area's texture; 0 = none
+    narrow_area_mm2: float = 0.0  # parts of patterned pieces too narrow for the pattern, smooth (generalize.fill_narrow_parts)
     flat: bool = False  # a flat class whose height includes its texture: no room for the texture
 
     @property
@@ -931,6 +932,16 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tup
             tex = tex.difference(unary_union([p for p, f in zip(pieces, few) if f]).buffer(1e-6))
             has = has & ~few
     use.normal = int(has.sum())
+    narrow = []
+    if cfg.generalize.fill_narrow_parts and not tex.is_empty:
+        # Where a disc as wide as the pitch does not fit (a tail, a strip, a corner) no ridge
+        # or dot lands: smooth, at the height the smooth pieces get, not a hole at the floor.
+        r = pattern.pitch_mm / 2
+        for piece in (p for p, h in zip(pieces, has) if h):
+            inner = room(piece)
+            part = inner.difference(inner.buffer(-r, 8).buffer(r, 8))
+            if part.area > 1e-3:
+                narrow.append(part)
     extra, smooth = [], []
     for piece in (p for p, h in zip(pieces, has) if not h):
         g, s = (fit_texture(room(piece), pattern, cfg, origin) if cfg.generalize.narrow_texture == "smaller"
@@ -946,7 +957,9 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tup
     use.smooth_where = _where(smooth)
     if extra:
         tex = unary_union([tex, *extra])
-    return tex, unary_union(smooth) if smooth else Polygon(), use
+    use.narrow_area_mm2 = round(sum(p.area for p in narrow), 1)
+    flat = smooth + narrow
+    return tex, unary_union(flat) if flat else Polygon(), use
 
 
 # ----------------------------------------------------------------------------- solid
