@@ -46,6 +46,7 @@
   button.primary { background: #1d1d1b; color: #fff; border-color: #1d1d1b; padding: 8px 14px; }
   button.primary:disabled { opacity: .5; cursor: default; }
   #appBar { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; }
+  .alert { border-left: 4px solid #b3261e; padding: 4px 0 4px 10px; font-weight: 600; }
   #appBar select { font: inherit; max-width: 100%; }
   body.dragging #stage { outline: 3px dashed #1a5fb4; outline-offset: -8px; }
   .details label { margin: 4px 0; }
@@ -79,6 +80,7 @@
         <input type="file" id="addFile" accept=".pdf,application/pdf" hidden></div>
       <label id="nameBox"><span data-t="app_name"></span> <input type="text" id="plateName"></label>
     </div>
+    <p id="imageOnly" class="alert" role="alert" hidden></p>
     <h1 data-t="heading"></h1>
     <fieldset id="presetBox" hidden>
       <legend data-t="preset"></legend>
@@ -229,8 +231,10 @@ $("source").textContent = T("source", { pdf: PAGE.pdf, page: PAGE.page + 1, page
 const HOWTO = { rect: T("howto_rect"), poly: T("howto_poly"), fixed: T("howto_fixed") };
 $("mscale").value = PAGE.map_scale || "";
 $("mscaleHint").textContent = PAGE.map_scale ? T("mscale_read") : T("mscale_missing");
+// A picture of a map cannot be converted: said at once, before anything is asked.
+if (PAGE.image_only) { $("imageOnly").textContent = T("image_only"); $("imageOnly").hidden = false; }
 // A scale the page does not state must be typed: then it is not hidden among the options.
-if (!PAGE.map_scale) $("more").before($("scaleBox"));
+if (!PAGE.map_scale && !PAGE.image_only) $("more").before($("scaleBox"));
 
 // Beside the fields, or under them in a narrow window (as the style sheet puts it).
 const baseWidth = () => Math.max(200, Math.min(window.innerWidth - (window.innerWidth > 760 ? 440 : 48), 1400));
@@ -723,7 +727,7 @@ function onePage() {  // the things that matter first; all the others in "Other 
   $("buildSection").after(more);
   more.querySelector("summary").after($("addBox"), $("nameBox"), $("shapeBox"), $("fixedBox"), $("howto"), $("drawRow"), $("crop"),
     $("detailsTitle"), $("detailsBox"));
-  if (!PAGE.map_scale) $("buildSection").before($("scaleBox"));
+  if (!PAGE.map_scale && !PAGE.image_only) $("buildSection").before($("scaleBox"));
   $("stageBar").hidden = false;
   $("stageBar").append($("zin"), $("zout"));
   $("app").append($("stage"));
@@ -766,6 +770,7 @@ if (APP) {
   $("buildBtn").addEventListener("click", async () => {
     const status = $("buildStatus"), btn = $("buildBtn");
     if (btn.getAttribute("aria-disabled") === "true") return;  // the focus stays here, unlike with "disabled"
+    if (PAGE.image_only) { status.textContent = T("image_only"); return; }
     if (coordProblem) { status.textContent = coordProblem; return; }
     if (!window_()) { status.textContent = T("choose_area"); return; }
     showBuilt(null);

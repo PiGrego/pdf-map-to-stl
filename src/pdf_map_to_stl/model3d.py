@@ -45,7 +45,7 @@ from .compose import MapModel
 from .config import Config, Texture
 from .generalize import generalize
 from .geo import GeoPoint, pins, qr_link, qr_matrix
-from .geometry import polygons
+from .geometry import areal, polygons
 from .relief import Relief
 from .scene import PT_TO_MM
 
@@ -752,7 +752,9 @@ def _map_layers(m: MapModel, cfg: Config, rect, scale: float, frame: BaseGeometr
 
 
 def _clip_layer(layer: Layer, plate: BaseGeometry) -> Layer:
-    layer.geom = layer.geom.intersection(plate)
+    """The layer cut to the plate. Only areas stay: a piece that touches the plate's edge
+    from outside would leave a line, which has no height and no place on the plate."""
+    layer.geom = areal(layer.geom.intersection(plate))
     return layer
 
 
