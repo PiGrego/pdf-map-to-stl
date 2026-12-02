@@ -226,7 +226,8 @@ def test_the_simple_plate_has_trees_that_stand_alone(simple):
     trees = next(lyr for lyr in t.layers if lyr.cls == "tree")
     assert trees.profile == "dome" and trees.height_mm == 1.2 and len(list(polygons(trees.geom))) > 20
     near = trees.geom.buffer(0.99)
-    ridges = next(lyr.geom for lyr in t.layers if lyr.on == "canopy" and lyr.role == "texture")
+    striped, _ = plate("class.canopy.texture=stripes")  # ridges, as the portici had them before
+    ridges = next(lyr.geom for lyr in striped.layers if lyr.on == "canopy" and lyr.role == "texture")
     smooth = unary_union([p for p in polygons(ridges) if p.area > 30])  # a piece with no pattern, not a ridge
     assert ridges.difference(smooth).intersection(near).area < 1e-6
     green = next(lyr.geom for lyr in t.layers if lyr.on == "open_land")
@@ -235,6 +236,15 @@ def test_the_simple_plate_has_trees_that_stand_alone(simple):
     crowded, _ = plate("generalize.object_clear_mm=0")
     green = next(lyr.geom for lyr in crowded.layers if lyr.on == "open_land")
     assert sum(p.distance(trees.geom) < 0.9 for p in polygons(green) if p.area < 1.3) > 10
+
+
+def test_the_portici_are_raised_and_smooth(simple):
+    t, _ = simple  # strips 5-6 mm wide: too narrow for a texture (docs/FONTI.md)
+    canopy = next(lyr for lyr in t.layers if lyr.cls == "canopy")
+    assert canopy.height_mm == 0.6 and canopy.geom.area > 50
+    assert not any(lyr.on == "canopy" for lyr in t.layers)
+    striped, _ = plate("class.canopy.texture=stripes")  # the stripes are still a setting
+    assert any(lyr.on == "canopy" and lyr.role == "texture" for lyr in striped.layers)
 
 
 def test_water_is_no_deeper_than_its_height():

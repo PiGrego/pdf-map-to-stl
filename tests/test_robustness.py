@@ -82,7 +82,7 @@ def test_scanned_page_is_refused(tmp_path):
     page.insert_image(page.rect, pixmap=src[0].get_pixmap(dpi=50))
     path = tmp_path / "scan.pdf"
     doc.save(path)
-    with pytest.raises(ValueError, match="vector"):
+    with pytest.raises(ValueError, match="PDF vettoriale"):
         load_scene(path, crop_mm=CROP_MM)
 
 

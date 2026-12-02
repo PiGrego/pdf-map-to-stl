@@ -82,6 +82,7 @@
   fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { border-style: dashed; color: var(--muted); }
   button.help { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; }
   .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
+  #quickPatterns > details { margin: 4px 0; }
   .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
   .pattern .warn { grid-column: 1 / -1; margin: 0; } .pattern .warn:empty { display: none; }
   .symbol { display: grid; grid-template-columns: 76px 1fr; gap: 4px 10px; align-items: start; }
@@ -120,6 +121,7 @@
     <div id="appSave" hidden>
       <div class="buttons">
         <button type="button" class="primary" id="appRebuild" data-t="app_rebuild"></button>
+        <button type="button" id="appClose" data-t="app_close"></button>
       </div>
       <p id="appStatus" role="status" aria-live="polite" class="hint"></p>
     </div>
@@ -414,14 +416,14 @@ function classRow(c) {
   const syncPattern = () => {
     if (c.role !== "terrain") return;
     const s = state.classes[c.class], p = s.pattern;
-    fs.querySelector(`#px-${key}`).hidden = !p;
+    $(`px-${key}`).hidden = !p;
     if (!p) return;
-    for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).value = p[f];
+    for (const [f] of PATTERN_FIELDS) $(`${f}-${key}`).value = p[f];
     const turns = ["lines", "waves", "crosshatch"].includes(p.kind);
-    fs.querySelector(`#angle_deg-${key}`).hidden = fs.querySelector(`label[for="angle_deg-${key}"]`).hidden = !turns;
+    $(`angle_deg-${key}`).hidden = document.querySelector(`label[for="angle_deg-${key}"]`).hidden = !turns;
     $(`ed-${key}`).value = p.edge || "sharp";
-    fs.querySelector(`#bd-${key}`).value = s.border;
-    fs.querySelector(`#pw-${key}`).textContent = patternOk(p) ? "" : T("bad_pattern", { label: c.label });
+    $(`bd-${key}`).value = s.border;
+    $(`pw-${key}`).textContent = patternOk(p) ? "" : T("bad_pattern", { label: c.label });
   };
   sel.addEventListener("change", () => {
     state.classes[c.class][field] = sel.value;
@@ -433,11 +435,11 @@ function classRow(c) {
     changed();
   });
   if (c.role === "terrain") {
-    for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).addEventListener("change", e => {
+    for (const [f] of PATTERN_FIELDS) $(`${f}-${key}`).addEventListener("change", e => {
       state.classes[c.class].pattern[f] = Number(e.target.value); syncPattern(); changed(); });
     $(`ed-${key}`).addEventListener("change", e => {
       state.classes[c.class].pattern.edge = e.target.value; syncPattern(); changed(); });
-    fs.querySelector(`#bd-${key}`).addEventListener("change", e => {
+    $(`bd-${key}`).addEventListener("change", e => {
       state.classes[c.class].border = Math.max(0, Number(e.target.value) || 0); syncPattern(); changed(); });
     syncPattern();
   }
@@ -765,9 +767,17 @@ if (APP) {
       const { job } = await api("/api/rebuild", { job: APP.job, toml: toml() });
       const done = await follow(job);
       new BroadcastChannel("pdf-map-to-stl").postMessage({ from: APP.job, job });
-      location.href = done.page;
+      location.href = done.page + (done.page.includes("?") ? "&" : "?") + "updated=1";
     } catch (e) { status.textContent = T("app_failed", { text: e.message }); $("appRebuild").disabled = false; }
   });
+  // The map's page updates itself; this window is closed with a button (it was opened by "Adjust").
+  $("appClose").addEventListener("click", () => {
+    try { window.opener?.focus(); } catch (e) { /* another page */ }
+    window.close();
+    setTimeout(() => { $("appStatus").textContent = T("app_close_failed"); }, 300);
+  });
+  if (new URLSearchParams(location.search).has("updated"))  // after the reload, so that it is read out
+    setTimeout(() => { $("appStatus").textContent = T("app_updated"); }, 600);
   $("appTileExport").addEventListener("click", () => exportJob(tileJob, $("tileStatus")));
 }
 
@@ -788,8 +798,16 @@ function quickForm() {  // the app: only height and texture of what is on the pl
     sel.setAttribute("aria-label", T(c.role === "terrain" ? "app_texture_of" : "app_shape_of", { label: c.label }));
     $("quickRows").append(name, num, sel);
   }
+  // Pattern and border of each textured layer, at hand: the same fields, moved out of "Other".
+  const patterns = document.createElement("div");
+  patterns.id = "quickPatterns";
+  for (const c of [...CLASSES].filter(x => x.on_model && x.enabled && x.role === "terrain")) {
+    const px = $("px-" + c.class.replace(/\W/g, "_"));
+    if (px) patterns.append(px);
+  }
+  $("quickButtons").before(patterns);
   $("quick").hidden = $("other").hidden = false;
-  $("quickButtons").append($("appRebuild"));
+  $("quickButtons").append($("appRebuild"), $("appClose"));
   $("quick").append($("appStatus"));
   const unknown = MODEL.symbols.some(s => s.state === "unknown");
   for (const e of rest) if (e.id !== "appSave" && !(e.id === "symbolsBox" && unknown)) $("otherBox").append(e);

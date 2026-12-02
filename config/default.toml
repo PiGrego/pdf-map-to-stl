@@ -178,6 +178,7 @@ min_texture_elements = 3  # a piece with fewer dots or lines than this is smooth
 join_gap_mm = 1.0         # joined ground layers also take the lower cracks between them, up to this wide
 border_gap_mm = 0.8       # between a raised border (class.NAME.border_mm) and the texture inside it
 narrow_texture_min_size_mm = 0.8  # dots, rings, ridges and the gaps between them stay at least this wide
+fill_narrow_parts = true  # a part of a patterned piece narrower than the pitch (a tail, a corner) is smooth at full height; false = lower
 
 # ---------------------------------------------------------------- tactile check
 # Thresholds of the tactile check, and the targets of generalisation. Starting values
@@ -277,14 +278,14 @@ pitch_mm = 3.5
 size_mm = 1.6
 height_mm = 0.4
 edge = "sharp"
-[texture.crosshatch]                # ridges crossed at right angles
+[texture.crosshatch]                # ridges crossed at right angles (obstacles, since 2 December 2026)
 kind = "crosshatch"
-pitch_mm = 4.0
-size_mm = 0.9
+pitch_mm = 2.5
+size_mm = 0.8
 height_mm = 0.4
 edge = "sharp"
 angle_deg = 45
-[texture.stripes]                   # fine straight ridges, east-west (used by canopy)
+[texture.stripes]                   # fine straight ridges, east-west (canopy until 2 December 2026)
 kind = "lines"
 pitch_mm = 1.6
 size_mm = 0.7
@@ -325,11 +326,11 @@ colour = [255, 255, 255]
 height_mm = 0.6
 texture = "rings"
 label = { it = "bosco", en = "forest" }
-[class.forbidden]                   # guidebook: forbidden area (hatching)
+[class.forbidden]                   # guidebook: forbidden area (hatching); crossed: it fills narrow pieces (docs/FONTI.md)
 role = "terrain"
 colour = [180, 179, 22]
 height_mm = 1.2
-texture = "hatching"
+texture = "crosshatch"
 label = { it = "vietato", en = "forbidden" }
 [class.building]                    # guidebook: building (solid)
 role = "terrain"
@@ -344,12 +345,12 @@ height_mm = -0.6
 texture = "waves"
 label = { it = "acqua", en = "water" }
 [class.canopy]                      # ISSprOM 522 canopy (portici, galleries): raised above the street,
-role = "terrain"                    # fine stripes (testers' choice; texture = "none" to use the slicer's Hilbert top).
-enabled = true
-merge_into = "paved"
+role = "terrain"                    # smooth (2 December 2026: strips 5-6 mm wide are too narrow for a
+enabled = true                      # texture, one is told from 13 mm, Edman; docs/FONTI.md). "stripes" for
+merge_into = "paved"                # fine ridges, or the slicer's Hilbert top on its part.
 colour = [209, 211, 212]
 height_mm = 0.6
-texture = "stripes"
+texture = "none"
 label = { it = "portici", en = "canopy" }
 
 [class.barrier]                     # guidebook: uncrossable barrier (fence, wall)

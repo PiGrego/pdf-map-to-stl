@@ -24,7 +24,7 @@ from .geo import GeoPoint
 from .letters import SHOW as LETTERS_SHOW
 from .model3d import margins
 from .pipeline import short_name
-from .scene import PT_TO_MM, read_map_scale
+from .scene import PT_TO_MM, image_only, read_map_scale
 
 PREVIEW_LONG_SIDE_PX = 2400
 MARGIN_WIDTH_MM = 170.0  # the plate the app starts with
@@ -72,6 +72,7 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "width_mm": round(r.width * PT_TO_MM, 2),
         "height_mm": round(r.height * PT_TO_MM, 2),
         "map_scale": read_map_scale(pdf, page_number) or None,  # for "Fixed size"; typed if not printed
+        "image_only": image_only(pdf, page_number),  # a picture of a map: the page says so at once
         "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)
