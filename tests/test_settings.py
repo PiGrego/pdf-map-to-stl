@@ -109,7 +109,7 @@ def test_tuner_offers_classes_that_are_switched_off(scene):
     names = switchable_classes(m.items, cfg)
     assert "canopy" in names and "outline" not in names  # ignored classes cannot be switched on
     rows = {c["class"]: c for c in tuner_data(t, {}, NAVILE.name, cfg, check_model(t, cfg).summary, names)["classes"]}
-    assert rows["canopy"]["enabled"] is False and rows["canopy"]["texture"] == "stripes"
+    assert rows["canopy"]["enabled"] is False and rows["canopy"]["texture"] == "none"
     assert rows["tree"]["shape"] == "dot" and rows["tree"]["point_symbol"]
 
 

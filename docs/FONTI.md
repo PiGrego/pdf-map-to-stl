@@ -42,7 +42,6 @@ orienteering, che si possono ridistribuire, sono in [specifications](specificati
 | freccia del nord (facoltativa) | piena | mai piena (LVE, BANA) |
 | scale | righe vicine prese per muri su alcune mappe: è un errore | rettangolo rigato (LVE) |
 | lettere in rilievo | 10 mm, come la LVE | almeno 15 mm (ISO 24508), 16-51 sui cartelli (ADA, USA) |
-| texture dei portici | strisce larghe 5-6 mm | aree con texture da 13 mm (Edman) |
 | muri della dettagliata accanto alle aree private | alti uguali (1,2 mm) | i punti e le linee più alti delle aree (Edman) |
 
 ## Da procurare
@@ -68,4 +67,5 @@ Non siamo riusciti a leggerle, e servirebbero.
 | Niente bordo in rilievo dove la mappa è tagliata | `generalize.border_at_map_edge` | BANA, In-VisIBLe |
 | Verde e portici sotto i 3 x 3 mm uniti a ciò che hanno intorno (BANA dice 6 x 6: 6 era troppo, si regola in "Regola"); edifici, ostacoli e acqua restano sempre | `generalize.join_small_mm` | BANA, scelta del progetto |
 | Le strade restano il livello più basso: non si aggiunge un livello, semmai si abbassano gli altri | | scelta del progetto, 1 dicembre 2026 |
+| Portici in rilievo e lisci: le loro strisce sono larghe 5-6 mm, troppo strette per una texture | `class.canopy.texture` | Edman (aree con texture da 13 mm); scelta dell'utente, 2 dicembre 2026 |
 | Scritte anche, o solo, in lettere maiuscole in rilievo, da 10 mm, con le lettere ridisegnate come chiede la guida italiana; nella pagina, "Scritte" | `[letters]` | LVE p. 81, 88; ISO 24508; ADA |
