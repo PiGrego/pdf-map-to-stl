@@ -375,6 +375,8 @@ function classRow(c) {
       <details class="wide" id="px-${key}"><summary>${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern">
         ${PATTERN_FIELDS.map(([f, t, min, max, step]) => `<label for="${f}-${key}">${esc(T(t))}</label>
         <input type="number" id="${f}-${key}" min="${min}" max="${max}" step="${step}">`).join("")}
+        <label for="ed-${key}">${esc(T("tex_edge"))}</label>
+        <select id="ed-${key}"><option value="round">${esc(T("edge_round"))}</option><option value="sharp">${esc(T("edge_sharp"))}</option></select>
         <label for="bd-${key}">${esc(T("border"))}</label>
         <input type="number" id="bd-${key}" min="0" max="5" step="0.1">
         <p class="warn" id="pw-${key}" role="status" aria-live="polite"></p></div></details>`;
@@ -417,6 +419,7 @@ function classRow(c) {
     for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).value = p[f];
     const turns = ["lines", "waves", "crosshatch"].includes(p.kind);
     fs.querySelector(`#angle_deg-${key}`).hidden = fs.querySelector(`label[for="angle_deg-${key}"]`).hidden = !turns;
+    $(`ed-${key}`).value = p.edge || "sharp";
     fs.querySelector(`#bd-${key}`).value = s.border;
     fs.querySelector(`#pw-${key}`).textContent = patternOk(p) ? "" : T("bad_pattern", { label: c.label });
   };
@@ -432,6 +435,8 @@ function classRow(c) {
   if (c.role === "terrain") {
     for (const [f] of PATTERN_FIELDS) fs.querySelector(`#${f}-${key}`).addEventListener("change", e => {
       state.classes[c.class].pattern[f] = Number(e.target.value); syncPattern(); changed(); });
+    $(`ed-${key}`).addEventListener("change", e => {
+      state.classes[c.class].pattern.edge = e.target.value; syncPattern(); changed(); });
     fs.querySelector(`#bd-${key}`).addEventListener("change", e => {
       state.classes[c.class].border = Math.max(0, Number(e.target.value) || 0); syncPattern(); changed(); });
     syncPattern();

@@ -245,7 +245,7 @@ def test_water_is_no_deeper_than_its_height():
     solid = build_solid(t)
     c = water.geom.centroid
     floor = (object_solid(c.buffer(0.2), 0, 3) ^ solid).bounding_box()
-    assert floor[5] in (pytest.approx(cfg.base_mm - 0.6, abs=0.02), pytest.approx(cfg.base_mm - 0.2, abs=0.02))
+    assert cfg.base_mm - 0.6 - 0.02 <= floor[5] <= cfg.base_mm - 0.2 + 0.02  # the floor, a wave, or its rounded side
 
 
 def test_what_is_high_is_no_way_through(simple):
