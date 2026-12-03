@@ -67,9 +67,11 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
     w, gap, step = rules.min_feature_mm, rules.min_gap_mm, rules.min_height_step_mm
 
     thin, narrow, small, hidden = {}, {}, {}, {}
+    # Steps (feel = "steps") are close ridges on purpose, like a pattern: not gaps or passages.
+    steps = {lyr.cls for lyr in layers if lyr.cls in cfg.classes and cfg.classes[lyr.cls].feel == "steps"}
     for layer in layers:
         g = layer.geom
-        if layer.height_mm == 0:
+        if layer.height_mm == 0 or layer.cls in steps:
             continue  # flat: nothing to feel as a shape
         # 0.45 instead of 0.5: a 10 % tolerance, so a part exactly min_feature_mm wide passes.
         opened = g.buffer(-0.45 * w, 4).buffer(0.45 * w, 4)
@@ -101,7 +103,7 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
         if under:
             hidden[obj.cls] = _spots(obj.geom.intersection(unary_union(under)), 0.5)
 
-    passages = _cross_class_passages(layers, terrain, narrow, gap, step)
+    passages = _cross_class_passages([lyr for lyr in layers if lyr.cls not in steps], terrain, narrow, gap, step)
 
     def block(d: dict[str, list[Polygon]]) -> dict:
         allspots = [p for ps in d.values() for p in ps]

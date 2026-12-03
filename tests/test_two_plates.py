@@ -37,10 +37,10 @@ def detailed():
     return _plate()
 
 
-def test_the_simple_plate_has_seven_things_and_three_textures(tmp_path):
+def test_the_simple_plate_has_eight_things_and_three_textures(tmp_path):  # stairs since 3 December 2026
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False, settings=("simple",)))
     shown = {lyr["class"] for lyr in r["layers"] if lyr["role"] in ("terrain", "object")}
-    assert shown <= {"paved", "canopy", "open_land", "forbidden", "building", "water", "tree"}
+    assert shown <= {"paved", "canopy", "open_land", "forbidden", "building", "water", "tree", "stairs"}
     assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "texture"} <= {"open_land texture", "canopy texture", "forbidden texture"}
     assert r["stl"]["open_edges"] == 0 and not any(p.get("open_edges") for p in r["parts"])
     text = (tmp_path / "description.txt").read_text(encoding="utf-8")
@@ -138,7 +138,7 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
         "Navile.", "1 centimetro sono 10 metri.", "Tienila con la linea lunga in alto: lì è il nord.",
         "Il cono sei tu.", "In basso ci sono le coordinate e il QR code.", "", "Piatto: strada.", "Basso, liscio: portici.",
         "Basso, a puntini: verde.", "Alto, liscio: edificio.", "Alto, a righe incrociate: ostacolo.", "Incavo: acqua.",
-        "Cupola: albero.", "Dove è alto non si passa."]
+        "Righe basse: scale.", "Cupola: albero.", "Dove è alto non si passa."]
     assert not re.search(r"\d", text.replace("1 centimetro sono 10 metri", ""))  # no other number
     assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "terrain"} == {
         "paved", "canopy", "open_land", "forbidden", "building", "water"}

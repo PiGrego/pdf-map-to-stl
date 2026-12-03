@@ -40,6 +40,7 @@ from .model3d import (
 
 SWATCH_W_MM = 16.0
 SWATCH_H_MM = 10.0
+STEP_XS_MM = (3.5, 6.5, 9.5, 12.5)  # the steps of the stairs sample, from its left edge
 LABEL_GAP_MM = 6.0
 COLUMN_GAP_MM = 8.0
 STACK_GAP_MM = 3.0  # a name in Braille and, under it, in raised letters
@@ -76,6 +77,9 @@ def _sample(cls: str, cfg: Config, x0: float, cy: float):
         if tc.height_mm == 0 and cfg.features.legend_frames:
             frame = swatch.buffer(FRAME_MM, join_style="mitre").difference(swatch)
         return swatch, frame
+    if tc.feel == "steps":  # a few short ridges side by side, like the steps of a stairway
+        w = max(tc.min_width_mm, 1.0)
+        return unary_union([box(x0 + x - w / 2, cy - 3.0, x0 + x + w / 2, cy + 3.0) for x in STEP_XS_MM]), None
     if tc.shape:
         # A point symbol; drawn as a plain dot when standard symbols are switched off.
         shape = cfg.shape(cls) or "dot"
@@ -230,6 +234,8 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
     if pattern and tc.border_mm > 0:
         tex += t("legend.border", mm=num(tc.border_mm))
     if tc.role == "object":
+        if tc.feel == "steps":
+            return t("legend.steps", width=num(max(tc.min_width_mm, 1.0)), height=num(tc.height_mm))
         shape = cfg.shape(cls)
         if tc.shape and not shape:
             return t("legend.as_drawn", width=num(tc.min_width_mm), height=num(tc.height_mm))

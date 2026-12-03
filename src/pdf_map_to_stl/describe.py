@@ -378,7 +378,9 @@ def short_legend(tm: TactileModel, cfg: Config) -> list[str]:
         tc, pattern = cfg.classes[cls], shown_pattern(cfg, cls, tm.textures)
         slanted = "_slanted" if pattern and pattern.kind == "lines" and pattern.angle_deg % 90 else ""
         surface = t(f"short.{pattern.kind}{slanted}") if pattern else t("short.smooth")
-        if tc.role == "object":
+        if tc.role == "object" and tc.feel:
+            rest.append((t(f"short.{tc.feel}"), cls))
+        elif tc.role == "object":
             shape = cfg.shape(cls) or ("dot" if tc.shape else "ridge")
             rest.append((t("short.dome" if shape == "dot" and tc.profile == "dome" else f"short.{shape}"), cls))
         elif tc.height_mm < 0:

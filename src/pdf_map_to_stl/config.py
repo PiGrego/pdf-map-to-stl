@@ -244,6 +244,7 @@ class TactileClass:
     group: str = ""  # heading in the tuner: "ground" | "objects" | "lines"; "" = by role
     border_mm: float = 0.0  # width of a raised border along the edge of a textured area; 0 = none
     same_as: str = ""  # "Unisci a…": shown as this other class (its height, texture, STL part and legend entry)
+    feel: str = ""  # objects: how the legend and the description tell it; "steps" = a row of short ridges (stairs)
 
     @property
     def legend_label(self) -> str:
@@ -350,6 +351,11 @@ class Recognition:
     max_unknown_share: float = 0.1  # where more of the window than this is of unknown colours, the app gives no plate; 1 = always
     fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
     fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
+    stairs_min_steps: int = 4  # a stairway (class "stairs") has at least this many steps side by side
+    stairs_max_step_mm: float = 3.0  # ...each at most this long (page mm)
+    stairs_max_gap_mm: float = 1.2  # ...and at most this far from the next (page mm)
+    stairs_ground: str = "paved"  # ...with this ground class under it, from the first step to the last; "" = as drawn
+    stairs_from: tuple = ("outline",)  # ...taken by the rules as one of these (thin lines; walls would take the tags of cliffs too)
 
 
 @dataclass(frozen=True)
@@ -859,7 +865,11 @@ def _recognition(d: dict, classes: dict) -> Recognition:
         raise ValueError(f"recognition.max_unknown_share is above 0 and at most 1, not {rec.max_unknown_share:g}")
     if rec.fill_rings_max_mm < 0:
         raise ValueError(f"recognition.fill_rings_max_mm must be 0 or more, not {rec.fill_rings_max_mm:g}")
-    return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings),
+    if rec.stairs_min_steps < 2 or min(rec.stairs_max_step_mm, rec.stairs_max_gap_mm) <= 0:
+        raise ValueError("recognition: stairs_min_steps is at least 2, stairs_max_step_mm and stairs_max_gap_mm above 0")
+    if rec.stairs_ground and (rec.stairs_ground not in classes or classes[rec.stairs_ground].role != "terrain"):
+        raise ValueError(f"recognition.stairs_ground is a ground class or \"\", not {rec.stairs_ground!r}")
+    return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings), "stairs_from": tuple(rec.stairs_from),
                           "known": tuple(_known(k, classes) for k in d.get("known", ()))})
 
 
@@ -876,8 +886,9 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
 
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
-              "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm"}
+              "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm", "feel"}
 PROFILES = ("flat", "dome")
+FEELS = ("", "steps")
 DOT_SHAPES = ("dome", "cone")
 
 
@@ -909,6 +920,9 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
     group = str(c.get("group", ""))
     if group and group not in CLASS_GROUPS:
         raise ValueError(f"class {name}: group must be one of {CLASS_GROUPS}, not {group!r}")
+    feel = str(c.get("feel", ""))
+    if feel not in FEELS:
+        raise ValueError(f"class {name}: feel must be one of {FEELS[1:]} or empty, not {feel!r}")
     border = float(c.get("border_mm", 0.0))
     if border < 0:
         raise ValueError(f"class {name}: border_mm must be 0 (no border) or more, not {border:g}")
@@ -935,6 +949,7 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         group,
         border,
         str(c.get("same_as", "")),
+        feel,
     )
 
 
@@ -970,6 +985,8 @@ def settings_dict(cfg: Config) -> dict:
         if tc.role == "object":
             d.update(shape=tc.shape or "as_drawn", size_mm=tc.size_mm, min_width_mm=tc.min_width_mm,
                      merge_gaps=tc.merge_gaps, profile=tc.profile)
+            if tc.feel:
+                d["feel"] = tc.feel
         d["label"] = dict(tc.labels) if tc.labels else tc.legend_label
         if tc.colour:
             d["colour"] = list(tc.colour)
@@ -995,6 +1012,7 @@ def settings_dict(cfg: Config) -> dict:
         "tactile": asdict(cfg.tactile),
         "validate": asdict(cfg.validate),
         "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings),
+                        "stairs_from": list(cfg.recognition.stairs_from),
                         "known": [k.as_dict() for k in cfg.recognition.known]},
         "braille": asdict(cfg.braille),
         "letters": asdict(cfg.letters),

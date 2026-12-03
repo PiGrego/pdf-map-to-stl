@@ -206,6 +206,11 @@ dashed_gap_mm = 1.2       # short walls in a row with gaps up to this (page mm) 
 max_unknown_share = 0.1   # where more of the window than this is of unknown colours, the app gives no plate (1 = always gives it)
 fill_rings = ["water"]    # small closed rings of these classes are symbols (fountains, wells): full discs; [] = as drawn
 fill_rings_max_mm = 2.0   # ...up to this size on the PDF page; a larger ring stays as drawn (a moat)
+stairs_min_steps = 4      # short black lines side by side, ends in line, evenly spaced, touching the sides at both ends:
+stairs_max_step_mm = 3.0  #   the steps of a stairway (class.stairs), at least this many, each at most this long,
+stairs_max_gap_mm = 1.2   #   at most this far apart (page mm), and taken by the rules as one of
+stairs_ground = "paved"   # ground under a stairway, first step to last: flat street ("" = as drawn: white is forest)
+stairs_from = ["outline"]  #   these (thin lines; "barrier" would also take the tags of cliffs). class.stairs.enabled = false: off
 
 # ---------------------------------------------------------------- comparison with the PDF
 # After a build, the class map is compared with the PDF as rendered (validate.py). These
@@ -360,6 +365,14 @@ height_mm = 1.2
 min_width_mm = 1.0
 shape = "as_drawn"
 label = { it = "muro", en = "barrier" }
+[class.stairs]                      # ISSprOM 532 stairway: its steps as low ridges, a ruled rectangle (LVE). Found by
+role = "object"                     # recognition.stairs_*; without it they were flat street (thin lines) or walls
+colour = [120, 120, 120]
+height_mm = 0.6                     # low: one walks over them
+min_width_mm = 1.0
+merge_gaps = false                  # every step stays a ridge of its own
+feel = "steps"
+label = { it = "scale", en = "stairs" }
 [class.tree]                        # guidebook: tree (dot)
 role = "object"
 colour = [45, 180, 87]
