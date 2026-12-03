@@ -303,6 +303,10 @@ class Generalize:
     join_gap_mm: float = 1.0  # joined ground layers also take the lower cracks between them, up to this wide
     border_gap_mm: float = 0.8  # between a raised border (class.NAME.border_mm) and the texture inside it
     narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
+    # A part of a patterned piece narrower than the pattern's pitch (a tail, a strip along a
+    # wall, a corner) has room for no pattern: true = smooth at the full height of the class,
+    # as a narrow piece; false = it stays at the floor of the pattern, lower (before 2 December 2026).
+    fill_narrow_parts: bool = True
 
 
 @dataclass(frozen=True)

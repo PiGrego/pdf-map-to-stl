@@ -291,7 +291,8 @@ Examples:
 |---|---|---|---|
 | `dots` | dots | 1.2 mm dots every 3 mm, 0.5 mm high | open land |
 | `rings` | rings | 2.4 mm rings every 4 mm, 0.5 mm high | forest |
-| `hatching` | lines | 1 mm ridges every 3 mm at 45°, 0.5 mm high | forbidden |
+| `hatching` | lines | 0.8 mm ridges every 2 mm at 45°, 0.4 mm high | none (forbidden until 2 December 2026) |
+| `crosshatch` | crosshatch | 0.8 mm ridges every 2.5 mm, crossed, at 45°, 0.4 mm high | forbidden: crossed ridges also reach into narrow pieces |
 | `waves` | waves | 0.8 mm wavy ridges every 3 mm, 0.4 mm high | water |
 | `stripes` | lines | 0.7 mm ridges every 1.6 mm east-west, 0.4 mm high | none (canopy until 2 December 2026) |
 
@@ -376,6 +377,7 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `join_gap_mm` | `1.0` | ground layers joined with `class.NAME.same_as` also take the lower cracks between them, up to this wide |
 | `border_gap_mm` | `0.8` | space between a raised border (`class.NAME.border_mm`) and the pattern inside it |
 | `narrow_texture_min_size_mm` | `0.8` | dots, rings and ridges of a smaller pattern, and the gaps between them, stay at least this wide, so they can be printed |
+| `fill_narrow_parts` | `true` | a part of a patterned piece narrower than the pattern's pitch (a tail, a strip along a wall, a corner) has room for no dot or ridge: it is smooth at the height the narrow pieces get (`narrow_texture`). `false` = it stays at the floor of the pattern, lower than the class, and feels like a hole (before 2 December 2026) |
 
 Whether smaller patterns are still told apart from open-land dots and from Braille has
 to be checked by touch (tester list T7 and T8 of the 27 November evaluation).

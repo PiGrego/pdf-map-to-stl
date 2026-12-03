@@ -44,7 +44,7 @@ def test_the_simple_plate_has_seven_things_and_three_textures(tmp_path):
     assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "texture"} <= {"open_land texture", "canopy texture", "forbidden texture"}
     assert r["stl"]["open_edges"] == 0 and not any(p.get("open_edges") for p in r["parts"])
     text = (tmp_path / "description.txt").read_text(encoding="utf-8")
-    assert "Piatto: strada." in text and "Basso, a puntini: verde." in text and "Alto, a righe oblique: ostacolo." in text
+    assert "Piatto: strada." in text and "Basso, a puntini: verde." in text and "Alto, a righe incrociate: ostacolo." in text
     assert len(text.splitlines()) < 15 and len(text.split()) < 60
 
 
@@ -74,7 +74,8 @@ def test_no_piece_has_a_lone_line(detailed):
         for p in polygons(area):
             marks = [e for e in polygons(tex.intersection(p)) if e.area > 0.01]
             whole = sum(e.area for e in marks) > 0.95 * p.area  # smooth, at the full height of its class
-            assert whole or len(marks) >= cfg.generalize.min_texture_elements, (cls, len(marks))
+            least = 1 if t.textures[cls].pattern.kind == "crosshatch" else cfg.generalize.min_texture_elements
+            assert whole or len(marks) >= least, (cls, len(marks))  # crossed ridges are one shape
 
 
 def test_the_portici_are_raised_and_smooth(detailed):
@@ -136,7 +137,7 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     assert text.splitlines() == [
         "Navile.", "1 centimetro sono 10 metri.", "Tienila con la linea lunga in alto: lì è il nord.",
         "Il cono sei tu.", "In basso ci sono le coordinate e il QR code.", "", "Piatto: strada.", "Basso, liscio: portici.",
-        "Basso, a puntini: verde.", "Alto, liscio: edificio.", "Alto, a righe oblique: ostacolo.", "Incavo: acqua.",
+        "Basso, a puntini: verde.", "Alto, liscio: edificio.", "Alto, a righe incrociate: ostacolo.", "Incavo: acqua.",
         "Cupola: albero.", "Dove è alto non si passa."]
     assert not re.search(r"\d", text.replace("1 centimetro sono 10 metri", ""))  # no other number
     assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "terrain"} == {
