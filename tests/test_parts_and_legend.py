@@ -104,7 +104,7 @@ def test_legend_sample_lists_the_symbols_found(tmp_path):
 def test_navile_legend_has_the_guidebook_symbols_of_that_map(tmp_path):
     r = build_legend_sample(LegendOptions(NAVILE, tmp_path, title="key navile"))
     assert set(r["classes"]) == {"water", "paved", "canopy", "open_land", "forest", "forbidden", "building",
-                                 "man_made_object", "tree", "barrier"}
+                                 "man_made_object", "tree", "barrier", "stairs"}
     assert r["size_mm"][1] <= load_config().legend_max_height_mm
 
 

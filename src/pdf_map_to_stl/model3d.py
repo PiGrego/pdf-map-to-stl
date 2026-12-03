@@ -388,7 +388,7 @@ def build_layers(
     layers, report = _generalize(layers, cfg)
     discs = [(cls, _to_model(g, rect, scale).intersection(frame)) for cls, g in m.discs]
     layers = _keep_discs(layers, [(cls, g) for cls, g in discs if not g.is_empty], cfg)
-    layers = join_small(join_layers(layers, cfg), cfg)
+    layers = _steps_stop_at_walls(join_small(join_layers(layers, cfg), cfg), cfg)
     x0, y0, x1, y1 = frame.bounds
     w, h = x1 - x0, y1 - y0
     for layer in layers:
@@ -679,6 +679,21 @@ def join_small(layers: list[Layer], cfg: Config) -> list[Layer]:
             to.geom = unary_union([to.geom, piece.buffer(0.01).difference(unary_union([o.geom for o in ground if o is not to]))])
     for layer in ground:  # no dust from the cuts
         layer.geom = unary_union([p for p in polygons(layer.geom) if p.area > 1e-6])
+    return [lyr for lyr in layers if not lyr.geom.is_empty]
+
+
+def _steps_stop_at_walls(layers: list[Layer], cfg: Config) -> list[Layer]:
+    """Steps (a class with ``feel = "steps"``) are low ridges on the ground. Where one runs into
+    higher ground, the wall at the side of a stairway, it stops there, as on the map: no part of
+    it is lost inside the wall, and a piece too small to feel is left out."""
+    step, least = cfg.tactile.min_height_step_mm, cfg.tactile.min_feature_mm ** 2
+    for obj in layers:
+        tc = cfg.classes.get(obj.cls)
+        if obj.role != "object" or tc is None or tc.feel != "steps":
+            continue
+        higher = unary_union([lyr.geom for lyr in layers if lyr.role == "terrain" and lyr.height_mm > obj.height_mm - step])
+        if not higher.is_empty:
+            obj.geom = unary_union([p for p in polygons(obj.geom.difference(higher)) if p.area >= least])
     return [lyr for lyr in layers if not lyr.geom.is_empty]
 
 

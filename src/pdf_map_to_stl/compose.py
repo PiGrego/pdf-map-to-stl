@@ -18,14 +18,16 @@ from dataclasses import dataclass, field, replace
 from itertools import combinations
 
 import numpy as np
+from scipy.spatial import cKDTree
 from shapely import STRtree
-from shapely.geometry import MultiLineString, Polygon
+from shapely.geometry import MultiLineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import Config, estimate_size_scale
+from .geometry import polygons
 from .outlines import not_walls
-from .scene import Primitive, Scene
+from .scene import PT_TO_MM, Primitive, Scene
 
 
 @dataclass
@@ -61,10 +63,103 @@ def classify(scene: Scene, cfg: Config) -> list[Classified]:
         source, isom = cfg.classify(p)
         shown = cfg.shown_as(source)
         out.append(Classified(p, shown or source, isom, cfg.role(shown) if shown else "ignore", source))
-    return _filled_rings(_lone_dashes(_course_halos(out, cfg), cfg), cfg)
+    return _stairs(_filled_rings(_lone_dashes(_course_halos(out, cfg), cfg), cfg), cfg)
 
 
 RING_NOTE = "small closed ring, filled"
+STAIRS = "stairs"
+STAIRS_NOTE = "532 stairway: {n} steps side by side, between its sides"
+DARK = 80  # black lines: no channel brighter than this
+PARALLEL = 0.97  # steps: |cos| of the angle between two of them at least this
+SAME_LENGTH = 0.25  # ...lengths within this share of each other
+ALIGNED = 0.25  # ...ends in line: shifted along the step by at most this share of its length
+SAME_WIDTH_MM = 0.02  # ...drawn equally wide, within this (page mm)
+EVEN = 2.0  # ...the widest gap between neighbouring steps at most this many times the narrowest
+SIDE_MM = 0.12  # an end of a step touches a side of the stairway (a line or a wall) within this (page mm)
+SIDES = 0.75  # ...at least this share of the steps touch a side at both ends
+
+
+def _straight(p: Primitive) -> tuple[np.ndarray, np.ndarray, float] | None:
+    """(middle, direction, length) of a stroke drawn as one straight line, else None."""
+    if p.kind != "stroke" or len(p.lines) != 1:
+        return None
+    a = np.asarray(p.lines[0].coords)
+    v = a[-1] - a[0]
+    length = float(np.hypot(*v))
+    if length <= 0 or length < 0.95 * p.lines[0].length:
+        return None
+    return (a[0] + a[-1]) / 2, v / length, length
+
+
+def _stairs(items: list[Classified], cfg: Config) -> list[Classified]:
+    """The steps of a stairway (ISSprOM 532) are short black lines side by side: parallel,
+    equally long and wide, ends in line, evenly spaced, each touching a side of the stairway
+    (a thin line or a wall) at both ends. The rules take them as outlines (nothing on the
+    model) or as walls: they take the class ``stairs``, a row of low ridges. Tags of a cliff
+    are not touched at their outer end, a dashed line has no sides: neither is a stairway."""
+    tc = cfg.classes.get(STAIRS)
+    rec = cfg.recognition
+    if tc is None or not tc.enabled or rec.stairs_min_steps < 2:
+        return items
+    max_len, max_gap = rec.stairs_max_step_mm / PT_TO_MM, rec.stairs_max_gap_mm / PT_TO_MM
+    cand, shape = [], []
+    for i, c in enumerate(items):
+        p = c.prim
+        if c.source not in rec.stairs_from or max(p.rgb) > DARK or p.extent_mm > rec.stairs_max_step_mm:
+            continue
+        s = _straight(p)
+        if s is not None and 0.3 / PT_TO_MM <= s[2] <= max_len:
+            cand.append(i)
+            shape.append(s)
+    if len(cand) < rec.stairs_min_steps:
+        return items
+    mid = np.array([s[0] for s in shape])
+    parent = list(range(len(cand)))
+
+    def root(k: int) -> int:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for a, b in cKDTree(mid).query_pairs(max_gap):
+        (ma, ua, la), (mb, ub, lb) = shape[a], shape[b]
+        d = mb - ma
+        if (abs(ua @ ub) >= PARALLEL and abs(la - lb) <= SAME_LENGTH * max(la, lb) and abs(d @ ua) <= ALIGNED * la
+                and abs(items[cand[a]].prim.width_mm - items[cand[b]].prim.width_mm) <= SAME_WIDTH_MM):
+            parent[root(a)] = root(b)
+    groups: dict[int, list[int]] = defaultdict(list)
+    for k in range(len(cand)):
+        groups[root(k)].append(k)
+    groups = {r: g for r, g in groups.items() if len(g) >= rec.stairs_min_steps}
+    if not groups:
+        return items
+    # The sides: every other black line (the outline of the stairway, a wall beside it).
+    member = {cand[k] for g in groups.values() for k in g}
+    sides = [ln for i, c in enumerate(items) if i not in member and c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK
+             for ln in c.prim.lines]
+    tree = STRtree(sides) if sides else None
+    near = SIDE_MM / PT_TO_MM
+    out = list(items)
+    shown = cfg.shown_as(STAIRS)
+    for g in groups.values():
+        u = shape[g[0]][1]
+        normal = np.array([-u[1], u[0]])
+        gaps = np.diff(np.sort([shape[k][0] @ normal for k in g]))
+        if gaps.min() <= 0 or gaps.max() > EVEN * gaps.min():
+            continue  # not evenly spaced
+        if tree is None:
+            continue
+        ends = [Point(shape[k][0] + sign * shape[k][2] / 2 * shape[k][1]) for k in g for sign in (-1, 1)]
+        touched = [len(tree.query(e, predicate="dwithin", distance=near)) > 0 for e in ends]
+        both = sum(touched[2 * j] and touched[2 * j + 1] for j in range(len(g)))
+        if both < SIDES * len(g):
+            continue  # no sides: tags of a cliff, a dashed line, a pattern
+        for k in g:
+            c = items[cand[k]]
+            out[cand[k]] = Classified(c.prim, shown or STAIRS, f"{c.isom}: {STAIRS_NOTE.format(n=len(g))}",
+                                      cfg.role(shown) if shown else "ignore", STAIRS)
+    return out
 
 
 def _filled_rings(items: list[Classified], cfg: Config) -> list[Classified]:
@@ -173,6 +268,24 @@ def visible_terrain(items: list[Classified], page: BaseGeometry, background: str
     return {cls: unary_union(gs) for cls, gs in pieces.items()}
 
 
+def _stairs_ground(items: list[Classified], cfg: Config, area: BaseGeometry) -> list[tuple[str, BaseGeometry]]:
+    """The ground under a stairway, from its first step to its last, is the class
+    ``recognition.stairs_ground`` (street): the steps are low ridges, and on the white of the
+    stairway (forest on the map) or on green they would sink into the ground around them."""
+    ground = cfg.recognition.stairs_ground
+    steps = [c.prim.lines[0] for c in items if c.source == STAIRS and c.cls == STAIRS and c.role == "object"]
+    if not ground or not steps:
+        return []
+    near = cfg.recognition.stairs_max_gap_mm / PT_TO_MM / 2  # neighbouring steps of one stairway meet
+    out = []
+    for piece in polygons(unary_union([ln.buffer(near) for ln in steps])):
+        mine = [list(ln.coords) for ln in steps if ln.intersects(piece)]
+        g = MultiLineString(mine).minimum_rotated_rectangle.intersection(area)
+        if g.area > 0:
+            out.append((ground, g))
+    return out
+
+
 def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> MapModel:
     """Classify the scene and compose the visible terrain. Unpainted paper counts as
     ``background_class`` (white = forest in ISOM)."""
@@ -182,6 +295,7 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
     terrain = visible_terrain(items, scene.area, background_class)
     items, outlines = not_walls(items, terrain, scene, cfg, classify)  # lines do not change the terrain
     discs = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
+    discs += _stairs_ground(items, cfg, scene.area)
     objects: dict[str, list[Primitive]] = defaultdict(list)
     for c in items:
         if c.role == "object":

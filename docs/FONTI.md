@@ -40,7 +40,6 @@ orienteering, che si possono ridistribuire, sono in [specifications](specificati
 | "Dove sono io" | cono largo 6 mm, nessun segno sul margine | cupola da 12 mm e due linee sul margine (LVE); 10 mm (ISO); oltre 7,1 mm non migliora (Jehoel) |
 | acqua | incavata di 0,6 mm | niente incavi (LVE); laghi incavati molto chiari (Monash) |
 | freccia del nord (facoltativa) | piena | mai piena (LVE, BANA) |
-| scale | righe vicine prese per muri su alcune mappe: è un errore | rettangolo rigato (LVE) |
 | lettere in rilievo | 10 mm, come la LVE | almeno 15 mm (ISO 24508), 16-51 sui cartelli (ADA, USA) |
 | muri della dettagliata accanto alle aree private | alti uguali (1,2 mm) | i punti e le linee più alti delle aree (Edman) |
 
@@ -71,3 +70,4 @@ Non siamo riusciti a leggerle, e servirebbero.
 | Ostacoli a righe incrociate ogni 2,5 mm, e le parti strette alte come l'ostacolo: con le righe oblique ogni 2 mm le code e le strisce strette restavano più basse, come buchi (misura sulle 8 mappe: le zone a più di 1 mm da una riga passano dall'1,3 % allo 0,3 %) | `class.forbidden.texture`, `generalize.fill_narrow_parts` | richiesta dell'utente, 2 dicembre 2026; la guida dice righe oblique |
 | Motivi con il bordo smussato per ciò che cresce (verde, bosco, acqua) e netto per ciò che è costruito (ostacoli, quadratini, righe): un'altra differenza al tatto. Una regolazione per ogni motivo | `texture.NOME.edge`, "Bordo del motivo" in "Regola" | LaMotte e Srinivasan 1987 (i bordi netti stimolano di più); simboli stampati in 3D, British Library 2018 (chi preferisce gli angoli netti, chi no); richiesta dell'utente, 2 dicembre 2026. Le cupolette del verde restano molto più piccole e basse degli alberi (rassegna 2022: un simbolo isolato non deve somigliare alla texture) |
 | Scritte anche, o solo, in lettere maiuscole in rilievo, da 10 mm, con le lettere ridisegnate come chiede la guida italiana; nella pagina, "Scritte" | `[letters]` | LVE p. 81, 88; ISO 24508; ADA |
+| Scale a righe basse (0,6 mm: ci si cammina), una riga per gradino, alla distanza della mappa (circa 3 mm a 1:1000), su strada piatta. Riconosciute dai gradini sottili tra i due lati della scala. Il 29 novembre credevamo che le scale diventassero muri: erano invece le tacche delle scarpate; le scale vere erano strada piatta, senza segno | `class.stairs`, `recognition.stairs_*` | LVE (rettangolo rigato); scelta dell'utente, 3 dicembre 2026 |

@@ -236,6 +236,7 @@ the plate taller. It needs the map's scale (read from the page, or `--map-scale`
 | `border_mm` | a raised border along the inside of the edge of a textured area, this wide; `0` = none. It stands at the height of the texture and is in the texture's STL part; the pattern keeps `generalize.border_gap_mm` clear of it, and the legend sample and the description have it too. A piece too narrow for border and pattern is smooth |
 | `group` | the heading of the class in the app and the tuner: `"ground"`, `"objects"` or `"lines"` (contours and paths); empty = by role |
 | `same_as` | "Join to…" in the app: this class is shown as that other class, with its height, texture, STL part and legend entry; for example `class.barrier.same_as = "forbidden"` makes walls part of the forbidden areas. What joins a ground class is taken out of the ground below it. Empty = a layer of its own |
+| `feel` | objects: how the legend and the description tell the class: `"steps"` = a few short low ridges side by side, "Righe basse" (stairs); empty = by its shape |
 | `role` | `terrain` (areas that tile the map), `object` (on top) or `ignore` (never shown) |
 | `height_mm` | top above the base plate, including the texture on it (see `output.heights_include_texture`); negative = recessed into it, and the texture stands on its floor |
 | `texture` | a name from the texture library, `"none"`, or an inline table |
@@ -264,6 +265,7 @@ texture on top (the plate is 2.2 mm, so the model is 4.6 mm in all).
 | building | 2.4 mm, smooth | 521 | on |
 | water | 0.6 mm below the plate, wavy ridges | water | on |
 | barrier | 1.8 mm high (as trees), at least 1 mm wide | walls, fences, impassable hedges, black filled walls | on |
+| stairs | one ridge per step, 0.6 mm high (one walks over them), at least 1 mm wide, each its own (`merge_gaps = false`), stopping at the walls beside them; flat street under the stairway (`recognition.stairs_ground`) | 532 stairway: its thin steps between the two sides, found by `recognition.stairs_*` | on |
 | tree | 2.5 mm rounded bump (`profile = "dome"`), 1.8 mm high: lower than buildings | green dots and green rings | on |
 | man-made object | 3.5 mm cross, 1.8 mm high | the black × | on |
 | boulder | 3 mm ring, 1.8 mm high | (no rule matches it yet) | on |
@@ -433,6 +435,11 @@ build prints a warning, so check those rows.
 | `dashed_gap_mm` | `1.2` | short black lines of one width, at least three in a row, each going on where the one before it stopped after a gap of up to this (mm on the PDF page), are a dashed path (`lone_dash_class`) and not walls; a dash bent around a corner belongs to a ruin and stays. `0` = off |
 | `max_unknown_share` | `0.1` | where more of the window than this is painted with colours the rules do not know, a plate would be wrong (a river shown as green): the app does not give it and asks what the symbols are; a build from the terminal warns. `1` = never refuse. Measured on nine maps: at most 0.09 where the colours are known, 0.58 and more on most of one whose colours are not |
 | `fill_rings_max_mm` | `2.0` | the largest such ring, in mm on the PDF page; a larger one stays as drawn |
+| `stairs_min_steps` | `4` | the steps of a stairway (class `stairs`): short black lines side by side, parallel, equally long and wide, ends in line, evenly spaced, each touching a side of the stairway (a thin line or a wall) at both ends; at least this many. Measured on nine maps: 122 stairways; the few others found lie outside the map (legend, control descriptions) |
+| `stairs_max_step_mm` | `3.0` | ...each step at most this long, in mm on the PDF page |
+| `stairs_max_gap_mm` | `1.2` | ...at most this far from the next one, in mm on the PDF page |
+| `stairs_ground` | `"paved"` | the ground under a stairway, from its first step to its last: flat street, so the low steps do not sink into the white of the stairway (forest) or into green. `""` = as drawn |
+| `stairs_from` | `["outline"]` | ...lines the rules took as one of these classes: thin lines. With `"barrier"` the tags of cliffs (short lines along a wall) would be taken too |
 
 ### `[validate]`: warnings from the comparison with the PDF
 

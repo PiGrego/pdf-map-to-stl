@@ -30,6 +30,7 @@ full ISOM / ISSprOM set.
 | building | raised 1.2 mm, smooth | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
 | barrier | ridge 1.2 mm high | walls, fences, impassable hedges |
+| stairs | low ridges, 0.6 mm, one per step, on flat street | 532 stairway |
 | tree | dome, 2.5 mm across, 1.2 mm high | tree dots and rings |
 | man-made object | cross, 3.5 mm | the black × objects |
 | boulder | ring, 3 mm | (no rule yet) |
