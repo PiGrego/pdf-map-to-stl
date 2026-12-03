@@ -91,6 +91,65 @@ def _straight(p: Primitive) -> tuple[np.ndarray, np.ndarray, float] | None:
     return (a[0] + a[-1]) / 2, v / length, length
 
 
+def _short_lines(items: list[Classified], sources, max_mm: float) -> tuple[list[int], list]:
+    """The black lines drawn straight, 0.3 mm to ``max_mm`` long on the page, that the rules
+    took as one of ``sources``: their places in ``items`` and their (middle, direction, length)."""
+    cand, shape = [], []
+    for i, c in enumerate(items):
+        p = c.prim
+        if c.source not in sources or max(p.rgb) > DARK or p.extent_mm > max_mm:
+            continue
+        s = _straight(p)
+        if s is not None and 0.3 / PT_TO_MM <= s[2] <= max_mm / PT_TO_MM:
+            cand.append(i)
+            shape.append(s)
+    return cand, shape
+
+
+def _side_by_side(items: list[Classified], cand: list[int], shape: list, max_gap_mm: float, min_n: int,
+                  parallel: float = PARALLEL) -> list[list[int]]:
+    """Rows of at least ``min_n`` short lines side by side (places in ``cand``): each at most
+    ``max_gap_mm`` from the next and parallel to it (|cos| at least ``parallel``), equally long
+    and wide, ends in line."""
+    if len(cand) < min_n:
+        return []
+    mid = np.array([s[0] for s in shape])
+    parent = list(range(len(cand)))
+
+    def root(k: int) -> int:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for a, b in cKDTree(mid).query_pairs(max_gap_mm / PT_TO_MM):
+        (ma, ua, la), (mb, ub, lb) = shape[a], shape[b]
+        d = mb - ma
+        if (abs(ua @ ub) >= parallel and abs(la - lb) <= SAME_LENGTH * max(la, lb) and abs(d @ ua) <= ALIGNED * la
+                and abs(items[cand[a]].prim.width_mm - items[cand[b]].prim.width_mm) <= SAME_WIDTH_MM):
+            parent[root(a)] = root(b)
+    groups: dict[int, list[int]] = defaultdict(list)
+    for k in range(len(cand)):
+        groups[root(k)].append(k)
+    return [g for g in groups.values() if len(g) >= min_n]
+
+
+def _ends_touch(items: list[Classified], cand: list[int], shape: list, rows: list[list[int]]) -> list[list[tuple[bool, bool]]]:
+    """For every line of every row: does each of its two ends touch another black line (one
+    that is not in a row), within SIDE_MM?"""
+    member = {cand[k] for g in rows for k in g}
+    others = [ln for i, c in enumerate(items) if i not in member and c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK
+              for ln in c.prim.lines]
+    tree = STRtree(others) if others else None
+    near = SIDE_MM / PT_TO_MM
+    out = []
+    for g in rows:
+        ends = [[Point(shape[k][0] + sign * shape[k][2] / 2 * shape[k][1]) for sign in (-1, 1)] for k in g]
+        out.append([tuple(tree is not None and len(tree.query(e, predicate="dwithin", distance=near)) > 0 for e in pair)
+                    for pair in ends])
+    return out
+
+
 def _stairs(items: list[Classified], cfg: Config) -> list[Classified]:
     """The steps of a stairway (ISSprOM 532) are short black lines side by side: parallel,
     equally long and wide, ends in line, evenly spaced, each touching a side of the stairway
@@ -101,64 +160,57 @@ def _stairs(items: list[Classified], cfg: Config) -> list[Classified]:
     rec = cfg.recognition
     if tc is None or not tc.enabled or rec.stairs_min_steps < 2:
         return items
-    max_len, max_gap = rec.stairs_max_step_mm / PT_TO_MM, rec.stairs_max_gap_mm / PT_TO_MM
-    cand, shape = [], []
-    for i, c in enumerate(items):
-        p = c.prim
-        if c.source not in rec.stairs_from or max(p.rgb) > DARK or p.extent_mm > rec.stairs_max_step_mm:
-            continue
-        s = _straight(p)
-        if s is not None and 0.3 / PT_TO_MM <= s[2] <= max_len:
-            cand.append(i)
-            shape.append(s)
-    if len(cand) < rec.stairs_min_steps:
+    cand, shape = _short_lines(items, rec.stairs_from, rec.stairs_max_step_mm)
+    rows = _side_by_side(items, cand, shape, rec.stairs_max_gap_mm, rec.stairs_min_steps)
+    if not rows:
         return items
-    mid = np.array([s[0] for s in shape])
-    parent = list(range(len(cand)))
-
-    def root(k: int) -> int:
-        while parent[k] != k:
-            parent[k] = parent[parent[k]]
-            k = parent[k]
-        return k
-
-    for a, b in cKDTree(mid).query_pairs(max_gap):
-        (ma, ua, la), (mb, ub, lb) = shape[a], shape[b]
-        d = mb - ma
-        if (abs(ua @ ub) >= PARALLEL and abs(la - lb) <= SAME_LENGTH * max(la, lb) and abs(d @ ua) <= ALIGNED * la
-                and abs(items[cand[a]].prim.width_mm - items[cand[b]].prim.width_mm) <= SAME_WIDTH_MM):
-            parent[root(a)] = root(b)
-    groups: dict[int, list[int]] = defaultdict(list)
-    for k in range(len(cand)):
-        groups[root(k)].append(k)
-    groups = {r: g for r, g in groups.items() if len(g) >= rec.stairs_min_steps}
-    if not groups:
-        return items
-    # The sides: every other black line (the outline of the stairway, a wall beside it).
-    member = {cand[k] for g in groups.values() for k in g}
-    sides = [ln for i, c in enumerate(items) if i not in member and c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK
-             for ln in c.prim.lines]
-    tree = STRtree(sides) if sides else None
-    near = SIDE_MM / PT_TO_MM
     out = list(items)
     shown = cfg.shown_as(STAIRS)
-    for g in groups.values():
+    for g, touch in zip(rows, _ends_touch(items, cand, shape, rows)):
         u = shape[g[0]][1]
         normal = np.array([-u[1], u[0]])
         gaps = np.diff(np.sort([shape[k][0] @ normal for k in g]))
         if gaps.min() <= 0 or gaps.max() > EVEN * gaps.min():
             continue  # not evenly spaced
-        if tree is None:
-            continue
-        ends = [Point(shape[k][0] + sign * shape[k][2] / 2 * shape[k][1]) for k in g for sign in (-1, 1)]
-        touched = [len(tree.query(e, predicate="dwithin", distance=near)) > 0 for e in ends]
-        both = sum(touched[2 * j] and touched[2 * j + 1] for j in range(len(g)))
-        if both < SIDES * len(g):
+        if sum(a and b for a, b in touch) < SIDES * len(g):
             continue  # no sides: tags of a cliff, a dashed line, a pattern
         for k in g:
             c = items[cand[k]]
             out[cand[k]] = Classified(c.prim, shown or STAIRS, f"{c.isom}: {STAIRS_NOTE.format(n=len(g))}",
                                       cfg.role(shown) if shown else "ignore", STAIRS)
+    return out
+
+
+TAGS = "cliff_tags"
+TAGS_NOTE = "tag of a cliff: {n} short lines side by side, touching a line at one end"
+ONE_END = 0.6  # tags of a cliff: at least this share of them touch another line at one end only
+TAGS_PARALLEL = 0.9  # ...and each is parallel to the next within this (|cos|): around a bend they fan out
+
+
+def _cliff_tags(items: list[Classified], cfg: Config) -> list[Classified]:
+    """The tags of a cliff (ISSprOM 201, 202) are short black lines side by side, parallel,
+    equally long and wide, ends in line, each touching the line of the cliff at one end only.
+    The rules take them as walls: they take the class ``cliff_tags``, which is off by default
+    (only the line of the cliff stays, as a wall; on, they are as high as walls). Steps of a
+    stairway touch a side at both ends, ticks across a wall and dashes of a path touch nothing
+    at their ends: neither is a tag. Run after ``outlines.not_walls``: only the tags still
+    taken as walls."""
+    rec = cfg.recognition
+    if TAGS not in cfg.classes or rec.cliff_tags_min < 2:
+        return items
+    cand, shape = _short_lines(items, rec.cliff_tags_from, rec.cliff_tags_max_mm)
+    rows = _side_by_side(items, cand, shape, rec.cliff_tags_max_gap_mm, rec.cliff_tags_min, TAGS_PARALLEL)
+    if not rows:
+        return items
+    out = list(items)
+    shown = cfg.shown_as(TAGS)
+    for g, touch in zip(rows, _ends_touch(items, cand, shape, rows)):
+        if sum(a != b for a, b in touch) < ONE_END * len(g):
+            continue  # not a row of tags along a line
+        for k in g:
+            c = items[cand[k]]
+            out[cand[k]] = Classified(c.prim, shown or TAGS, f"{c.isom}: {TAGS_NOTE.format(n=len(g))}",
+                                      cfg.role(shown) if shown else "ignore", TAGS)
     return out
 
 
@@ -294,6 +346,7 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
              if c.isom.endswith(RING_NOTE) else c for c in items]
     terrain = visible_terrain(items, scene.area, background_class)
     items, outlines = not_walls(items, terrain, scene, cfg, classify)  # lines do not change the terrain
+    items = _cliff_tags(items, cfg)
     discs = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
     discs += _stairs_ground(items, cfg, scene.area)
     objects: dict[str, list[Primitive]] = defaultdict(list)

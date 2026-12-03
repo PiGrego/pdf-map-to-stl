@@ -356,6 +356,10 @@ class Recognition:
     stairs_max_gap_mm: float = 1.2  # ...and at most this far from the next (page mm)
     stairs_ground: str = "paved"  # ...with this ground class under it, from the first step to the last; "" = as drawn
     stairs_from: tuple = ("outline",)  # ...taken by the rules as one of these (thin lines; walls would take the tags of cliffs too)
+    cliff_tags_min: int = 3  # tags of a cliff (class "cliff_tags"): at least this many short lines side by side, at one end on a line
+    cliff_tags_max_mm: float = 2.0  # ...each at most this long (page mm)
+    cliff_tags_max_gap_mm: float = 2.0  # ...and at most this far from the next (page mm)
+    cliff_tags_from: tuple = ("barrier",)  # ...still taken as one of these after the outlines are found
 
 
 @dataclass(frozen=True)
@@ -867,9 +871,12 @@ def _recognition(d: dict, classes: dict) -> Recognition:
         raise ValueError(f"recognition.fill_rings_max_mm must be 0 or more, not {rec.fill_rings_max_mm:g}")
     if rec.stairs_min_steps < 2 or min(rec.stairs_max_step_mm, rec.stairs_max_gap_mm) <= 0:
         raise ValueError("recognition: stairs_min_steps is at least 2, stairs_max_step_mm and stairs_max_gap_mm above 0")
+    if rec.cliff_tags_min < 2 or min(rec.cliff_tags_max_mm, rec.cliff_tags_max_gap_mm) <= 0:
+        raise ValueError("recognition: cliff_tags_min is at least 2, cliff_tags_max_mm and cliff_tags_max_gap_mm above 0")
     if rec.stairs_ground and (rec.stairs_ground not in classes or classes[rec.stairs_ground].role != "terrain"):
         raise ValueError(f"recognition.stairs_ground is a ground class or \"\", not {rec.stairs_ground!r}")
     return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings), "stairs_from": tuple(rec.stairs_from),
+                          "cliff_tags_from": tuple(rec.cliff_tags_from),
                           "known": tuple(_known(k, classes) for k in d.get("known", ()))})
 
 
@@ -1013,6 +1020,7 @@ def settings_dict(cfg: Config) -> dict:
         "validate": asdict(cfg.validate),
         "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings),
                         "stairs_from": list(cfg.recognition.stairs_from),
+                        "cliff_tags_from": list(cfg.recognition.cliff_tags_from),
                         "known": [k.as_dict() for k in cfg.recognition.known]},
         "braille": asdict(cfg.braille),
         "letters": asdict(cfg.letters),

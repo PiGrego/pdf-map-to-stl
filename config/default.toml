@@ -211,6 +211,10 @@ stairs_max_step_mm = 3.0  #   the steps of a stairway (class.stairs), at least t
 stairs_max_gap_mm = 1.2   #   at most this far apart (page mm), and taken by the rules as one of
 stairs_ground = "paved"   # ground under a stairway, first step to last: flat street ("" = as drawn: white is forest)
 stairs_from = ["outline"]  #   these (thin lines; "barrier" would also take the tags of cliffs). class.stairs.enabled = false: off
+cliff_tags_min = 3        # short black lines side by side, ends in line, each touching a line at one end only:
+cliff_tags_max_mm = 2.0   #   the tags of a cliff (class.cliff_tags), at least this many, each at most this long,
+cliff_tags_max_gap_mm = 2.0  # at most this far apart (page mm), and still taken as one of
+cliff_tags_from = ["barrier"]  # these once the outlines are found (walls)
 
 # ---------------------------------------------------------------- comparison with the PDF
 # After a build, the class map is compared with the PDF as rendered (validate.py). These
@@ -373,6 +377,14 @@ min_width_mm = 1.0
 merge_gaps = false                  # every step stays a ridge of its own
 feel = "steps"
 label = { it = "scale", en = "stairs" }
+[class.cliff_tags]                  # tags of a cliff (ISSprOM 201, 202): short lines on its lower side. Off by
+role = "object"                     # default: only the line of the cliff, high as a wall (choice of 3 December
+enabled = false                     # 2026: tags feel like stairs; no source found). On: ridges as high as
+colour = [35, 31, 32]               # walls, with an entry of their own in the legend. Found by recognition.cliff_tags_*
+height_mm = 1.2
+min_width_mm = 1.0
+shape = "as_drawn"
+label = { it = "tacche delle scarpate", en = "cliff tags" }
 [class.tree]                        # guidebook: tree (dot)
 role = "object"
 colour = [45, 180, 87]

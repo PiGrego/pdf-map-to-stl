@@ -266,6 +266,7 @@ texture on top (the plate is 2.2 mm, so the model is 4.6 mm in all).
 | water | 0.6 mm below the plate, wavy ridges | water | on |
 | barrier | 1.8 mm high (as trees), at least 1 mm wide | walls, fences, impassable hedges, black filled walls | on |
 | stairs | one ridge per step, 0.6 mm high (one walks over them), at least 1 mm wide, each its own (`merge_gaps = false`), stopping at the walls beside them; flat street under the stairway (`recognition.stairs_ground`) | 532 stairway: its thin steps between the two sides, found by `recognition.stairs_*` | on |
+| **cliff tags** | off: only the line of the cliff stays, a wall (the tags would feel like stairs). On: ridges as high as walls, with their own legend entry | 201, 202 cliff: the short tags along its lower side, found by `recognition.cliff_tags_*` | **off** |
 | tree | 2.5 mm rounded bump (`profile = "dome"`), 1.8 mm high: lower than buildings | green dots and green rings | on |
 | man-made object | 3.5 mm cross, 1.8 mm high | the black × | on |
 | boulder | 3 mm ring, 1.8 mm high | (no rule matches it yet) | on |
@@ -440,6 +441,10 @@ build prints a warning, so check those rows.
 | `stairs_max_gap_mm` | `1.2` | ...at most this far from the next one, in mm on the PDF page |
 | `stairs_ground` | `"paved"` | the ground under a stairway, from its first step to its last: flat street, so the low steps do not sink into the white of the stairway (forest) or into green. `""` = as drawn |
 | `stairs_from` | `["outline"]` | ...lines the rules took as one of these classes: thin lines. With `"barrier"` the tags of cliffs (short lines along a wall) would be taken too |
+| `cliff_tags_min` | `3` | the tags of a cliff (class `cliff_tags`, off: the line of the cliff stays alone): short black lines side by side, parallel (around a bend they may fan out), equally long and wide, ends in line, most of them touching another line (the cliff) at one end only; at least this many. Steps between two walls touch a line at both ends, ticks across a wall and dashes of a path at neither: they stay walls, and so do single ticks. Measured on nine maps: 328 tags in 25 places, seen one by one; none on the Navile; not cliffs: the ticks of a scale bar in a map's margin, and three hidden lines off a map. Missed: one row of four tags |
+| `cliff_tags_max_mm` | `2.0` | ...each at most this long, in mm on the PDF page (0.65 to 1.15 on the maps) |
+| `cliff_tags_max_gap_mm` | `2.0` | ...at most this far from the next one, in mm on the PDF page |
+| `cliff_tags_from` | `["barrier"]` | ...lines still taken as one of these classes once the outlines are found: the tags that would be walls (thin ones are outlines already) |
 
 ### `[validate]`: warnings from the comparison with the PDF
 

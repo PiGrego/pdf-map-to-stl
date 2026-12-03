@@ -41,8 +41,9 @@ Heights are multiples of 0.6 mm, the height of Braille: streets are 0, what can 
 The **simple** plate (`--settings simple`, or "Simple" in the app) keeps only streets, buildings,
 obstacles, portici, green, trees and water, a line for north, and a text of about ten lines.
 
-Footpaths and contours are switched off (they can be switched on), and the course and
-other symbols with no tactile use are left out. For a richer set with more classes,
+Footpaths, contours and the tags of cliffs are switched off (they can be switched on; a cliff
+stays a wall, without its tags), and the course and other symbols with no tactile use are
+left out. For a richer set with more classes,
 build with `-c config/isom_detailed.toml`.
 
 Every model also has:
