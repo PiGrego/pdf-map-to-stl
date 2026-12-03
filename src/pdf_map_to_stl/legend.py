@@ -35,6 +35,7 @@ from .model3d import (
     texture_border,
     texture_geometry,
     texture_levels,
+    texture_round_mm,
 )
 
 SWATCH_W_MM = 16.0
@@ -145,7 +146,8 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
             if levels is not None:
                 area.height_mm, z0, top = levels
-                layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls))
+                layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls,
+                                    round_mm=texture_round_mm(pattern, top - z0)))
     if you:
         pr = cfg.position
         layers.append(Layer("position", "pin", pr.pin_height_mm, pins(1, *here, pr.pin_mm),

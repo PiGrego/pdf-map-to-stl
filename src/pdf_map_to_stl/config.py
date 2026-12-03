@@ -43,6 +43,7 @@ PROFILE_DIR = CONFIG_DIR / "profiles"
 ROLES = ("terrain", "object", "ignore")
 SHAPES = ("dot", "ring", "cross")  # standard symbols; "" or "as_drawn" = as on the map
 TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves")
+EDGES = ("sharp", "round")  # the top edge of a texture's dots and ridges
 CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
 CAPS = ("round", "flat", "square")
@@ -216,6 +217,7 @@ class Texture:
     height_mm: float = 0.5
     angle_deg: float = 45.0
     line_mm: float = 0.6  # ring wall thickness
+    edge: str = "sharp"  # "sharp": straight sides, a crisp top edge; "round": the top edge rounded
     name: str = ""
 
     def describe(self) -> str:
@@ -865,6 +867,8 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
     tex = _section(Texture, t, where)
     if tex.kind not in TEXTURE_KINDS:
         raise ValueError(f"{where}: kind must be one of {TEXTURE_KINDS}, not {tex.kind!r}")
+    if tex.edge not in EDGES:
+        raise ValueError(f"{where}: edge must be one of {EDGES}, not {tex.edge!r}")
     if min(tex.pitch_mm, tex.size_mm, tex.height_mm) <= 0 or tex.pitch_mm <= tex.size_mm:
         raise ValueError(f"{where}: pitch_mm, size_mm and height_mm must be above 0, and pitch_mm larger than "
                          f"size_mm (pitch {tex.pitch_mm:g}, size {tex.size_mm:g}, height {tex.height_mm:g})")

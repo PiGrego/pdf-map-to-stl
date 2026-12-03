@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from manifold3d import CrossSection, FillRule, Manifold, Mesh, OpType
+from manifold3d import CrossSection, FillRule, JoinType, Manifold, Mesh, OpType
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
@@ -72,6 +72,7 @@ class Layer:
     on: str = ""  # for textures: the class they belong to
     profile: str = "flat"  # objects: "flat" or "dome" (rounded, see object_solid); pins also "cone"
     top_mm: float = 0.0  # a cone's flat top, mm across
+    round_mm: float = 0.0  # textures: the top edge of each dot or ridge rounded with this radius (Texture.edge)
 
 
 @dataclass
@@ -463,7 +464,8 @@ def build_layers(
                 use.smooth_at = "full"
                 if cfg.heights_include_texture:
                     tex = unary_union([tex, smooth])  # smooth pieces rise to the full height of the class
-        layers.append(Layer(f"{layer.cls} texture", "texture", top, tex, z0_mm=z0, on=layer.cls))
+        layers.append(Layer(f"{layer.cls} texture", "texture", top, tex, z0_mm=z0, on=layer.cls,
+                            round_mm=texture_round_mm(pattern, top - z0)))
     if m.scene.is_polygon and cfg.features.window_edge:
         # A raised line just outside a polygon window, so the edge of the map can be felt
         # (outside it the plate is flat, like paved ground).
@@ -587,6 +589,15 @@ def north_arrow(cx: float, y_top: float) -> BaseGeometry:
 def _arrow_label_room(cfg: Config) -> float:
     """The room of the n beside the arrow."""
     return BAR_GAP_MM + _label_width(i18n.t("position.north_letter"), cfg)
+
+
+def texture_round_mm(pattern: Texture, height_mm: float) -> float:
+    """How round the top edge of a texture is: none for ``edge = "sharp"``; for "round", half
+    the width of a dot or ridge (the wall of a ring), at most the texture's height."""
+    if pattern.edge != "round":
+        return 0.0
+    width = pattern.line_mm if pattern.kind == "rings" else pattern.size_mm
+    return round(max(0.0, min(abs(height_mm), width / 2)), 3)
 
 
 def texture_levels(height_mm: float, pattern: Texture, cfg: Config) -> tuple[float, float, float] | None:
@@ -999,6 +1010,29 @@ def braille_dot(x: float, y: float, z: float, spec: braille.BrailleSpec) -> Mani
     return Manifold.cylinder(spec.dot_height_mm + 0.05, r, r * 0.55, 16).translate((x, y, z - 0.05))
 
 
+ROUND_STEP_MM = 0.08  # height of each step of a rounded edge: about one printed layer
+
+
+def texture_solid(cs: CrossSection, z0: float, z1: float, round_mm: float = 0.0) -> Manifold:
+    """A texture from ``z0`` up to ``z1``: straight sides, or with ``round_mm`` the top edge of
+    every dot and ridge rounded (a quarter circle of that radius, in steps about one printed
+    layer high: each step is the outline drawn in by the circle at its height)."""
+    if round_mm <= 0 or z1 <= z0:
+        return cs.extrude(z1 - z0).translate((0, 0, z0))
+    r = min(round_mm, z1 - z0)
+    foot = z1 - r
+    n = max(3, math.ceil(r / ROUND_STEP_MM))
+    parts = [cs.extrude(foot - z0).translate((0, 0, z0))] if foot - z0 > 1e-6 else []
+    for k in range(1, n + 1):
+        mid = r * (k - 0.5) / n  # above the foot of the curve
+        inset = r - math.sqrt(max(r * r - mid * mid, 0.0))
+        step = cs.offset(-inset, JoinType.Round) if inset > 1e-4 else cs
+        if step.is_empty():
+            break
+        parts.append(step.extrude(foot + r * k / n - z0).translate((0, 0, z0)))
+    return Manifold.batch_boolean(parts, OpType.Add) if parts else Manifold()
+
+
 def object_solid(geom: BaseGeometry, z0: float, z1: float, profile: str = "flat", top_mm: float = 0.0) -> Manifold:
     """An object from height ``z0`` up to ``z1``: straight sides and a flat top, or for
     ``profile = "dome"`` a rounded bump on each piece (over its smallest enclosing circle,
@@ -1043,8 +1077,7 @@ def build_solid(t: TactileModel) -> Manifold:
             continue
         if layer.role == "texture":
             overlap = 0.01  # fuse with the surface below
-            on_top.append(cs.extrude(layer.height_mm - layer.z0_mm + overlap)
-                          .translate((0, 0, t.base_mm + layer.z0_mm - overlap)))
+            on_top.append(texture_solid(cs, t.base_mm + layer.z0_mm - overlap, t.base_mm + layer.height_mm, layer.round_mm))
         elif layer.height_mm > 0 and layer.profile == "dome":
             raised.append(object_solid(layer.geom, t.base_mm - 0.01, t.base_mm + layer.height_mm, "dome"))
         elif layer.height_mm > 0:

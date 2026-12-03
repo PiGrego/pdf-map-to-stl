@@ -244,43 +244,53 @@ legend_max_width_mm = 170 # "both": where the legend would be wider, the letters
 # kind: "dots" | "rings" | "lines" (straight ridges) | "waves" (wavy ridges).
 # pitch_mm: distance between dots or ridges; size_mm: dot/ring diameter or ridge width;
 # height_mm: how far the pattern stands out; angle_deg: direction of ridges.
+# edge: "round" = the top edge of each dot or ridge rounded, soft under the finger (what
+#   grows: green, forest, water); "sharp" = straight sides, a crisp edge (what is built).
+#   They feel different (docs/FONTI.md); "Edge of the pattern" in the app's Adjust page.
 [texture.dots]                      # guidebook: open land
 kind = "dots"
 pitch_mm = 3.0
 size_mm = 1.2
 height_mm = 0.4
+edge = "round"
 [texture.rings]                     # guidebook: forest (curls)
 kind = "rings"
 pitch_mm = 4.0
 size_mm = 2.4
 height_mm = 0.4
+edge = "round"
 [texture.hatching]                  # guidebook: forbidden area
 kind = "lines"
 pitch_mm = 2.0
 size_mm = 0.8
 height_mm = 0.4
+edge = "sharp"
 angle_deg = 45
 [texture.waves]                     # guidebook: water
 kind = "waves"
 pitch_mm = 3.0
 size_mm = 0.8
 height_mm = 0.4
+edge = "round"
 [texture.squares]                   # small square bumps
 kind = "squares"
 pitch_mm = 3.5
 size_mm = 1.6
 height_mm = 0.4
+edge = "sharp"
 [texture.crosshatch]                # ridges crossed at right angles (obstacles, since 2 December 2026)
 kind = "crosshatch"
 pitch_mm = 2.5
 size_mm = 0.8
 height_mm = 0.4
+edge = "sharp"
 angle_deg = 45
 [texture.stripes]                   # fine straight ridges, east-west (canopy until 2 December 2026)
 kind = "lines"
 pitch_mm = 1.6
 size_mm = 0.7
 height_mm = 0.4
+edge = "sharp"
 angle_deg = 0
 
 # ---------------------------------------------------------------- tactile classes

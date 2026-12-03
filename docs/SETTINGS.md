@@ -298,7 +298,12 @@ Examples:
 
 Keys: `kind` (`dots`, `rings`, `lines`, `waves`), `pitch_mm` (distance between dots or
 ridges), `size_mm` (dot or ring diameter, ridge width), `height_mm`, `angle_deg` (ridge
-direction, 0 = east-west), `line_mm` (ring wall). Add your own as `[texture.my_name]` in
+direction, 0 = east-west), `line_mm` (ring wall), `edge`: `"round"`, the top edge of each dot
+or ridge rounded (a quarter circle as wide as half the dot or ridge, at most its height, in
+steps of about one printed layer), or `"sharp"`, straight sides. By default what grows is
+round (dots, rings, waves: green, forest, water) and what is built is sharp (hatching,
+squares, crossed ridges, stripes): sharp edges feel stronger than rounded ones, and readers
+differ on which they like (docs/FONTI.md). "Edge of the pattern" in the app's Adjust page. Add your own as `[texture.my_name]` in
 a settings file and use it with `texture = "my_name"`.
 
 Textures keep half their size plus 0.3 mm away from the edge of their area (0.9 mm for
