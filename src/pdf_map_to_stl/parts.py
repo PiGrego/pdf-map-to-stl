@@ -108,12 +108,16 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
         parts.append(Part(layer.cls.replace(" ", "_"), layer.role, solid, base_z + layer.height_mm, note))
 
     object_area = unary_union([lyr.geom for lyr in tm.layers if lyr.role == "object"])
+    textured: dict[str, list] = {}  # a texture and its lower border: one part
     for layer in (lyr for lyr in tm.layers if lyr.role == "texture"):
         geom = layer.geom.difference(object_area) if not object_area.is_empty else layer.geom
         solid = _column(geom, base_z + layer.z0_mm, base_z + layer.height_mm)
         if not solid.is_empty():
-            parts.append(Part(layer.cls.replace(" ", "_"), "texture", solid, base_z + layer.height_mm,
-                              t("parts.texture", cls=layer.on)))
+            textured.setdefault(layer.cls, []).append((layer, solid))
+    for name, pieces in textured.items():
+        top = max(lyr.height_mm for lyr, _ in pieces)
+        parts.append(Part(name.replace(" ", "_"), "texture", _union([s for _, s in pieces]), base_z + top,
+                          t("parts.texture", cls=pieces[0][0].on)))
 
     notes = {"letters": t("parts.letters"), "north": t("parts.north"), "frame": t("parts.frame"), "edge": t("parts.edge"),
              "scale_bar": t("parts.scale_bar", label=tm.scale_bar.get("label", "")),

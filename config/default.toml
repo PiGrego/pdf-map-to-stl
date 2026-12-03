@@ -176,7 +176,10 @@ narrow_texture = "smaller"
 narrow_texture_min_scale = 0.6    # the smallest pattern: this share of its pitch and size
 min_texture_elements = 3  # a piece with fewer dots or lines than this is smooth: a lone line confuses
 join_gap_mm = 1.0         # joined ground layers also take the lower cracks between them, up to this wide
-border_gap_mm = 0.8       # between a raised border (class.NAME.border_mm) and the texture inside it
+border_gap_mm = 0.3       # between a raised border (class.NAME.border_mm) and the texture inside it
+border_height = 0.5       # a raised border stands this share of its texture's height (1 = as high as the texture):
+                          # low, so the edge of a green area is found without feeling like a wall (3 December 2026)
+texture_margin_mm = 0.15  # a pattern keeps this clear of the edge of its area: small, so the area feels full
 narrow_texture_min_size_mm = 0.8  # dots, rings, ridges and the gaps between them stay at least this wide
 fill_narrow_parts = true  # a part of a patterned piece narrower than the pitch (a tail, a corner) is smooth at full height; false = lower
 
@@ -256,10 +259,10 @@ legend_max_width_mm = 170 # "both": where the legend would be wider, the letters
 # edge: "round" = the top edge of each dot or ridge rounded, soft under the finger (what
 #   grows: green, forest, water); "sharp" = straight sides, a crisp edge (what is built).
 #   They feel different (docs/FONTI.md); "Edge of the pattern" in the app's Adjust page.
-[texture.dots]                      # guidebook: open land
+[texture.dots]                      # guidebook: open land. Small and close: the area is felt as a surface, not as dots (3 December 2026)
 kind = "dots"
-pitch_mm = 3.0
-size_mm = 1.2
+pitch_mm = 1.4
+size_mm = 0.8
 height_mm = 0.4
 edge = "round"
 [texture.rings]                     # guidebook: forest (curls)
@@ -316,6 +319,12 @@ angle_deg = 0
 #   or one text for every language.
 # colour: [r, g, b] for previews, and the suggested filament colour of the part.
 
+[texture.concentric]                # portici: fine ridges along the edge, one inside the other, low: the same feel
+kind = "concentric"                 # whatever the direction of the strip (3 December 2026)
+pitch_mm = 1.0
+size_mm = 0.5
+height_mm = 0.3
+edge = "sharp"
 [class.paved]                       # guidebook: paved area (smooth)
 role = "terrain"
 colour = [245, 220, 196]
@@ -326,7 +335,7 @@ label = { it = "strada", en = "street" }
 role = "terrain"
 colour = [254, 191, 80]
 height_mm = 0.6
-border_mm = 1.0                  # a raised edge, to feel where the area ends
+border_mm = 0.6                  # a raised edge, narrow and low (generalize.border_height), to feel where the area ends
 texture = "dots"
 label = { it = "prato", en = "open land" }
 [class.forest]                      # guidebook: forest (curls -> small rings)
@@ -353,13 +362,13 @@ colour = [0, 157, 221]
 height_mm = -0.6
 texture = "waves"
 label = { it = "acqua", en = "water" }
-[class.canopy]                      # ISSprOM 522 canopy (portici, galleries): raised above the street,
-role = "terrain"                    # smooth (2 December 2026: strips 5-6 mm wide are too narrow for a
-enabled = true                      # texture, one is told from 13 mm, Edman; docs/FONTI.md). "stripes" for
-merge_into = "paved"                # fine ridges, or the slicer's Hilbert top on its part.
-colour = [209, 211, 212]
-height_mm = 0.6
-texture = "none"
+[class.canopy]                      # ISSprOM 522 canopy (portici, galleries): one walks there, so at street
+role = "terrain"                    # level, with fine low ridges along the edge, one inside the other: a feel,
+enabled = true                      # not a pattern to count, the same whatever the direction of the strip
+merge_into = "paved"                # (3 December 2026; smooth and 0.6 mm high before: height_mm = 0.6,
+colour = [209, 211, 212]            # texture = "none")
+height_mm = 0.3
+texture = "concentric"
 label = { it = "portici", en = "canopy" }
 
 [class.barrier]                     # guidebook: uncrossable barrier (fence, wall)

@@ -23,8 +23,8 @@ full ISOM / ISSprOM set.
 | Tactile symbol | How it feels (default) | From map symbols |
 |---|---|---|
 | paved area | flat, smooth | paved areas |
-| canopy | raised 0.6 mm, smooth | canopies (portici) |
-| open land | raised 0.6 mm, dots, a raised border | 401, 402, 403, 412, 415 |
+| canopy | street level, fine low ridges along the edge (0.3 mm) | canopies (portici) |
+| open land | raised 0.6 mm, small close dots, a narrow low border | 401, 402, 403, 412, 415 |
 | forest | raised 0.6 mm, small rings | 405, 406, 408 |
 | forbidden area | raised 1.2 mm, diagonal ridges | 520 out of bounds, 410 impassable vegetation |
 | building | raised 1.2 mm, smooth | 521 |
