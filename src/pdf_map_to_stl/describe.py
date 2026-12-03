@@ -260,9 +260,11 @@ def relief_lines(relief, cfg: Config, tm: TactileModel) -> list[str]:
         return []
     if not tm.relief:
         return [t("relief.not_shown", note=relief.note or t("relief.flat"))]
-    top = max(dz for _, dz in tm.relief)
-    return [t("relief.steps", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(top)),
-            t("relief.direction", ticks=relief.ticks)]
+    if tm.surface is not None:
+        first = t("relief.smooth", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(tm.surface.top))
+    else:
+        first = t("relief.steps", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(max(dz for _, dz in tm.relief)))
+    return [first, t("relief.direction", ticks=relief.ticks)]
 
 
 def _share(cfg: Config, tm: TactileModel, cls: str, area: float) -> str:

@@ -20,16 +20,31 @@ How the bands are found, on the map as drawn:
    slope tick (a short stroke on a contour, pointing downhill) reverses that where it
    says so. This fits ground that slopes one way, with hills inside closed contours; it
    can be wrong for a valley between two hills without ticks, so check the result.
+
+Two shapes (``relief.shape``):
+
+* ``"steps"``: every band is flat, one step above the band below it (terraces).
+* ``"smooth"``: a surface that passes through the contour lines. Each contour line has the
+  height of the step it stands for (the higher band's level x ``relief.step_mm``); water
+  is flat at its band's level; between two lines the ground rises evenly, like a soap
+  film stretched between them (the Laplace equation on a grid, ``smooth_surface``). The
+  surface is then rounded by ``relief.round_mm``, so the crease where it crosses a line
+  becomes a curve. The top of a hill inside its last contour stays flat at that contour's
+  height: the map does not say how much higher it goes.
 """
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Point
+from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.linalg import spsolve
+from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize, unary_union
 
@@ -45,6 +60,8 @@ SNAP_PT = 0.02  # contour pieces closer than this join into one line
 EDGE_JOIN_MM = 0.5  # a line end this close to the window's edge is joined to it
 MIN_BAND_MM2 = 1.0  # bands smaller than this (page mm²) are slivers between lines
 MIN_WATER_MM2 = 4.0  # water smaller than this (fountains, wells) does not mark low ground
+SURFACE_CELL_MM = 0.5  # smooth slopes: grid of the surface on the model (coarser on large plates)
+SURFACE_MAX_CELLS = 300_000  # ...so that the grid has at most about this many cells
 
 
 @dataclass
@@ -53,10 +70,146 @@ class Relief:
     lines: int = 0
     ticks: int = 0
     note: str = ""  # why there is no relief, if there is none
+    whole: list[tuple[BaseGeometry, int]] = field(default_factory=list)  # relief.context_mm: every band of the larger area
+    water: BaseGeometry = field(default_factory=Polygon)  # the water that marks low ground, PDF points
 
     @property
     def levels(self) -> int:
         return max((lv for _, lv in self.bands), default=0)
+
+
+@dataclass
+class Surface:
+    """Smooth slopes: how high the ground stands at each point of the map, on the model."""
+
+    heights: np.ndarray  # mm above the flat plate, one value per cell; rows go up from y0
+    x0: float  # model mm: the grid's lower-left corner
+    y0: float
+    cell: float  # side of a cell, mm
+    area: BaseGeometry  # where the ground rises (the map), model mm
+    top: float = 0.0  # the highest ground on the map, mm
+    mesh_mm: float = 1.0  # the longest side of a triangle once the model follows the surface
+
+    def at(self, x, y) -> np.ndarray:
+        """The height at model points (x, y arrays), between the cell centres."""
+        col = (np.asarray(x, float) - self.x0) / self.cell - 0.5
+        row = (np.asarray(y, float) - self.y0) / self.cell - 0.5
+        return ndimage.map_coordinates(self.heights, [np.atleast_1d(row), np.atleast_1d(col)], order=1, mode="nearest")
+
+
+def low_water(m: MapModel) -> BaseGeometry:
+    """Water large enough to mark low ground (lakes, ponds, canals; not fountains), in PDF points."""
+    return unary_union([g for c in m.items if c.cls == "water" for g in polygons(c.prim.geom)
+                        if g.area > MIN_WATER_MM2 * MM**2])
+
+
+def _shifted(a: np.ndarray, dr: int, dc: int, fill) -> np.ndarray:
+    """``a`` moved by one cell, so each cell sees its neighbour at (dr, dc); ``fill`` beyond the edge."""
+    out = np.full_like(a, fill)
+    rows, cols = a.shape
+    out[max(-dr, 0):rows - max(dr, 0), max(-dc, 0):cols - max(dc, 0)] = a[max(dr, 0):rows - max(-dr, 0), max(dc, 0):cols - max(-dc, 0)]
+    return out
+
+
+NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+PULL = 1e-4  # a free patch with no fixed edge stays at its band's height (keeps the equations solvable)
+
+
+def smooth_surface(bands: list[tuple[BaseGeometry, float]], area: BaseGeometry, water: BaseGeometry,
+                   round_mm: float, mesh_mm: float = 1.0, show: BaseGeometry | None = None) -> Surface | None:
+    """The smooth ground through the contour lines (``relief.shape = "smooth"``), on the model.
+
+    ``bands`` are the bands with the height of their level (mm), ``area`` the map, ``water``
+    the lakes and canals, all in model mm. Where a band meets a lower band (a contour line)
+    the ground is held at the band's height, and water is held flat at its band's height.
+    Every other cell takes the mean of its four neighbours (the Laplace equation), so the
+    ground rises evenly from one contour line to the next. Then the surface is rounded by a
+    Gaussian blur of ``round_mm / 2`` (0 = not rounded), and water is made flat again.
+    ``show`` is the part of ``area`` that the plate shows (default: all of it): the surface
+    is worked out on the whole area, so a piece of a map slopes as the whole map does, then
+    lowered so that the lowest ground the plate shows is at 0."""
+    bands = [(g, z) for g, z in bands if not g.is_empty]
+    if not bands or area.is_empty:
+        return None
+    x0, y0, x1, y1 = area.bounds
+    cell = max(SURFACE_CELL_MM, math.sqrt((x1 - x0) * (y1 - y0) / SURFACE_MAX_CELLS))
+    nx, ny = math.ceil((x1 - x0) / cell) + 1, math.ceil((y1 - y0) / cell) + 1
+    gx, gy = np.meshgrid(x0 + (np.arange(nx) + 0.5) * cell, y0 + (np.arange(ny) + 0.5) * cell)
+    level = np.full((ny, nx), np.nan)
+    for g, z in bands:
+        bx0, by0, bx1, by1 = g.bounds
+        c0, c1 = max(int((bx0 - x0) / cell) - 1, 0), min(int((bx1 - x0) / cell) + 2, nx)
+        r0, r1 = max(int((by0 - y0) / cell) - 1, 0), min(int((by1 - y0) / cell) + 2, ny)
+        shapely.prepare(g)
+        hit = shapely.contains_xy(g, gx[r0:r1, c0:c1], gy[r0:r1, c0:c1])
+        level[r0:r1, c0:c1][hit] = z
+    inside = shapely.contains_xy(area, gx, gy)
+    known = ~np.isnan(level)
+    if not (inside & known).any():
+        return None
+    # Cells between bands (slivers, line widths) take the height of the nearest band.
+    near = ndimage.distance_transform_edt(~known, return_distances=False, return_indices=True)
+    level = level[near[0], near[1]]
+    wet = inside & (shapely.contains_xy(water, gx, gy) if not water.is_empty else False)
+
+    # Fixed cells: water, and the edge of a band towards lower ground (a contour line).
+    edge = np.zeros_like(inside)
+    for dr, dc in NEIGHBOURS:
+        edge |= _shifted(inside, dr, dc, False) & (_shifted(level, dr, dc, np.inf) < level - 1e-9)
+    fixed = inside & (wet | edge)
+    free = inside & ~fixed
+    h = np.where(inside, level, 0.0)
+    n = int(free.sum())
+    if n:
+        index = np.full(level.shape, -1)
+        index[free] = np.arange(n)
+        diag, rhs = np.full(n, PULL), PULL * level[free]
+        rows, cols = [np.arange(n)], [np.arange(n)]
+        for dr, dc in NEIGHBOURS:
+            nb_in, nb_index, nb_h = _shifted(inside, dr, dc, False), _shifted(index, dr, dc, -1), _shifted(h, dr, dc, 0.0)
+            near_free = free & nb_in
+            diag += near_free[free]
+            to_free = near_free & (nb_index >= 0)
+            rows.append(index[to_free])
+            cols.append(nb_index[to_free])
+            to_fixed = near_free & (nb_index < 0)
+            np.add.at(rhs, index[to_fixed], nb_h[to_fixed])
+        vals = np.concatenate([diag] + [np.full(len(r), -1.0) for r in rows[1:]])
+        a = coo_matrix((vals, (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)).tocsc()
+        h[free] = spsolve(a, rhs)
+    if round_mm > 0:
+        sigma = round_mm / 2 / cell
+        weight = ndimage.gaussian_filter(inside.astype(float), sigma)
+        blurred = ndimage.gaussian_filter(np.where(inside, h, 0.0), sigma)
+        h = np.where(inside, blurred / np.maximum(weight, 1e-9), h)
+        h[wet] = level[wet]  # water stays flat
+    # Beyond the map's edge, the nearest value inside: the edge is sampled without dropping.
+    near = ndimage.distance_transform_edt(~inside, return_distances=False, return_indices=True)
+    h = h[near[0], near[1]]
+    show = area if show is None else show
+    shown = shapely.contains_xy(show, gx, gy)
+    if shown.any():  # the lowest ground the plate shows is the plate itself: no wall at the map's edge for nothing
+        h = h - float(h[shown].min())
+    h = np.clip(h, 0.0, None)
+    top = float(h[shown].max()) if shown.any() else 0.0
+    return Surface(h, x0, y0, cell, show, top, mesh_mm)
+
+
+def clip_relief(r: Relief, window: BaseGeometry) -> Relief:
+    """The relief of a larger area (``relief.context_mm``), cut to the plate's window: the
+    bands keep the levels worked out on the whole area, and the lowest band left is level 0."""
+    if not r.bands:
+        return r
+    bands = []
+    for g, lv in r.bands:
+        pieces = [p for p in polygons(g.intersection(window)) if p.area > MIN_BAND_MM2 * MM**2]
+        if pieces:
+            bands.append((unary_union(pieces), lv))
+    if not bands:
+        return Relief(lines=r.lines, ticks=r.ticks, note=i18n.t("relief.no_bands"))
+    low = min(lv for _, lv in bands)
+    return Relief([(g, lv - low) for g, lv in bands], r.lines, r.ticks,
+                  whole=[(g, lv - low) for g, lv in r.bands], water=r.water)
 
 
 def _contours(m: MapModel, cfg: Config) -> tuple[list[LineString], list[LineString]]:
@@ -146,8 +299,7 @@ def find_relief(m: MapModel, cfg: Config) -> Relief:
             lower.add((li, j))
 
     # Levels: 0 where the water is, one step up for every contour crossed away from it.
-    water = unary_union([g for c in m.items if c.cls == "water" for g in polygons(c.prim.geom)
-                         if g.area > MIN_WATER_MM2 * MM**2])
+    water = low_water(m)
     seeds = [i for i, b in enumerate(bands) if not water.is_empty and b.intersects(water)]
     if not seeds:
         return Relief(lines=len(lines), ticks=len(ticks),
@@ -163,4 +315,4 @@ def find_relief(m: MapModel, cfg: Config) -> Relief:
             queue.append(b)
     low = min(level.values())
     out = [(bands[i], min(lv - low, r.max_levels)) for i, lv in level.items()]
-    return Relief(out, len(lines), len(ticks))
+    return Relief(out, len(lines), len(ticks), water=water)

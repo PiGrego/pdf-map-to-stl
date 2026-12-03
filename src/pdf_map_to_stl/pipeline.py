@@ -29,7 +29,7 @@ from .legend import DEFAULT_TITLE, build_legend, classes_in_map, classes_in_mode
 from .model3d import TactileModel, build_layers, build_solid, layer_summary, margins, write_stl
 from .parts import build_parts, write_parts
 from .preview import check_image, relief_image, terraces_image
-from .relief import find_relief
+from .relief import clip_relief, find_relief
 from .report import symbol_inventory, write_csv, write_json, write_layers_svg
 from .scene import PT_TO_MM, Window, load_scene, page_size_mm, read_map_scale
 from .size import SizeSuggestion, describe_size, suggest_size
@@ -285,7 +285,12 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     title = plate_title(o, cfg, cfg.map_scale * scene.width_pt * PT_TO_MM / cfg.width_mm)
     if len(o.geo) > MAX_POINTS:
         raise ValueError(f"at most {MAX_POINTS} position points (--geo)")
-    relief = find_relief(m, cfg) if cfg.relief.enabled else None
+    relief = None
+    if cfg.relief.enabled and cfg.relief.context_mm:  # read the contours on a larger area, then cut to the window
+        whole = build_map(load_scene(o.pdf, o.page, cfg.relief.context_mm, cfg.smoothing.curve_step_mm), cfg)
+        relief = clip_relief(find_relief(whole, cfg), m.scene.area)
+    elif cfg.relief.enabled:
+        relief = find_relief(m, cfg)
     step("model")
     t = build_layers(m, cfg, o.region_mm, title, o.geo, relief)
     stl, parts = _write_model(t, o.out, "model", "parts", cfg)
@@ -352,7 +357,8 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
         "qr": t.qr,
         "relief": None if relief is None else {
             "levels": relief.levels, "lines": relief.lines, "ticks": relief.ticks, "note": relief.note,
-            "lift_mm": [round(dz, 3) for _, dz in t.relief]},
+            "lift_mm": [round(dz, 3) for _, dz in t.relief], "shape": cfg.relief.shape,
+            "top_mm": round(t.surface.top if t.surface is not None else max((dz for _, dz in t.relief), default=0.0), 3)},
         "layers": layer_summary(t),
         "textures": {cls: asdict(use) for cls, use in sorted(t.textures.items())},
         "stl": stl,

@@ -31,6 +31,7 @@ from .model3d import (
     TactileModel,
     _cross_section,
     braille_dot,
+    drape,
     lift,
     object_solid,
     recess_depth,
@@ -126,9 +127,9 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
         spec = tm.braille_spec
         dots = [braille_dot(x, y, base_z, spec) for x, y in tm.braille_dots]
         parts.append(Part("braille", "braille", _union(dots), base_z + spec.dot_height_mm, t("parts.braille")))
-    if tm.relief:  # slopes: every part rises with its band; the plate fills the gap under them
+    if tm.relief or tm.surface is not None:  # slopes: every part rises with the ground; the plate fills the gap
         for p in parts:
-            p.solid = lift(p.solid, tm.relief, fill=p.kind == "base")
+            p.solid = drape(p.solid, tm.surface) if tm.surface is not None else lift(p.solid, tm.relief, fill=p.kind == "base")
             if not p.solid.is_empty():
                 p.z_top_mm = p.solid.bounding_box()[5]
     colours = colours or {}

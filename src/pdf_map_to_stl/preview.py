@@ -48,8 +48,7 @@ def relief_image(t: TactileModel, colours: dict, px_per_mm: float = 8.0) -> Imag
             rgb[sel] = np.array(colours.get(layer.on, (255, 255, 255))) * TEXTURE_SHADE
         else:
             rgb[sel] = colours.get(layer.cls, (255, 255, 255))
-    for area, dz in t.relief:  # slopes: terraces lift everything on them
-        z[_mask(area, (w, h), px_per_mm) & plate] += dz
+    z += ground_heights(t, (w, h), px_per_mm) * plate  # slopes: the ground lifts everything on it
     # Lambertian hillshade, light from the north-west.
     gy, gx = np.gradient(z * px_per_mm)
     nx, ny, nz = -gx, gy, np.ones_like(z)
@@ -61,15 +60,30 @@ def relief_image(t: TactileModel, colours: dict, px_per_mm: float = 8.0) -> Imag
     return Image.fromarray(out.clip(0, 255).astype(np.uint8))
 
 
+def ground_heights(t: TactileModel, size: tuple[int, int], px_per_mm: float) -> np.ndarray:
+    """Slopes: how high the ground stands at each pixel (0 without slopes): the smooth
+    surface, or the terraces."""
+    w, h = size
+    out = np.zeros((h, w), np.float32)
+    if t.surface is not None:
+        xs = (np.arange(w) + 0.5) / px_per_mm
+        ys = (h - np.arange(h) - 0.5) / px_per_mm  # rows go down, model y goes up
+        gx, gy = np.meshgrid(xs, ys)
+        inside = _mask(t.surface.area, size, px_per_mm)
+        out[inside] = t.surface.at(gx[inside], gy[inside])
+        return out
+    for area, dz in t.relief:
+        out[_mask(area, size, px_per_mm)] += dz
+    return out
+
+
 def terraces_image(t: TactileModel, colours: dict, px_per_mm: float = 8.0) -> Image.Image:
     """Slopes: the relief picture, darker where the ground is higher, so the inferred
     direction of the slopes can be checked at a glance."""
     base = np.asarray(relief_image(t, colours, px_per_mm), np.float32)
     size = (base.shape[1], base.shape[0])
-    top = max((dz for _, dz in t.relief), default=1.0)
-    tint = np.zeros(base.shape[:2], np.float32)
-    for area, dz in t.relief:
-        tint[_mask(area, size, px_per_mm)] = dz / top
+    ground = ground_heights(t, size, px_per_mm)
+    tint = ground / max(float(ground.max()), 1e-9)
     out = base * (1 - 0.6 * tint[..., None])
     return Image.fromarray(out.clip(0, 255).astype(np.uint8))
 

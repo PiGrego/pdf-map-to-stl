@@ -384,7 +384,7 @@ class ScaleBarRules:
 
 @dataclass(frozen=True)
 class ReliefRules:
-    """Slopes as terraces (relief.py): off by default, experimental."""
+    """Slopes (relief.py), as terraces or a smooth surface: off by default, experimental."""
 
     enabled: bool = False  # true = the ground rises step_mm at every contour line
     step_mm: float = 0.4  # height of one contour step on the model
@@ -393,6 +393,10 @@ class ReliefRules:
     min_width_mm: float = 0.2  # thinner lines (dashed form lines) are left out (mm on the page)
     close_gaps_mm: float = 10.0  # contours interrupted by paths are joined across gaps up to this (page mm)
     low: str = "water"  # how low ground is found: "water" = the bands with lakes or canals
+    shape: str = "steps"  # "steps": flat terraces; "smooth": a surface through the contour lines
+    round_mm: float = 4.0  # smooth: the bend where the surface crosses a contour line is rounded over about this (model mm)
+    mesh_mm: float = 1.0  # smooth: the longest side of a triangle of the surface (smaller = smoother, larger file)
+    context_mm: tuple = ()  # page mm (x0,y0,x1,y1 or a polygon) where contours are read to tell up from down; () = the window
 
 
 @dataclass(frozen=True)
@@ -783,7 +787,14 @@ def _relief(d: dict) -> ReliefRules:
         raise ValueError(f"relief.low can only be \"water\" for now, not {r.low!r}")
     if r.step_mm <= 0 or r.max_levels < 1:
         raise ValueError("relief.step_mm must be above 0 and relief.max_levels at least 1")
-    return ReliefRules(**{**asdict(r), "classes": tuple(r.classes)})
+    if r.shape not in ("steps", "smooth"):
+        raise ValueError(f"relief.shape is \"steps\" or \"smooth\", not {r.shape!r}")
+    if r.round_mm < 0 or r.mesh_mm <= 0:
+        raise ValueError("relief.round_mm must be 0 or more and relief.mesh_mm above 0")
+    context = tuple(float(v) for v in r.context_mm)
+    if len(context) not in (0, 4) and (len(context) < 6 or len(context) % 2):
+        raise ValueError("relief.context_mm is a rectangle (x0, y0, x1, y1), a polygon (x, y pairs) or [] (the window)")
+    return ReliefRules(**{**asdict(r), "classes": tuple(r.classes), "context_mm": context})
 
 
 def _features(d: dict) -> Features:
@@ -1011,7 +1022,7 @@ def settings_dict(cfg: Config) -> dict:
         },
         "size": asdict(cfg.size),
         "position": asdict(cfg.position),
-        "relief": {**asdict(cfg.relief), "classes": list(cfg.relief.classes)},
+        "relief": {**asdict(cfg.relief), "classes": list(cfg.relief.classes), "context_mm": list(cfg.relief.context_mm)},
         "scale_bar": asdict(cfg.scale_bar),
         "features": asdict(cfg.features),
         "smoothing": asdict(cfg.smoothing),

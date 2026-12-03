@@ -171,7 +171,7 @@ of it. Three parts in a row or a column are said as one band ("along the top").
 | `overview_only` | `0.9` | parts that hold this share of an item or more are "almost only" where it is (otherwise "mostly") |
 | `overview_spread` | `2.0` | an item that no part holds more than this many times its even share of (1/9) is "all over the map" too |
 
-### `[relief]`: slopes as terraces (experimental, off by default)
+### `[relief]`: slopes, as terraces or a smooth surface (experimental, off by default)
 
 With `--set relief.enabled=true`, every band between two contour lines is raised one
 step above the band below it, like the "layer cake" relief of tactile and 3D maps, so a
@@ -185,15 +185,33 @@ a hillside that slopes one way, with hills inside closed contours; a valley betw
 hills without slope ticks can come out upside down. Check `relief_levels.png` (darker =
 higher) and the SLOPES section of `description.txt`.
 
+When the plate shows only a piece of a larger map, the piece may hold too few contour
+lines and slope ticks to tell up from down. `context_mm` gives a larger area of the page
+(usually the whole map): the contour lines are read there, and the bands keep the levels
+found on the whole map when they are cut to the plate's window.
+
+With `shape = "smooth"`, the ground is not a stair of flat terraces but a surface that
+passes through the contour lines: each line stands at the height of the step it marks,
+water is flat, and between two lines the ground rises evenly, like a soap film stretched
+between them. The bend where the surface crosses a line is then rounded over about
+`round_mm`. The top of a hill inside its last contour stays flat at that height, because
+the map does not say how much higher it goes. Everything on the ground (paths, trees,
+buildings) follows the surface; the bottom of the plate stays flat. The model has many
+more triangles, so the files are larger (`mesh_mm`).
+
 | Setting | Default | What it does |
 |---|---|---|
-| `enabled` | `false` | slopes as terraces |
+| `enabled` | `false` | slopes |
+| `shape` | `"steps"` | `"steps"`: flat terraces, one step at every contour line; `"smooth"`: a surface through the contour lines |
 | `step_mm` | `0.4` | height of one contour step on the model |
 | `max_levels` | `12` | at most this many steps |
 | `classes` | `["contour"]` | classes whose lines are contours |
 | `min_width_mm` | `0.2` | thinner lines (dashed form lines) are left out (mm on the page) |
 | `close_gaps_mm` | `10` | contour lines interrupted by paths or buildings are joined across gaps up to this (mm on the page) |
 | `low` | `"water"` | how low ground is found: the bands with water |
+| `round_mm` | `4.0` | smooth: the bend where the surface crosses a contour line is rounded over about this (mm on the model; `0` = not rounded) |
+| `mesh_mm` | `1.0` | smooth: the longest side of a triangle of the surface (smaller = smoother, larger file) |
+| `context_mm` | `[]` | where the contour lines are read to tell up from down: a rectangle `[x0, y0, x1, y1]` or a polygon in mm on the page, like `--crop`; `[]` = the plate's window |
 
 ### `[features]`: what the model contains
 
