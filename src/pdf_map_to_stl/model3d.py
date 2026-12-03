@@ -46,7 +46,7 @@ from .config import Config, Texture
 from .generalize import generalize
 from .geo import GeoPoint, pins, qr_link, qr_matrix
 from .geometry import areal, polygons
-from .relief import Relief
+from .relief import Relief, Surface, smooth_surface
 from .scene import PT_TO_MM
 
 MIN_FLOOR_MM = 0.4  # a recess always leaves at least this much plate under it
@@ -60,6 +60,7 @@ WELD_MM = 1e-5  # vertices closer than this are one vertex for a slicer that wel
 FIT_SCALE_STEP = 0.2  # narrow pieces: the pattern is tried this much smaller at each step
 FIT_SHIFTS = 4  # narrow pieces: positions of the pattern tried per pitch, in each direction
 LIFT_CUT_MM = 0.2  # slopes (relief): everything above this height moves up with its band
+DRAPE_OVERLAP_MM = 0.01  # slopes: pieces overlap this much instead of only touching (one closed body)
 
 
 @dataclass
@@ -128,6 +129,7 @@ class TactileModel:
     qr: dict = field(default_factory=dict)  # the QR code of position point 1: link, x_mm, y_mm, size_mm
     textures: dict = field(default_factory=dict)  # class -> TextureUse: what each texture became
     letters: list[str] = field(default_factory=list)  # what is also, or only, written in raised letters
+    surface: Surface | None = None  # smooth slopes (relief.shape = "smooth"): the ground's height at every point
 
     def tactile_layers(self) -> list[Layer]:
         """Terrain and object layers (the map's content, without textures and Braille)."""
@@ -552,11 +554,26 @@ def build_layers(
             g = affinity.translate(g, -x0, -y0 + bottom).intersection(plate)
             if not g.is_empty:
                 terraces.append((g, lv * cfg.relief.step_mm))
+    surface = None
+    if relief is not None and relief.bands and cfg.relief.shape == "smooth":
+        window = affinity.translate(frame, -x0, -y0 + bottom).intersection(plate)
+
+        def on_plate(g: BaseGeometry) -> BaseGeometry:  # PDF points -> plate mm
+            return affinity.translate(_to_model(g, rect, scale), -x0, -y0 + bottom)
+
+        if relief.whole:  # relief.context_mm: worked out on the larger area, shown in the window
+            bands = [(on_plate(g), lv * cfg.relief.step_mm) for g, lv in relief.whole]
+            area = unary_union([g for g, _ in bands])
+            water = on_plate(relief.water)
+        else:
+            bands = [(on_plate(g).intersection(window), lv * cfg.relief.step_mm) for g, lv in relief.bands]
+            area, water = window, on_plate(relief.water).intersection(window)
+        surface = smooth_surface(bands, area, water, cfg.relief.round_mm, cfg.relief.mesh_mm, show=window)
 
     return TactileModel(
         w, total_h, cfg.base_mm, scale, layers, plate, (0.0, bottom, w, bottom + h), dots, spec,
         " / ".join(lines) if let.braille else (title or ""), c, report.as_dict(), positions, terraces, bar_info, qr_info, textures,
-        [*mg.letter_lines, *mg.geo_letters],
+        [*mg.letter_lines, *mg.geo_letters], surface,
     )
 
 
@@ -1106,7 +1123,7 @@ def build_solid(t: TactileModel) -> Manifold:
     on_top += [braille_dot(x, y, t.base_mm, t.braille_spec) for x, y in t.braille_dots]
     if on_top:
         solid = Manifold.batch_boolean([solid, *on_top], OpType.Add)
-    solid = lift(solid, t.relief, fill=True)
+    solid = drape(solid, t.surface) if t.surface is not None else lift(solid, t.relief, fill=True)
     # Safety net: keep only bodies with real volume (one plate with everything on it).
     parts = solid.decompose()
     if len(parts) > 1:
@@ -1120,7 +1137,10 @@ def lift(solid: Manifold, terraces: list[tuple[BaseGeometry, float]], fill: bool
     or the whole model), the gap opened under it is filled."""
     if not terraces or solid.is_empty():
         return solid
-    upper, below = solid.split_by_plane((0, 0, 1), LIFT_CUT_MM)
+    upper = solid.split_by_plane((0, 0, 1), LIFT_CUT_MM)[0]
+    # The pieces overlap by DRAPE_OVERLAP_MM instead of only touching: faces that only
+    # touch can leave the bottom of the plate a separate body.
+    below = solid.trim_by_plane((0, 0, -1), -(LIFT_CUT_MM + DRAPE_OVERLAP_MM))
     pieces, prisms = [below], []
     for area, dz in terraces:
         cs = _cross_section(area)
@@ -1130,10 +1150,36 @@ def lift(solid: Manifold, terraces: list[tuple[BaseGeometry, float]], fill: bool
         prisms.append(prism)
         pieces.append((upper ^ prism).translate((0, 0, dz)))
         if fill:
-            pieces.append(cs.extrude(dz).translate((0, 0, LIFT_CUT_MM)))
+            pieces.append(cs.extrude(dz + 2 * DRAPE_OVERLAP_MM).translate((0, 0, LIFT_CUT_MM - DRAPE_OVERLAP_MM)))
     if prisms:
         pieces.append(upper - Manifold.batch_boolean(prisms, OpType.Add))
     return Manifold.batch_boolean([p for p in pieces if not p.is_empty()], OpType.Add)
+
+
+def drape(solid: Manifold, surface: Surface) -> Manifold:
+    """Smooth slopes: everything above ``LIFT_CUT_MM`` on the map moves up by the height of
+    the ground under it, so the ground and all that stands on it follow the surface. The
+    bottom of the plate stays flat and the sides stretch, which fills the gap under the map.
+    The map's part of the model is first split into triangles no longer than
+    ``surface.mesh_mm``, so a flat top can bend; it reaches ``DRAPE_OVERLAP_MM`` past the
+    map's edge, so it overlaps the rest of the model instead of only touching it."""
+    if solid.is_empty():
+        return solid
+    inner, grown = (_cross_section(a) for a in (surface.area, surface.area.buffer(DRAPE_OVERLAP_MM, join_style="mitre")))
+    if inner.is_empty():
+        return solid
+    column = solid ^ grown.extrude(2000.0).translate((0, 0, -1000.0))
+    outside = solid - inner.extrude(2000.0).translate((0, 0, -1000.0))
+
+    def follow(v: np.ndarray) -> np.ndarray:
+        out = np.array(v, dtype=float)
+        up = out[:, 2] > LIFT_CUT_MM
+        out[up, 2] += surface.at(out[up, 0], out[up, 1])
+        out[np.abs(out[:, 2]) < 1e-9, 2] = 0.0  # the bottom stays exactly flat
+        return out
+
+    pieces = [p for p in (column.refine_to_length(surface.mesh_mm).warp_batch(follow), outside) if not p.is_empty()]
+    return Manifold.batch_boolean(pieces, OpType.Add)
 
 
 def recess_floors(t: TactileModel) -> list[tuple[BaseGeometry, float]]:

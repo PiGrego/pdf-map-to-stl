@@ -82,7 +82,7 @@ each step to a `progress` callback.
 | `compose.py` | visible terrain + objects | `build_map` |
 | `model3d.py` | layers in mm, textures, standard symbols, Braille title, north symbols, solid, STL | `build_layers`, `build_solid`, `write_stl` |
 | `geo.py` | position points: coordinates in any form, pins, the distance check | `parse_geo`, `pins`, `check_points` |
-| `relief.py` | slopes (optional): bands between contour lines and their levels | `find_relief` |
+| `relief.py` | slopes (optional): bands between contour lines and their levels; the smooth surface through them | `find_relief`, `smooth_surface` |
 | `size.py` | suggested print size from the map's details and scale | `suggest_size` |
 | `generalize.py` | tactile simplification and optional smoothing of the layers | `generalize` |
 | `braille.py` | text → Braille cells → dot positions in mm | `to_cells`, `dot_centres` |

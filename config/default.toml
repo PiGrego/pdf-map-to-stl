@@ -107,7 +107,8 @@ overview_only = 0.9       # thirds holding this share of an item or more are "al
 # ---------------------------------------------------------------- slopes (experimental)
 # Off by default. On: every band between two contour lines is raised step_mm above the
 # band below it, so hills and slopes can be felt (relief.py). The lowest bands are those
-# with water; check the result (description.txt, relief_levels.png).
+# with water; check the result (description.txt, relief_levels.png). shape = "smooth": instead of
+# flat terraces, a surface that passes through the contour lines and rises evenly between them.
 [relief]
 enabled = false
 step_mm = 0.4             # height of one contour step on the model
@@ -116,6 +117,11 @@ classes = ["contour"]     # classes whose lines are contours
 min_width_mm = 0.2        # thinner lines (dashed form lines) are left out (mm on the page)
 close_gaps_mm = 10        # contours interrupted by paths are joined across gaps up to this (page mm)
 low = "water"             # the bands with lakes or canals are the lowest
+shape = "steps"           # "steps": flat terraces; "smooth": a surface that passes through the contour lines
+round_mm = 4.0            # smooth: the bend where it crosses a contour line is rounded over about this (mm on the model; 0 = not)
+mesh_mm = 1.0             # smooth: longest side of a triangle of the surface (smaller = smoother, larger file)
+context_mm = []           # where to read the contours to tell up from down (page mm: x0, y0, x1, y1 or a polygon);
+                          # [] = the plate's window. Give the whole map when the plate shows only a piece of it
 
 # ---------------------------------------------------------------- features
 # What the model contains besides the map's own areas and objects.
