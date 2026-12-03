@@ -456,9 +456,6 @@ def build_layers(
             use.smooth_at = "full"
             continue
         layer.height_mm, z0, top = levels
-        if border_mm > 0:  # with the texture, at its height: one part for both
-            edge = None if cfg.generalize.border_at_map_edge else affinity.translate(frame, -x0, -y0 + bottom)
-            tex = unary_union([tex, texture_border(layer.geom, border_mm, edge)])
         if not smooth.is_empty:
             if cfg.generalize.narrow_texture == "lowered" and cfg.heights_include_texture:
                 use.smooth_at = "lowered"
@@ -468,6 +465,9 @@ def build_layers(
                     tex = unary_union([tex, smooth])  # smooth pieces rise to the full height of the class
         layers.append(Layer(f"{layer.cls} texture", "texture", top, tex, z0_mm=z0, on=layer.cls,
                             round_mm=texture_round_mm(pattern, top - z0)))
+        if border_mm > 0:  # lower than the texture (generalize.border_height); in the texture's part
+            edge = None if cfg.generalize.border_at_map_edge else affinity.translate(frame, -x0, -y0 + bottom)
+            layers.append(border_layer(layer.cls, texture_border(layer.geom, border_mm, edge), z0, top, pattern, cfg))
     if m.scene.is_polygon and cfg.features.window_edge:
         # A raised line just outside a polygon window, so the edge of the map can be felt
         # (outside it the plate is flat, like paved ground).
@@ -606,6 +606,14 @@ def north_arrow(cx: float, y_top: float) -> BaseGeometry:
 def _arrow_label_room(cfg: Config) -> float:
     """The room of the n beside the arrow."""
     return BAR_GAP_MM + _label_width(i18n.t("position.north_letter"), cfg)
+
+
+def border_layer(cls: str, geom: BaseGeometry, z0: float, top: float, pattern: Texture, cfg: Config) -> Layer:
+    """The raised border of a textured area: on the area, like its texture, but only
+    ``generalize.border_height`` of the texture's height, so it marks the edge without
+    feeling like a wall. Same name as the texture's layer: one part for both."""
+    height = (top - z0) * cfg.generalize.border_height
+    return Layer(f"{cls} texture", "texture", z0 + height, geom, z0_mm=z0, on=cls, round_mm=texture_round_mm(pattern, height))
 
 
 def texture_round_mm(pattern: Texture, height_mm: float) -> float:
@@ -846,18 +854,29 @@ def texture_border(area: BaseGeometry, width_mm: float, edge: BaseGeometry | Non
     return area.difference(whole.buffer(-width_mm, join_style="mitre", mitre_limit=1.5))  # no spikes at sharp notches
 
 
-def texture_geometry(area: BaseGeometry, tex: Texture, origin: tuple[float, float] = (0.0, 0.0)) -> BaseGeometry:
-    """Raised pattern inside ``area``, kept clear of its edges so the edge stays crisp.
-    The pattern grid is anchored to ``origin``: the map's own origin on the plate, so
-    neighbouring pieces and test tiles of the same map line up."""
-    inner = area.buffer(-(_reach(tex) + 0.3))
+def texture_geometry(area: BaseGeometry, tex: Texture, origin: tuple[float, float] = (0.0, 0.0),
+                     margin_mm: float = 0.3) -> BaseGeometry:
+    """Raised pattern inside ``area``, kept ``margin_mm`` clear of its edges so the edge
+    stays crisp (``generalize.texture_margin_mm``). The pattern grid is anchored to
+    ``origin``: the map's own origin on the plate, so neighbouring pieces and test tiles of
+    the same map line up. Concentric ridges follow the edge instead, and need no grid."""
+    inner = area.buffer(-(_reach(tex) + margin_mm))
     if inner.is_empty:
         return Polygon()
     p = tex.pitch_mm
     ox, oy = origin
     if tex.kind == "crosshatch":
         one, other = (replace(tex, kind="lines", angle_deg=tex.angle_deg + a) for a in (0, 90))
-        return unary_union([texture_geometry(area, one, origin), texture_geometry(area, other, origin)])
+        return unary_union([texture_geometry(area, one, origin, margin_mm), texture_geometry(area, other, origin, margin_mm)])
+    if tex.kind == "concentric":  # one ridge along the edge, then one every pitch going inwards
+        ridges, d = [], 0.0
+        while True:
+            ring = inner if d == 0 else inner.buffer(-d)
+            if ring.is_empty:
+                break
+            ridges.append(ring.boundary.buffer(tex.size_mm / 2, 4))
+            d += p
+        return _drop_small(unary_union(ridges).intersection(area), 2 * tex.size_mm**2)
     if tex.kind in POINT_PATTERNS:
         pts = _grid_points(inner, p, ox, oy)
         return _elements(tex, pts) if len(pts) else Polygon()
@@ -923,14 +942,14 @@ def fit_texture(piece: BaseGeometry, pattern: Texture, cfg: Config,
         best = Polygon()
         for i in range(FIT_SHIFTS):
             for j in range(FIT_SHIFTS if tex.kind in (*POINT_PATTERNS, "crosshatch") else 1):
-                g = texture_geometry(piece, tex, (origin[0] + j * step, origin[1] + i * step))
+                g = texture_geometry(piece, tex, (origin[0] + j * step, origin[1] + i * step), gen.texture_margin_mm)
                 if g.area > best.area and _enough(g, tex, cfg):
                     best = g
         if not best.is_empty:
             return best, s
     tex = scaled_texture(pattern, scales[-1], gen.narrow_texture_min_size_mm)
     if tex.kind in POINT_PATTERNS and gen.min_texture_elements <= 1:  # room for one element, but no grid position hits it
-        inner = piece.buffer(-(_reach(tex) + 0.3))
+        inner = piece.buffer(-(_reach(tex) + gen.texture_margin_mm))
         if not inner.is_empty:
             c = inner.representative_point()
             return _elements(tex, [(c.x, c.y)]), scales[-1]
@@ -966,7 +985,7 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tup
 
     pieces = list(polygons(area))
     use = TextureUse(pattern, pieces=len(pieces), border_mm=border_mm)
-    tex = texture_geometry(room(area), pattern, origin)
+    tex = texture_geometry(room(area), pattern, origin, cfg.generalize.texture_margin_mm)
     if tex.is_empty or not pieces:
         has = np.zeros(len(pieces), dtype=bool)
     else:

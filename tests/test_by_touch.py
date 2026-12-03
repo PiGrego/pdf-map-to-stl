@@ -113,9 +113,9 @@ def test_there_is_no_border_where_the_map_is_cut(simple):
     x0, y0, x1, y1 = t.map_box
     ribbon = box(x0, y0, x1, y1).difference(box(x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5))
     area = next(lyr.geom for lyr in t.layers if lyr.cls == "open_land" and lyr.role == "terrain")
-    tex = next(lyr.geom for lyr in t.layers if lyr.on == "open_land")
+    tex = unary_union([lyr.geom for lyr in t.layers if lyr.on == "open_land"])  # the dots and their border
     framed, _ = plate("generalize.border_at_map_edge=true")
-    with_frame = next(lyr.geom for lyr in framed.layers if lyr.on == "open_land")
+    with_frame = unary_union([lyr.geom for lyr in framed.layers if lyr.on == "open_land"])
     cut = area.intersection(ribbon).area
     assert cut > 5 and with_frame.intersection(ribbon).area > 0.95 * cut
     assert tex.intersection(ribbon).area < 0.45 * cut  # what is left are borders that arrive there, and smooth pieces

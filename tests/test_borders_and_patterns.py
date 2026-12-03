@@ -6,7 +6,9 @@ import tomllib
 
 import pytest
 from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
+from shapely import affinity
 from shapely.geometry import box
+from shapely.ops import unary_union
 
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geometry import polygons
@@ -48,6 +50,9 @@ def test_a_border_is_in_the_texture_part_the_legend_and_the_words(tmp_path):
     assert [p["file"] for p in r["parts"]] == [p["file"] for p in plain["parts"]]  # no part of its own
     assert r["stl"]["open_edges"] == 0 and not any(p.get("open_edges") for p in r["parts"])
     assert r["textures"]["open_land"]["border_mm"] == 1.0
+    dots, rim = [lyr["height_mm"] for lyr in r["layers"] if lyr["class"] == "open_land texture"]
+    floor = next(lyr["height_mm"] for lyr in r["layers"] if lyr["class"] == "open_land")
+    assert rim - floor == pytest.approx((dots - floor) / 2)  # the border: half as high as the dots
     text = (tmp_path / "description.txt").read_text(encoding="utf-8")
     line = next(ln for ln in text.splitlines() if ln.startswith("- prato,"))
     assert "un bordo in rilievo largo 1 mm" in line
@@ -58,9 +63,12 @@ def test_a_border_is_in_the_texture_part_the_legend_and_the_words(tmp_path):
 def test_the_legend_sample_has_the_border():
     over = load_config(overrides=("class.open_land.border_mm=1",))
     plain = load_config(overrides=("class.open_land.border_mm=0",))
-    with_border = next(lyr for lyr in build_legend(["open_land"], over).layers if lyr.role == "texture")
+    textures = [lyr for lyr in build_legend(["open_land"], over).layers if lyr.role == "texture"]
+    dots, rim = textures  # the border is a layer of its own: lower than the dots
     without = next(lyr for lyr in build_legend(["open_land"], plain).layers if lyr.role == "texture")
+    with_border = type(rim)(rim.cls, rim.role, rim.height_mm, unary_union([dots.geom, rim.geom]))
     assert with_border.geom.intersection(texture_border(box(*with_border.geom.bounds), 0.9)).area > 30
+    assert rim.height_mm - rim.z0_mm == pytest.approx((dots.height_mm - dots.z0_mm) * over.generalize.border_height)
     assert without.geom.bounds[0] > with_border.geom.bounds[0] + 0.5
     assert "bordo" in feel(over, "open_land") and "bordo" not in feel(plain, "open_land")
 
@@ -87,3 +95,35 @@ def test_contours_and_paths_have_a_heading_of_their_own():
     cfg = load_config()
     groups = {c: _class_row(c, cfg, {}, {})["group"] for c in ("contour", "footpath", "barrier", "tree", "forest")}
     assert groups == {"contour": "lines", "footpath": "lines", "barrier": "objects", "tree": "objects", "forest": "ground"}
+
+
+def test_the_green_is_dense_and_its_border_low():
+    cfg = load_config()
+    dots = cfg.textures["dots"]
+    assert dots.pitch_mm == 1.4 and dots.size_mm == 0.8  # a surface to feel, not dots to count (3 December 2026)
+    assert cfg.generalize.border_height == 0.5 and cfg.generalize.border_gap_mm == 0.3
+    assert cfg.classes["open_land"].border_mm == 0.6 and cfg.generalize.texture_margin_mm == 0.15
+    with pytest.raises(ValueError, match="border_height"):
+        load_config(overrides=("generalize.border_height=0",))
+
+
+def test_concentric_ridges_follow_the_edge_and_feel_the_same_at_any_angle():
+    cfg = load_config()
+    tex = cfg.textures["concentric"]
+    strip = box(0, 0, 60, 6)  # a portico 6 mm wide
+    areas = []
+    for angle in (0, 30, 45, 80):
+        turned = affinity.rotate(strip, angle, origin=(0, 0))
+        areas.append(texture_geometry(turned, tex, margin_mm=0.15).area)
+    assert max(areas) - min(areas) < 0.01 * max(areas)  # straight ridges would change with the angle
+    ridges = texture_geometry(strip, tex, margin_mm=0.15)
+    assert ridges.distance(strip.exterior) == pytest.approx(0.15, abs=0.01)  # close to the edge: the strip feels full
+    across = ridges.intersection(box(29.9, -1, 30.1, 7))
+    assert len(list(polygons(across))) == 6  # three ridges from each side, one inside the other
+
+
+def test_portici_are_walked_on_with_low_fine_ridges():
+    cfg = load_config()
+    canopy = cfg.classes["canopy"]
+    assert canopy.height_mm == 0.3 and cfg.texture("canopy").kind == "concentric"
+    assert cfg.texture("canopy").height_mm == 0.3  # the whole pattern stands on the street

@@ -42,7 +42,7 @@ PROFILE_DIR = CONFIG_DIR / "profiles"
 
 ROLES = ("terrain", "object", "ignore")
 SHAPES = ("dot", "ring", "cross")  # standard symbols; "" or "as_drawn" = as on the map
-TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves")
+TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves", "concentric")
 EDGES = ("sharp", "round")  # the top edge of a texture's dots and ridges
 CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
@@ -208,10 +208,11 @@ class Texture:
     """A raised pattern on top of an area: ``dots`` (a grid of small bumps), ``rings``
     (a grid of small rings), ``squares`` (a grid of small square bumps), ``lines``
     (straight parallel ridges at ``angle_deg``), ``crosshatch`` (the same ridges, crossed
-    at right angles) or ``waves`` (wavy parallel ridges). ``name`` is its name in the
-    texture library."""
+    at right angles), ``waves`` (wavy parallel ridges) or ``concentric`` (ridges that follow
+    the edge of the area, one inside the other: they feel the same whatever the direction).
+    ``name`` is its name in the texture library."""
 
-    kind: str  # "dots" | "rings" | "squares" | "lines" | "crosshatch" | "waves"
+    kind: str  # "dots" | "rings" | "squares" | "lines" | "crosshatch" | "waves" | "concentric"
     pitch_mm: float = 3.0
     size_mm: float = 1.2  # dot or ring diameter, side of a square, or ridge width
     height_mm: float = 0.5
@@ -304,7 +305,9 @@ class Generalize:
     narrow_texture_min_scale: float = 0.6  # the smallest pattern: this share of its pitch and size
     min_texture_elements: int = 1  # a piece with fewer dots or lines than this is smooth (a lone line confuses)
     join_gap_mm: float = 1.0  # joined ground layers also take the lower cracks between them, up to this wide
-    border_gap_mm: float = 0.8  # between a raised border (class.NAME.border_mm) and the texture inside it
+    border_gap_mm: float = 0.4  # between a raised border (class.NAME.border_mm) and the texture inside it
+    border_height: float = 0.5  # a raised border stands this share of its texture's height (1 = as high as the texture)
+    texture_margin_mm: float = 0.15  # a pattern keeps this clear of the edge of its area (the edge stays crisp)
     narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
     # A part of a patterned piece narrower than the pattern's pitch (a tail, a strip along a
     # wall, a corner) has room for no pattern: true = smooth at the full height of the class,
@@ -735,6 +738,9 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     if not 0 < generalize_rules.narrow_texture_min_scale <= 1:
         raise ValueError("generalize.narrow_texture_min_scale is a share between 0 and 1, "
                          f"not {generalize_rules.narrow_texture_min_scale!r}")
+    if not 0 < generalize_rules.border_height <= 1:
+        raise ValueError("generalize.border_height is a share of the texture's height, above 0 and at most 1, "
+                         f"not {generalize_rules.border_height!r}")
     return Config(
         width_mm=0.0 if out.width_mm == "auto" else float(out.width_mm),
         base_mm=float(out.base_mm),

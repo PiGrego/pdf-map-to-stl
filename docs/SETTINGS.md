@@ -251,7 +251,7 @@ the plate taller. It needs the map's scale (read from the page, or `--map-scale`
 |---|---|
 | `enabled` | `false` = not on the model. A ground class that is off gives its area to `merge_into` (without one, what is painted under it on the map shows instead); an object class that is off is left out |
 | `merge_into` | the ground class that takes the area of this class when it is off |
-| `border_mm` | a raised border along the inside of the edge of a textured area, this wide; `0` = none. It stands at the height of the texture and is in the texture's STL part; the pattern keeps `generalize.border_gap_mm` clear of it, and the legend sample and the description have it too. A piece too narrow for border and pattern is smooth |
+| `border_mm` | a raised border along the inside of the edge of a textured area, this wide; `0` = none. It stands at half the height of the texture (`generalize.border_height`), so it marks the edge without feeling like a wall, and is in the texture's STL part; the pattern keeps `generalize.border_gap_mm` clear of it, and the legend sample and the description have it too. A piece too narrow for border and pattern is smooth |
 | `group` | the heading of the class in the app and the tuner: `"ground"`, `"objects"` or `"lines"` (contours and paths); empty = by role |
 | `same_as` | "Join to…" in the app: this class is shown as that other class, with its height, texture, STL part and legend entry; for example `class.barrier.same_as = "forbidden"` makes walls part of the forbidden areas. What joins a ground class is taken out of the ground below it. Empty = a layer of its own |
 | `feel` | objects: how the legend and the description tell the class: `"steps"` = a few short low ridges side by side, "Righe basse" (stairs); empty = by its shape |
@@ -277,7 +277,7 @@ texture on top (the plate is 2.2 mm, so the model is 4.6 mm in all).
 |---|---|---|---|
 | paved | flat, smooth | 501 paved area (three colours) | on |
 | open land | 0.6 mm with its dots | 401, 402, 403, 404, 412, 415 | on |
-| canopy | 0.6 mm, smooth, above the street: its strips are too narrow for a texture (docs/FONTI.md). `texture = "stripes"` for fine east-west ridges, or the slicer's Hilbert top pattern on its part | 522 canopy (portici, galleries) | on |
+| canopy | at street level (one walks there), with fine ridges 0.3 mm high along the edge, one inside the other (`concentric`): a feel rather than a pattern to count, the same whatever the direction of the strip (3 December 2026). Before: 0.6 mm and smooth (`height_mm = 0.6`, `texture = "none"`) | 522 canopy (portici, galleries) | on |
 | forest | 1.2 mm with small rings | 405 (white, and unpainted paper), 406, 408 | on |
 | forbidden | 1.8 mm with diagonal ridges | 520 out of bounds, 410 impassable vegetation | on |
 | building | 2.4 mm, smooth | 521 | on |
@@ -300,7 +300,7 @@ Examples:
 
 ```
 --set class.canopy.enabled=false                canopy off: shown as paved
---set class.canopy.texture=stripes              canopy with fine east-west ridges
+--set class.canopy.texture=stripes              canopy with fine east-west ridges instead of ridges along the edge
 --set class.footpath.enabled=true               footpaths as raised lines
 --set class.tree.shape=ring                     trees as rings
 --set class.forest.texture=dots                 forest with the open-land dots
@@ -310,14 +310,15 @@ Examples:
 
 | Texture | Kind | Default | Used by |
 |---|---|---|---|
-| `dots` | dots | 1.2 mm dots every 3 mm, 0.5 mm high | open land |
+| `dots` | dots | 0.8 mm dots every 1.4 mm, 0.4 mm high: small and close, so the area is felt as a surface, not as dots | open land |
 | `rings` | rings | 2.4 mm rings every 4 mm, 0.5 mm high | forest |
 | `hatching` | lines | 0.8 mm ridges every 2 mm at 45°, 0.4 mm high | none (forbidden until 2 December 2026) |
 | `crosshatch` | crosshatch | 0.8 mm ridges every 2.5 mm, crossed, at 45°, 0.4 mm high | forbidden: crossed ridges also reach into narrow pieces |
 | `waves` | waves | 0.8 mm wavy ridges every 3 mm, 0.4 mm high | water |
 | `stripes` | lines | 0.7 mm ridges every 1.6 mm east-west, 0.4 mm high | none (canopy until 2 December 2026) |
+| `concentric` | concentric | 0.5 mm ridges every 1 mm along the edge of the area, one inside the other, 0.3 mm high, sharp | canopy |
 
-Keys: `kind` (`dots`, `rings`, `lines`, `waves`), `pitch_mm` (distance between dots or
+Keys: `kind` (`dots`, `rings`, `lines`, `waves`, `concentric`, ...), `pitch_mm` (distance between dots or
 ridges), `size_mm` (dot or ring diameter, ridge width), `height_mm`, `angle_deg` (ridge
 direction, 0 = east-west), `line_mm` (ring wall), `edge`: `"round"`, the top edge of each dot
 or ridge rounded (a quarter circle as wide as half the dot or ridge, at most its height, in
@@ -348,8 +349,9 @@ says how many pieces have a smaller pattern or none, and where (`report.json`,
 `textures`). With `output.heights_include_texture`, a flat class (height 0) has no room for
 a texture: it is smooth, and the description says so.
 
-Kinds: `dots`, `rings`, `squares` (small square bumps), `lines`, `crosshatch` (ridges crossed at right angles)
-and `waves`. Sizes and heights are above 0 and `pitch_mm` is larger than `size_mm`; anything else is an error.
+Kinds: `dots`, `rings`, `squares` (small square bumps), `lines`, `crosshatch` (ridges crossed at right angles),
+`waves` and `concentric` (ridges that follow the edge of the area, one inside the other, from just inside the
+edge to the middle: they feel the same whatever the direction of the area, and fill narrow strips). Sizes and heights are above 0 and `pitch_mm` is larger than `size_mm`; anything else is an error.
 In the app, "Adjust pattern and border" changes a class's pattern number by number: it is saved as
 `texture = { kind = …, pitch_mm = …, … }` in that class.
 
@@ -401,7 +403,9 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `narrow_texture_min_scale` | `0.6` | the smallest pattern, as a share of its pitch and size (forest rings: 1.44 mm every 2.4 mm) |
 | `min_texture_elements` | `3` | a piece that would get fewer dots or lines than this gets a smaller pattern, or is smooth: one or two lines feel like a sign of their own. `1` = any |
 | `join_gap_mm` | `1.0` | ground layers joined with `class.NAME.same_as` also take the lower cracks between them, up to this wide |
-| `border_gap_mm` | `0.8` | space between a raised border (`class.NAME.border_mm`) and the pattern inside it |
+| `border_gap_mm` | `0.3` | space between a raised border (`class.NAME.border_mm`) and the pattern inside it |
+| `texture_margin_mm` | `0.15` | a pattern keeps this clear of the edge of its area: small, so the area feels full to its edge |
+| `border_height` | `0.5` | a raised border stands this share of its texture's height (`1` = as high as the texture). Low, so the edge of a green area is found without feeling like an obstacle (3 December 2026) |
 | `narrow_texture_min_size_mm` | `0.8` | dots, rings and ridges of a smaller pattern, and the gaps between them, stay at least this wide, so they can be printed |
 | `fill_narrow_parts` | `true` | a part of a patterned piece narrower than the pattern's pitch (a tail, a strip along a wall, a corner) has room for no dot or ridge: it is smooth at the height the narrow pieces get (`narrow_texture`). `false` = it stays at the floor of the pattern, lower than the class, and feels like a hole (before 2 December 2026) |
 

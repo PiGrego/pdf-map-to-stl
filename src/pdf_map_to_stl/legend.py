@@ -30,6 +30,7 @@ from .model3d import (
     EDGE_PAD_MM,
     Layer,
     TactileModel,
+    border_layer,
     recess_depth,
     standard_symbol,
     texture_border,
@@ -144,14 +145,14 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         if pattern is not None:
             border = tc.border_mm
             room = geom.buffer(-(border + cfg.generalize.border_gap_mm)) if border > 0 else geom
-            tex = texture_geometry(room, pattern)
-            if border > 0:  # the sample has the border the map has
-                tex = unary_union([tex, texture_border(geom, border)])
+            tex = texture_geometry(room, pattern, margin_mm=cfg.generalize.texture_margin_mm)
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
             if levels is not None:
                 area.height_mm, z0, top = levels
                 layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls,
                                     round_mm=texture_round_mm(pattern, top - z0)))
+                if border > 0:  # the sample has the border the map has, as low as on the map
+                    layers.append(border_layer(cls, texture_border(geom, border), z0, top, pattern, cfg))
     if you:
         pr = cfg.position
         layers.append(Layer("position", "pin", pr.pin_height_mm, pins(1, *here, pr.pin_mm),
