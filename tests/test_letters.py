@@ -106,11 +106,12 @@ def test_only_letters(plates):
     lyr = raised(t)
     qr = next(lyr for lyr in t.layers if lyr.role == "qr_frame")
     words = list(polygons(lyr.geom))
-    beside_qr = [p for p in words if p.bounds[0] > qr.geom.bounds[0] - 25 and p.bounds[2] < qr.geom.bounds[0]]
+    beside_qr = [p for p in words if p.bounds[0] > qr.geom.bounds[0] - 25 and p.bounds[2] < qr.geom.bounds[0]
+                 and p.bounds[3] > qr.geom.bounds[1] and p.bounds[1] < qr.geom.bounds[3]]  # (not the scale bar's)
     assert len(beside_qr) == 2  # "QR"
     assert qr.geom.bounds[0] - max(p.bounds[2] for p in beside_qr) >= 3 - 0.01
     assert lyr.geom.intersection(box(*t.map_box)).area == 0  # nothing on the map
-    assert build_solid(t).bounding_box()[5] <= t.base_mm + 4.2 + 1e-6
+    assert build_solid(t).bounding_box()[5] <= t.base_mm + 3.6 + 1e-6  # the cone
 
 
 def test_the_detailed_plate_writes_its_scale_bar_in_letters():

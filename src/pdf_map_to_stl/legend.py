@@ -18,13 +18,14 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 
-from shapely.geometry import Point, box
+from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 
 from . import braille, letters
 from .compose import Classified
 from .config import Config, Texture
 from .geo import pins
+from .geometry import polygons
 from .i18n import num, t
 from .model3d import (
     EDGE_PAD_MM,
@@ -57,7 +58,16 @@ def order_classes(classes, cfg: Config) -> list[str]:
 
 
 def classes_in_model(t: TactileModel, cfg: Config) -> list[str]:
-    return order_classes([lyr.cls for lyr in t.tactile_layers()], cfg)
+    """The classes on a plate. Water that is only the hollows of fountains is not water of its own."""
+    layers = t.tactile_layers()
+    sym = cfg.recognition.fill_rings_symbol
+    hollow_cls = basin_hollow(cfg, sym) if sym in cfg.classes else ""
+    if hollow_cls:
+        rims = [p for lyr in layers if lyr.cls == sym and lyr.role == "object" for p in polygons(lyr.geom)]
+        hollows = unary_union([Polygon(ring) for p in rims for ring in p.interiors]).buffer(0.05)
+        layers = [lyr for lyr in layers if lyr.cls != hollow_cls or lyr.role != "terrain"
+                  or lyr.geom.difference(hollows).area >= cfg.generalize.min_area_mm2]
+    return order_classes([lyr.cls for lyr in layers], cfg)
 
 
 def classes_in_map(items: list[Classified], cfg: Config) -> tuple[list[str], dict[str, set[str]]]:
@@ -89,6 +99,15 @@ def _sample(cls: str, cfg: Config, x0: float, cy: float):
     return box(x0, cy - width / 2, x0 + SWATCH_W_MM, cy + width / 2), None
 
 
+def basin_hollow(cfg: Config, cls: str) -> str:
+    """The class of the hollow inside a fountain (``feel = "basin"``, the symbol of the small rings
+    of ``recognition.fill_rings``): the class of those rings, water. "" for any other class."""
+    tc = cfg.classes[cls]
+    if tc.feel != "basin" or not cfg.shape(cls):
+        return ""
+    return next((c for c in cfg.recognition.fill_rings if c in cfg.classes and cfg.classes[c].role == "terrain"), "")
+
+
 def shown_pattern(cfg: Config, cls: str, textures: dict | None = None) -> Texture | None:
     """The pattern a class has: as it came out on the map when ``textures`` (the model's
     ``TextureUse`` per class) knows it, otherwise as set."""
@@ -117,6 +136,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         raised.append(letters.shape(line, let, lay.title_letters_x, h - EDGE_PAD_MM - lay.title_letters_down - i * let.line_spacing_mm))
 
     samples: dict[str, list] = defaultdict(list)
+    hollows: dict[str, list] = defaultdict(list)  # the hollow inside a fountain, of its own class
     frames = []
     for i, (cls, label) in enumerate(zip([None, *classes] if you else classes, labels)):
         row, col = divmod(i, lay.cols)  # reading order: left to right, then the next row
@@ -132,6 +152,9 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             continue
         geom, frame = _sample(cls, cfg, x0, cy)
         samples[cls].append(geom)
+        if basin_hollow(cfg, cls):
+            tc = cfg.classes[cls]
+            hollows[basin_hollow(cfg, cls)].append(Point(x0 + SWATCH_W_MM / 2, cy).buffer(tc.size_mm / 2 - tc.min_width_mm, 16))
         if frame is not None:
             frames.append(frame)
 
@@ -153,6 +176,12 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
                                     round_mm=texture_round_mm(pattern, top - z0)))
                 if border > 0:  # the sample has the border the map has, as low as on the map
                     layers.append(border_layer(cls, texture_border(geom, border), z0, top, pattern, cfg))
+    for cls, gs in hollows.items():
+        mine = next((lyr for lyr in layers if lyr.cls == cls and lyr.role == "terrain"), None)
+        if mine is None:
+            layers.append(Layer(cls, "terrain", cfg.classes[cls].height_mm, unary_union(gs)))
+        else:  # beside the class's own sample: no pattern in the hollow
+            mine.geom = unary_union([mine.geom, *gs])
     if you:
         pr = cfg.position
         layers.append(Layer("position", "pin", pr.pin_height_mm, pins(1, *here, pr.pin_mm),
@@ -237,6 +266,10 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
     if tc.role == "object":
         if tc.feel == "steps":
             return t("legend.steps", width=num(max(tc.min_width_mm, 1.0)), height=num(tc.height_mm))
+        hollow = basin_hollow(cfg, cls)
+        if hollow:
+            depth = recess_depth(cfg.classes[hollow].height_mm, cfg.base_mm) if cfg.classes[hollow].height_mm < 0 else 0.0
+            return t("legend.basin", size=num(tc.size_mm), height=num(tc.height_mm), depth=num(depth))
         shape = cfg.shape(cls)
         if tc.shape and not shape:
             return t("legend.as_drawn", width=num(tc.min_width_mm), height=num(tc.height_mm))

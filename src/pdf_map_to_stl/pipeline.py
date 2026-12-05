@@ -26,7 +26,15 @@ from .config import Config, load_config, settings_dict, to_toml
 from .describe import describe, tactile_scale, write_description
 from .geo import MAX_POINTS, GeoPoint, check_points
 from .legend import DEFAULT_TITLE, build_legend, classes_in_map, classes_in_model, legend_text
-from .model3d import TactileModel, build_layers, build_solid, layer_summary, margins, write_stl
+from .model3d import (
+    TactileModel,
+    build_layers,
+    layer_summary,
+    margins,
+    solid_within,
+    split_in_two,
+    write_stl,
+)
 from .parts import build_parts, write_parts
 from .preview import check_image, relief_image, terraces_image
 from .relief import clip_relief, find_relief
@@ -167,8 +175,25 @@ def _set_size(cfg: Config, o: BuildOptions, scene_width_pt: float, sg: SizeSugge
     return "suggested"
 
 
+def write_model(t: TactileModel, out: Path, name: str, cfg: Config) -> dict:
+    """The plate's STL, at most ``output.max_triangles`` triangles where it can be done: a coarser
+    definition, then (``output.split_over_max``) two halves, ``NAME_1.stl`` and ``NAME_2.stl``."""
+    solid, definition = solid_within(t, cfg.max_triangles)
+    for old in out.glob(f"{name}_[12].stl"):
+        old.unlink()
+    if not cfg.max_triangles or definition["triangles"] <= cfg.max_triangles or not cfg.split_over_max:
+        return {**write_stl(solid, out / f"{name}.stl", printable=True), "definition": definition, "files": [f"{name}.stl"]}
+    (out / f"{name}.stl").unlink(missing_ok=True)
+    halves = [write_stl(half, out / f"{name}_{i}.stl") for i, half in enumerate(split_in_two(solid), 1)]
+    return {"triangles": sum(h["triangles"] for h in halves), "open_edges": sum(h["open_edges"] for h in halves),
+            "genus": max(h["genus"] for h in halves), "volume_mm3": round(sum(h["volume_mm3"] for h in halves), 3),
+            "status": "; ".join(h["status"] for h in halves), "definition": definition,
+            "files": [f"{name}_{i}.stl" for i in range(1, len(halves) + 1)], "halves": halves,
+            "bounds_mm": [min(h["bounds_mm"][k] for h in halves) for k in range(3)] + [max(h["bounds_mm"][k] for h in halves) for k in range(3, 6)]}
+
+
 def _write_model(t: TactileModel, out: Path, name: str, parts_dir: str, cfg: Config) -> tuple[dict, list[dict]]:
-    stl = write_stl(build_solid(t), out / f"{name}.stl")
+    stl = write_model(t, out, name, cfg)
     colours = class_colours(cfg, "forest")
     parts = write_parts(build_parts(t, cfg.top_skin_mm, colours), out / parts_dir, t.plain_title or name)
     return stl, parts

@@ -85,8 +85,8 @@
     <fieldset id="presetBox" hidden>
       <legend data-t="preset"></legend>
       <div class="row">
-        <label><input type="radio" name="preset" value="simple" checked> <span data-t="preset_simple"></span></label>
-        <label><input type="radio" name="preset" value="detailed"> <span data-t="preset_detailed"></span></label>
+        <label><input type="radio" name="preset" value="detailed" checked> <span data-t="preset_detailed"></span></label>
+        <label><input type="radio" name="preset" value="simple"> <span data-t="preset_simple"></span></label>
       </div>
     </fieldset>
     <fieldset id="writingBox" hidden>
@@ -766,7 +766,7 @@ if (APP) {
   } catch (e) { /* not kept */ }
   $("plateName").placeholder = PAGE.name;
   $("plateName").addEventListener("input", () => stale());
-  if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "simple"); setWriting(APP.start_writing); }
+  if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "detailed"); setWriting(APP.start_writing); }
   $("buildBtn").addEventListener("click", async () => {
     const status = $("buildStatus"), btn = $("buildBtn");
     if (btn.getAttribute("aria-disabled") === "true") return;  // the focus stays here, unlike with "disabled"

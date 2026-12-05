@@ -245,7 +245,8 @@ class TactileClass:
     group: str = ""  # heading in the tuner: "ground" | "objects" | "lines"; "" = by role
     border_mm: float = 0.0  # width of a raised border along the edge of a textured area; 0 = none
     same_as: str = ""  # "Unisci a…": shown as this other class (its height, texture, STL part and legend entry)
-    feel: str = ""  # objects: how the legend and the description tell it; "steps" = a row of short ridges (stairs)
+    feel: str = ""  # objects: how the legend and the description tell it; "steps" = a row of short ridges (stairs),
+    # "basin" = a ring of size_mm with a rim min_width_mm wide around a hollow (fountains: recognition.fill_rings_symbol)
 
     @property
     def legend_label(self) -> str:
@@ -296,6 +297,11 @@ class Generalize:
     join_small_mm: float = 0.0  # pieces of soft ground smaller than a square with this side join the area around them; 0 = off
     join_small_classes: tuple = ("open_land", "forest", "canopy")  # soft ground: never buildings, obstacles or water
     object_clear_mm: float = 1.0  # no texture this near to a point symbol: a point is lost among dots and ridges
+    # ground of these classes drawn on the map as a line (a stream: the line says it is there,
+    # not how wide it is) gets no texture; drawn as an area (a lake), it has its pattern
+    no_texture_on_lines: tuple = ("water", "forbidden")
+    blend_classes: tuple = ("open_land", "forest")  # ground of these classes meets with no raised border between them
+    blend_frame: str = "lines"  # its frame: "lines" = along the thin black lines the map draws round it; "outline" = its outline
     min_area_mm2: float = 0.4  # drop pieces smaller than this (cannot be felt or printed)
     # A piece of a textured area too narrow for its texture: "smaller" (a smaller pattern,
     # moved to fit; if even that does not fit, as "full_height"), "full_height" (smooth, at
@@ -354,6 +360,7 @@ class Recognition:
     max_unknown_share: float = 0.1  # where more of the window than this is of unknown colours, the app gives no plate; 1 = always
     fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
     fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
+    fill_rings_symbol: str = ""  # ...shown as this point symbol (a "basin" class: a rim around a hollow of the ring's class); "" = a full disc
     stairs_min_steps: int = 4  # a stairway (class "stairs") has at least this many steps side by side
     stairs_max_step_mm: float = 3.0  # ...each at most this long (page mm)
     stairs_max_gap_mm: float = 1.2  # ...and at most this far from the next (page mm)
@@ -409,7 +416,7 @@ class PositionRules:
     pin_shape: str = "cone"  # point 1 ("you are here"): "cone", or "pin" with straight sides
     pin_mm: float = 6.0  # its diameter at the foot: under 4.7 mm a symbol is not read reliably (docs/FONTI.md)
     pin_top_mm: float = 1.5  # the flat top of the cone: no sharp tip
-    pin_height_mm: float = 5.0  # above the plate: 3 mm above the buildings, the most prominent thing there is
+    pin_height_mm: float = 3.6  # above the plate: 1.8 mm above the buildings, the most prominent thing there is
     clear_mm: float = 3.0  # no texture or border this near to it
     second_pin_mm: float = 3.0  # point 2: two pins side by side, of this diameter
     second_pin_height_mm: float = 2.5  # ...and this height above the plate
@@ -432,7 +439,7 @@ class PositionRules:
 class AppRules:
     """The app (app.py): the program in the browser, started with ``pdf-map-to-stl app``."""
 
-    start_preset: str = "simple"  # the plate already chosen on a map not built before: simple | detailed
+    start_preset: str = "detailed"  # the plate already chosen on a map not built before: detailed | simple
     start_shape: str = "fixed"  # the shape already chosen on a map not built before: fixed | rect | poly
     map_folders: tuple = ("maps", "samples")  # where the list of maps comes from; a dropped PDF goes in the first
     max_pages: int = 2  # PDFs with more pages (guides, symbol sets) are not listed as maps
@@ -474,6 +481,8 @@ class Output:
     map_scale: float = 0.0  # e.g. 5000 for 1:5000; 0 = unknown (read it from the page if allowed)
     read_map_scale: bool = True  # look for "1:5000" printed on the page when map_scale is 0
     legend_max_height_mm: float = 200.0
+    max_triangles: int = 1_000_000  # the plate's STL has at most this many triangles: above, a coarser definition; 0 = no limit
+    split_over_max: bool = True  # ...and if even the coarsest has more, the plate is cut in two halves (model_1.stl, model_2.stl)
 
 
 @dataclass
@@ -512,6 +521,8 @@ class Config:
     window_edge_height_mm: float = 1.0
     top_skin_mm: float = 0.6
     legend_max_height_mm: float = 200.0
+    max_triangles: int = 1_000_000
+    split_over_max: bool = True
     sources: list[str] = field(default_factory=list)  # config and settings files, in order
 
     def classify(self, p: Primitive) -> tuple[str, str]:
@@ -729,6 +740,8 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     smoothing = _section(Smoothing, data.get("smoothing", {}), "smoothing")
     if smoothing.line_join not in JOINS or smoothing.line_cap not in CAPS:
         raise ValueError(f"smoothing: line_join is one of {JOINS}, line_cap one of {CAPS}")
+    if isinstance(out.max_triangles, bool) or not isinstance(out.max_triangles, int) or out.max_triangles < 0:
+        raise ValueError(f"output.max_triangles is a whole number, 0 for no limit, not {out.max_triangles!r}")
     if out.width_mm != "auto" and not isinstance(out.width_mm, (int, float)):
         raise ValueError(f"output.width_mm is a number of mm or \"auto\", not {out.width_mm!r}")
     generalize_rules = _section(Generalize, data.get("generalize", {}), "generalize")
@@ -738,6 +751,8 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     if not 0 < generalize_rules.narrow_texture_min_scale <= 1:
         raise ValueError("generalize.narrow_texture_min_scale is a share between 0 and 1, "
                          f"not {generalize_rules.narrow_texture_min_scale!r}")
+    if generalize_rules.blend_frame not in ("lines", "outline"):
+        raise ValueError(f"generalize.blend_frame is \"lines\" or \"outline\", not {generalize_rules.blend_frame!r}")
     if not 0 < generalize_rules.border_height <= 1:
         raise ValueError("generalize.border_height is a share of the texture's height, above 0 and at most 1, "
                          f"not {generalize_rules.border_height!r}")
@@ -774,6 +789,8 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         window_edge_height_mm=float(out.window_edge_height_mm),
         top_skin_mm=float(out.top_skin_mm),
         legend_max_height_mm=float(out.legend_max_height_mm),
+        max_triangles=int(out.max_triangles),
+        split_over_max=bool(out.split_over_max),
         sources=list(sources or []),
     )
 
@@ -890,6 +907,10 @@ def _recognition(d: dict, classes: dict) -> Recognition:
         raise ValueError("recognition: stairs_min_steps is at least 2, stairs_max_step_mm and stairs_max_gap_mm above 0")
     if rec.cliff_tags_min < 2 or min(rec.cliff_tags_max_mm, rec.cliff_tags_max_gap_mm) <= 0:
         raise ValueError("recognition: cliff_tags_min is at least 2, cliff_tags_max_mm and cliff_tags_max_gap_mm above 0")
+    sym = classes.get(rec.fill_rings_symbol)
+    if rec.fill_rings_symbol and (sym is None or sym.role != "object" or sym.feel != "basin" or sym.size_mm <= 2 * sym.min_width_mm):
+        raise ValueError("recognition.fill_rings_symbol is \"\" or an object class with feel = \"basin\", size_mm larger than "
+                         f"twice min_width_mm (its rim), not {rec.fill_rings_symbol!r}")
     if rec.stairs_ground and (rec.stairs_ground not in classes or classes[rec.stairs_ground].role != "terrain"):
         raise ValueError(f"recognition.stairs_ground is a ground class or \"\", not {rec.stairs_ground!r}")
     return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings), "stairs_from": tuple(rec.stairs_from),
@@ -912,7 +933,7 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
               "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm", "feel"}
 PROFILES = ("flat", "dome")
-FEELS = ("", "steps")
+FEELS = ("", "steps", "basin")
 DOT_SHAPES = ("dome", "cone")
 
 
@@ -1025,6 +1046,7 @@ def settings_dict(cfg: Config) -> dict:
             "title_skip": list(cfg.title_skip),
             "map_scale": cfg.map_scale,
             "read_map_scale": cfg.read_map_scale, "legend_max_height_mm": cfg.legend_max_height_mm,
+            "max_triangles": cfg.max_triangles, "split_over_max": cfg.split_over_max,
         },
         "size": asdict(cfg.size),
         "position": asdict(cfg.position),
@@ -1032,7 +1054,9 @@ def settings_dict(cfg: Config) -> dict:
         "scale_bar": asdict(cfg.scale_bar),
         "features": asdict(cfg.features),
         "smoothing": asdict(cfg.smoothing),
-        "generalize": asdict(cfg.generalize),
+        "generalize": {**asdict(cfg.generalize), "no_texture_on_lines": list(cfg.generalize.no_texture_on_lines),
+                       "blend_classes": list(cfg.generalize.blend_classes),
+                       "join_small_classes": list(cfg.generalize.join_small_classes)},
         "tactile": asdict(cfg.tactile),
         "validate": asdict(cfg.validate),
         "recognition": {**asdict(cfg.recognition), "fill_rings": list(cfg.recognition.fill_rings),
