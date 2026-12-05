@@ -3,6 +3,7 @@ and their own, and the plate is centred there."""
 
 import threading
 from dataclasses import replace
+from urllib.parse import quote
 
 import pytest
 from sample_map import ROOT
@@ -28,7 +29,7 @@ def page(tmp_path_factory):
     rules = replace(load_config().app, work_dir=str(tmp / "w"), memory_dir=str(tmp / "m"), validate=False, open_folder=False)
     server, state = make_server("it", root=ROOT, rules=rules)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_port}/zona?map=samples/orienteering-map-sample-Navile.pdf&t={state.token}"
+    url = f"http://127.0.0.1:{server.server_port}/zona?map={quote('samples/Navile 1-5000 44.53571, 11.34964.pdf')}&t={state.token}"
     with sync_api.sync_playwright() as pw:
         try:
             b = pw.chromium.launch(headless=True)
@@ -73,7 +74,8 @@ def test_the_plate_is_centred_where_the_person_is(page):
 
 
 @pytest.mark.parametrize("map_at, me, words", [
-    (MAP, MAP, "Trovato."), (MAP, "44.53571, 11.35090", "Trovato."), (MAP, "44.5292, 11.34964", "Sei vicino al bordo."),
+    (MAP, MAP, "Trovato."), (MAP, "44.53571, 11.35090", "Trovato."),
+    (MAP, "44.53307, 11.3491", "Trovato."),  # the place the testers' guide gives (COME_PROVARE.md) (MAP, "44.5292, 11.34964", "Sei vicino al bordo."),
     (MAP, "44.60, 11.34964", "Sei fuori dalla mappa."),  # off the sheet
     (MAP, "44.54120, 11.34650", "Sei fuori dalla mappa."),  # on the sheet, on its title
     (MAP, "44.53780, 11.34620", "Sei fuori dalla mappa."),  # on the table of the course
@@ -143,3 +145,13 @@ def test_blank_paper_can_be_let_through(page):
     p = fresh()
     p.evaluate("() => { APP.blank_share = 1; }")  # a map of open, white forest
     assert _type(p, MAP, "44.54120, 11.34650") in ("Trovato.", "Sei vicino al bordo.")
+
+
+def test_the_middle_of_the_map_comes_in_its_name(page):
+    """"Navile 1-5000 44.53571, 11.34964.pdf": who does not see the map types only where they are."""
+    fresh, errors = page
+    p = fresh()
+    assert p.get_by_label("Centro della mappa").input_value() == "44.53571, 11.34964"
+    p.get_by_label("Dove sono io").fill("44.53307, 11.3491")
+    p.keyboard.press("Tab")
+    assert p.locator("#coordStatus").text_content() == "Trovato." and not errors

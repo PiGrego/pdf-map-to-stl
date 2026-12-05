@@ -145,6 +145,7 @@ Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on th
 | `keep_builds` | `5` | builds kept in `work_dir` for each map; older ones are deleted |
 | `validate` | `true` | compare each build with the PDF; a few seconds more, and it warns about unusual maps |
 | `open_folder` | `true` | after Export, open the folder in the file explorer |
+| `centre_from_name` | `true` | a coordinate at the end of the PDF's name, as a web map copies it (`Navile 1-5000 44.53571, 11.34964.pdf`), fills in "Middle of the map" when the map has no remembered one: the coordinate that comes with the map travels in its name. The list of maps, the plate's title and the saved folder leave it out. `false` = the field starts empty |
 
 The server answers only this computer (127.0.0.1), and only requests that carry the
 secret code of the address it opened.
@@ -499,10 +500,11 @@ A low result means something is wrong with the input, not with the map.
 | `window_edge_mm`, `window_edge_height_mm` | `1.5`, `1.0` | width and height of the line along a polygon window's edge |
 | `orientation_corner_mm` | `0` | cut off the top-right corner of the plate by this much |
 | `title` | `"auto"` | Braille title at the top left: `"auto"` = the file name, `""` = none |
-| `title_skip` | `["orienteering", "map", ...]` | with `title = "auto"`, these words of the file name are left out, and numbers of four digits or more (years): `orienteering-map-sample-Navile.pdf` becomes "Navile". `[]` = leave every word |
+| `title_skip` | `["orienteering", "map", ...]` | with `title = "auto"`, these words of the file name are left out, and numbers of four digits or more (years), and a coordinate at its end (`app.centre_from_name`): `orienteering-map-sample-Navile.pdf` and `Navile 1-5000 44.53571, 11.34964.pdf` become "Navile". `[]` = leave every word |
 | `title_scale` | `true` | the scale after the title ("navile 1:1000"); `false` (the simple plate) = only the name |
 | `map_scale` | `0` | scale of the printed map (or `--map-scale`); 0 = unknown |
 | `read_map_scale` | `true` | when the scale is unknown, read it from the page ("1:5000") |
+| `scale_from_name` | `true` | ...but first from the file name: `1-4000` is 1:4000 (a colon cannot be in a Windows file name), as in `Santa Viola 1-4000 44.504955, 11.298010.pdf`. The title and the list of maps leave it out. `false` = only `map_scale` and the page |
 | `legend_max_height_mm` | `200` | the legend plate wraps into columns above this height |
 | `max_triangles` | `1000000` | the plate's STL has at most this many triangles, so the slicer opens it easily (5 December 2026). Above, the program tries coarser definitions, one after the other: the rounded edges of the patterns in steps of 0.2 mm (two for a 0.4 mm dot: what 0.2 mm layers print anyway) instead of 0.08; then the outlines of dots and ridges drawn with fewer corners (moving by at most 0.03 mm, then 0.06); then the smooth relief in larger triangles; then one step. `report.json` (`stl.definition`) says which one the plate got. `0` = no limit |
 | `split_over_max` | `true` | if even the coarsest definition has more triangles, the plate is cut in two halves across its longer side, `model_1.stl` and `model_2.stl` (left or bottom first), each closed; `false` = one file anyway |

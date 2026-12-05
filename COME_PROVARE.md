@@ -1,0 +1,87 @@
+# Come provare Mappe tattili
+
+Mappe tattili trasforma una mappa di orienteering in PDF in una tavoletta tattile da
+stampare in 3D, per chi non vede. Grazie di provarlo!
+
+Il programma è in prova. Altezze, texture e bordi di partenza sono una scelta nostra:
+si possono cambiare tutti (vedi il punto 3).
+
+Si usa con il mouse oppure solo con la tastiera e lo screen reader.
+
+## 1. Installare (una volta sola)
+
+Serve un computer con Windows e la connessione a internet.
+
+1. Installa Python: nella pagina https://www.python.org/downloads/windows/ scegli il primo
+   link "Windows installer (64-bit)" (non "Python install manager"). Nella prima finestra
+   dell'installazione spunta "Add python.exe to PATH", poi scegli "Install Now".
+2. Scarica il programma: https://github.com/PiGrego/pdf-map-to-stl/archive/refs/heads/main.zip
+   (il file `pdf-map-to-stl-main.zip`).
+3. Estrai il file ZIP: tasto destro sul file (con la tastiera: Maiusc+F10), "Estrai
+   tutto", poi "Estrai". Nella cartella che si apre c'è la cartella del programma,
+   `pdf-map-to-stl-main`: aprila.
+4. Nella cartella apri `Installa.cmd` (doppio clic, oppure selezionalo e premi Invio).
+   Se Windows chiede se vuoi davvero aprirlo, scegli "Esegui" (oppure "Ulteriori
+   informazioni" e poi "Esegui comunque"). Può chiederlo anche quando apri "Mappe tattili".
+5. Si apre una finestra nera: aspetta qualche minuto, finché scrive "Fatto". Premi un
+   tasto per chiuderla. Sul desktop ora c'è l'icona "Mappe tattili".
+
+## 2. Fare una tavoletta
+
+1. Apri "Mappe tattili" dal desktop. Si aprono una finestra nera e una pagina del
+   browser. Lascia aperta la finestra nera finché usi il programma; per chiudere il
+   programma, chiudi la finestra nera.
+2. **Mappa:** scegli la mappa dall'elenco. Ci sono già tre esempi di Bologna: Navile,
+   Santa Viola e Borgo Panigale, mappe del Night-BO (https://nightbo.blogspot.com/). Per
+   una mappa tua: "Altre opzioni", poi "Aggiungi una mappa
+   (PDF)", oppure trascina il PDF sulla pagina. Il PDF deve essere disegnato a linee
+   (vettoriale), non un'immagine: altrimenti la pagina lo dice subito.
+3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille", "Braille e lettere"
+   o "Solo lettere".
+4. **La zona della mappa**, in uno dei due modi:
+   - con il mouse: sposta il quadrato sulla mappa;
+   - con la tastiera: scrivi "Dove sono io", latitudine e longitudine come le copia
+     Google Maps. La pagina risponde "Trovato.", "Sei vicino al bordo." o "Sei fuori dalla
+     mappa.". Per provare con il Navile: `44.53307, 11.3491`.
+
+   Negli esempi la scala e il "Centro della mappa" ci sono già: sono nel nome del PDF.
+   Fai così anche con le tue mappe: aggiungi al nome la scala, con il trattino al posto
+   dei due punti, e la coordinata del centro del foglio come la copia Google Maps. Per
+   esempio `Navile 1-5000 44.53571, 11.34964.pdf` è la mappa del Navile in scala 1:5000.
+5. Premi "Costruisci". Ci vogliono uno o due minuti. Quando è pronta, la pagina dice "Fatta."
+   e al posto della mappa si vede la tavoletta.
+6. Premi "Salva i file" e scegli una cartella. Dentro ci sono:
+   - `model.stl`: la tavoletta da stampare. Se è troppo grande per un file solo, è divisa
+     in due metà, `model_1.stl` e `model_2.stl`;
+   - `parts`: la stessa tavoletta, un file per strato, per darle più colori;
+   - `legend.stl`: la legenda tattile;
+   - `description.txt`: il testo per chi legge la tavoletta.
+
+## 3. Cambiare altezze e texture
+
+"Regola" apre un'altra finestra. Per ogni strato (edifici, prato, acqua…) puoi cambiare
+l'altezza e la texture; sotto "Altro" anche il motivo, il bordo e "Unisci a…", che fa di
+due strati uno solo. Premi "Aggiorna", poi torna alla prima pagina e premi "Salva i file".
+
+## 4. Stampare con Bambu Studio
+
+- Usa l'ugello da 0,4 mm: le righe e i puntini piccoli non vengono con ugelli più grandi.
+- Con un colore solo: apri `model.stl`.
+- Con più colori: importa insieme tutti i file della cartella `parts` e rispondi "Sì"
+  quando chiede se caricarli come un oggetto solo con più parti.
+- La tavoletta di partenza è di 170 × 170 mm: sta sul piatto della A1 mini (180 × 180).
+
+## 5. Che cosa annotare
+
+Con parole tue:
+
+- dove ti sei fermato o che cosa non hai capito, con il messaggio che hai visto o sentito;
+- se usi uno screen reader, quale (NVDA, JAWS, Assistente vocale…) e che cosa non leggeva;
+- sulla tavoletta stampata: che cosa si riconosce al tatto, che cosa no, che cosa si
+  confonde;
+- la versione del programma: è scritta in fondo ad "Altre opzioni".
+
+Mandalo come preferisci:
+
+- a chi ti ha dato il programma, per email o a voce;
+- su GitHub, se hai un account: https://github.com/PiGrego/pdf-map-to-stl/issues, "New issue".

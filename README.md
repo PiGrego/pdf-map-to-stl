@@ -1,5 +1,7 @@
 ﻿# pdf-map-to-stl
 
+**In italiano:** come installare e provare il programma, in [COME_PROVARE.md](COME_PROVARE.md).
+
 Turns a vector orienteering map (a PDF exported from OCAD or similar) into a tactile
 map for blind and visually impaired orienteers: a 3D-printable model, as one STL and as
 one STL per layer for the slicer, with a tactile legend. Developed by BrailleFly and

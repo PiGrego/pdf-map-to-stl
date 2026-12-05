@@ -24,7 +24,7 @@ from . import i18n
 from .compose import build_map, classify
 from .config import Config, load_config, settings_dict, to_toml
 from .describe import describe, tactile_scale, write_description
-from .geo import MAX_POINTS, GeoPoint, check_points
+from .geo import MAX_POINTS, GeoPoint, check_points, name_parts
 from .legend import DEFAULT_TITLE, build_legend, classes_in_map, classes_in_model, legend_text
 from .model3d import (
     TactileModel,
@@ -87,8 +87,9 @@ def describe_window(crop_mm) -> str:
 
 
 def short_name(stem: str, skip: tuple = ()) -> str:
-    """A file name as a title: its words, without those in ``skip`` and without years."""
-    words = stem.replace("_", " ").replace("-", " ").split()
+    """A file name as a title: its words, without those in ``skip``, without years, and without
+    the scale and the coordinate of the middle of the map that it may carry (geo.name_parts)."""
+    words = name_parts(stem)[0].replace("_", " ").replace("-", " ").split()
     kept = [w for w in words if w.lower() not in skip and not (w.isdigit() and len(w) >= 4)]
     return " ".join(kept or words)
 
@@ -105,12 +106,16 @@ def plate_title(o: BuildOptions, cfg: Config, scale: float) -> str:
 
 
 def set_map_scale(cfg: Config, map_scale: float | None, pdf: Path, page: int) -> str:
-    """The printed map's scale: --map-scale, else the config, else read from the page."""
+    """The printed map's scale: --map-scale, else the config, else the file name ("1-4000"),
+    else read from the page."""
     if map_scale is not None:
         cfg.map_scale = map_scale
         return "--map-scale"
     if cfg.map_scale:
         return "settings"
+    if cfg.scale_from_name and (named := name_parts(pdf.stem)[1]):
+        cfg.map_scale = named
+        return "the file name"
     if cfg.read_map_scale:
         cfg.map_scale = read_map_scale(pdf, page)
         return "read from the page" if cfg.map_scale else "unknown"

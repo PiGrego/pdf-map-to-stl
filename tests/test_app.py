@@ -9,15 +9,16 @@ import threading
 import time
 from dataclasses import replace
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import pytest
-from sample_map import CROP_MM, ROOT
+from sample_map import CROP_MM, NAVILE, ROOT
 
 from pdf_map_to_stl.app import EXPORT_TOP, build_options, make_server
 from pdf_map_to_stl.config import load_config
 
-NAVILE_ID = "samples/orienteering-map-sample-Navile.pdf"
+NAVILE_ID = "samples/Navile 1-5000 44.53571, 11.34964.pdf"
 
 
 @pytest.fixture(scope="module")
@@ -71,9 +72,10 @@ def test_only_this_computer_with_the_secret_code(app):
 
 def test_page_1_is_the_area_page_in_app_mode(app):
     call, state, _ = app
-    html = call(f"/zona?map={NAVILE_ID}")
+    html = call(f"/zona?map={quote(NAVILE_ID)}")
     assert f'"token": "{state.token}"' in html and '"start_shape": "fixed"' in html
     assert "/*__APP_DATA__*/null" not in html and '"margins_by_details"' in html
+    assert '"map_centre": "44.53571, 11.34964"' in html  # from the map's name: "Middle of the map" is filled in
 
 
 def test_build_update_tile_and_export(app):
@@ -93,7 +95,7 @@ def test_build_update_tile_and_export(app):
         assert r.headers.get_content_type() == "image/png" and r.read(8) == b"\x89PNG\r\n\x1a\n"
 
     # The map remembers page 1's choices.
-    assert call(f"/zona?map={NAVILE_ID}").count('"centre": [95, 208]') == 1
+    assert call(f"/zona?map={quote(NAVILE_ID)}").count('"centre": [95, 208]') == 1
 
     # Update with page 2's settings: forest lower; the map remembers them too.
     toml = '[class.forest]\nenabled = true\nheight_mm = 0.6\n'
@@ -141,7 +143,7 @@ def test_a_dropped_pdf_joins_the_list(app):
     rules = replace(state.rules, map_folders=(str(tmp / "dropped"),))
     state.rules = rules
     try:
-        pdf = (ROOT / "samples" / "orienteering-map-sample-Navile.pdf").read_bytes()
+        pdf = NAVILE.read_bytes()
         map_id = call("/api/upload", raw=pdf, headers={"X-File-Name": "nuova%20mappa.pdf"})["map"]
         assert map_id.endswith("nuova mappa.pdf") and (tmp / "dropped" / "nuova mappa.pdf").exists()
         with pytest.raises(HTTPError) as e:

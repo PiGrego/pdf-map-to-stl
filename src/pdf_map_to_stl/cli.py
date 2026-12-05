@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import i18n
 from .config import load_config
-from .geo import parse_geo
+from .geo import name_parts, parse_geo
 from .pick import write_picker
 from .pipeline import BuildOptions, LegendOptions, build, build_legend_sample, suggest
 
@@ -69,7 +69,7 @@ def _geo(text: str):
 
 
 def _default_out(pdf: Path) -> Path:
-    return Path("outputs") / pdf.stem.replace(" ", "_")
+    return Path("outputs") / name_parts(pdf.stem)[0].replace(" ", "_")
 
 
 def _settings_args(p: argparse.ArgumentParser) -> None:

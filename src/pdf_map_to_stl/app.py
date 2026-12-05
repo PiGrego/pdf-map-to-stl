@@ -37,7 +37,7 @@ import pymupdf
 
 from . import i18n
 from .config import AppRules, load_config
-from .geo import GeoPoint
+from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
 from .pipeline import BuildOptions, build
@@ -90,7 +90,7 @@ class AppState:
             if folder.is_dir():
                 for pdf in sorted(folder.glob("*.pdf"), key=lambda p: p.name.lower()):
                     if self._pages(pdf) <= self.rules.max_pages:
-                        out.append({"id": self.map_id(pdf), "name": f"{pdf.stem} ({folder.name})"})
+                        out.append({"id": self.map_id(pdf), "name": f"{name_parts(pdf.stem)[0]} ({folder.name})"})
         return out
 
     def _pages(self, pdf: Path) -> int:
@@ -221,7 +221,7 @@ class AppState:
         folder = folder or ask_folder(i18n.t("app.dialog_title"))
         if not folder:
             return None
-        name = Path(job.map).stem + (" tessera" if job.kind == "tile" else "")
+        name = name_parts(Path(job.map).stem)[0] + (" tessera" if job.kind == "tile" else "")
         dest = Path(folder) / i18n.t("app.export_folder", name=name, date=time.strftime("%Y-%m-%d %H.%M"))
         details = dest / i18n.t("app.export_details")
         details.mkdir(parents=True, exist_ok=True)
@@ -352,7 +352,9 @@ class Handler(BaseHTTPRequestHandler):
                 app = {"token": st.token, "maps": st.maps(), "map": map_id,
                        "memory": st.memory(map_id).get("state"), "north_deg": st.north_deg,
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
-                       "start_preset": st.rules.start_preset, "start_writing": st.start_writing}
+                       "start_preset": st.rules.start_preset, "start_writing": st.start_writing,
+                       "version": i18n.version_text(),
+                       "map_centre": name_parts(pdf.stem)[2] if st.rules.centre_from_name else None}
                 self._html(picker_html(st.pages[map_id], app))
             elif url.path == "/tavoletta":
                 job = st.job((q.get("job") or [""])[0])

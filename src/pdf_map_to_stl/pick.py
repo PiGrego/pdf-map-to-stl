@@ -20,7 +20,7 @@ import pymupdf
 
 from . import i18n
 from .config import load_config
-from .geo import GeoPoint
+from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .model3d import margins
 from .pipeline import short_name
@@ -71,7 +71,8 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "pages": pages,
         "width_mm": round(r.width * PT_TO_MM, 2),
         "height_mm": round(r.height * PT_TO_MM, 2),
-        "map_scale": read_map_scale(pdf, page_number) or None,  # for "Fixed size"; typed if not printed
+        "map_scale": (cfg.scale_from_name and name_parts(pdf.stem)[1]) or read_map_scale(pdf, page_number) or None,
+        # for "Fixed size": from the file name ("1-4000"), else printed on the page, else typed
         "image_only": image_only(pdf, page_number),  # a picture of a map: the page says so at once
         "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,

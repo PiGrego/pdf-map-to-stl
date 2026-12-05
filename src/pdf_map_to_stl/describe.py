@@ -20,7 +20,7 @@ from shapely.geometry import box
 
 from .compose import RING_NOTE, Classified
 from .config import Config
-from .i18n import num, t
+from .i18n import num, t, version_text
 from .legend import classes_in_model, feel, shown_pattern
 from .model3d import TactileModel
 from .outlines import DASH_NOTE, NOTE, ROW_NOTE
@@ -425,6 +425,7 @@ def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: l
         "",
         t("describe.reader_file"),
         t("describe.made_from", source=source),
+        version_text(),
         t("describe.plate", w=num(tm.width_mm, ".0f"), h=num(tm.height_mm, ".0f"), base=num(tm.base_mm),
           top=num(check["total_height_mm"])),
     ]

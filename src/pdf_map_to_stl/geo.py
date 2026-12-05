@@ -70,6 +70,37 @@ def parse_coordinate(text: str, axis: str) -> float:
     return value
 
 
+# The middle of the map at the end of its file name, as a web map copies it: "Navile 1-5000 44.53571, 11.34964.pdf".
+CENTRE_IN_NAME = re.compile(r"(?:[\s_]+|-)?(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$")  # a minus stays a sign
+
+
+def centre_in_name(stem: str) -> tuple[str, str | None]:
+    """A map's file name without the coordinate of the middle of the map at its end, and that
+    coordinate as typed in "Middle of the map" ("44.53571, 11.34964"); None if the name has none.
+    Whoever sends the map can give its coordinate this way (app.centre_from_name)."""
+    m = CENTRE_IN_NAME.search(stem)
+    if not m or abs(float(m[1])) > 90 or abs(float(m[2])) > 180 or not stem[:m.start()].strip(" _-"):
+        return stem, None
+    return stem[:m.start()].rstrip(" _-"), f"{m[1]}, {m[2]}"
+
+
+# The printed map's scale in its file name: "1-4000" for 1:4000 (a colon cannot be in a Windows file name).
+SCALE_IN_NAME = re.compile(r"(?:^|[\s_])1[-_](\d{3,6})(?=[\s_]|$)")
+
+
+def name_parts(stem: str) -> tuple[str, float | None, str | None]:
+    """What a map's file name says: its name, the printed map's scale ("1-4000" in the name) and
+    the coordinate of the middle of the map at its end. "Navile 1-5000 44.53571, 11.34964" gives
+    ("Navile", 5000.0, "44.53571, 11.34964"). Whoever sends a map can give both this way
+    (output.scale_from_name, app.centre_from_name)."""
+    name, centre = centre_in_name(stem)
+    m = SCALE_IN_NAME.search(name)
+    if not m or not 500 <= int(m[1]) <= 100_000:
+        return name, None, centre
+    rest = (name[:m.start()] + name[m.end():]).strip(" _-")
+    return rest or name, float(m[1]), centre
+
+
 def parse_geo(text: str) -> GeoPoint:
     """``X,Y,LAT,LON``: a point on the PDF page (mm from its top-left corner) and its
     latitude and longitude."""
