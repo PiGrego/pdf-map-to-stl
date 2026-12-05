@@ -54,11 +54,14 @@ def _examples(spots: list[Polygon]) -> list[list[float]]:
 
 def _texture_key(t: TactileModel, cfg: Config, cls: str):
     """What the texture of a class feels like: as built on the model when the model
-    knows it (``TactileModel.textures``), otherwise as set."""
+    knows it (``TactileModel.textures``), otherwise as set. Domes like trees on it (the
+    forest's ``domes_mm``) make it feel different from the same dots without them."""
     use = t.textures.get(cls)
     tex = use.shown(cfg.generalize.narrow_texture_min_size_mm) if use is not None else cfg.texture(cls)
-    border = cfg.classes[cls].border_mm if cls in cfg.classes else 0.0
-    return None if tex is None else (tex.kind, tex.pitch_mm, tex.size_mm, tex.angle_deg, border)
+    tc = cfg.classes.get(cls)
+    border = tc.border_mm if tc is not None else 0.0
+    domes = tc.domes_mm if tc is not None and cfg.features.textures else 0.0
+    return None if tex is None else (tex.kind, tex.pitch_mm, tex.size_mm, tex.angle_deg, border, domes)
 
 
 def check_model(t: TactileModel, cfg: Config) -> CheckResult:

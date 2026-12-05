@@ -22,26 +22,39 @@ orienteering maps into tactile orienteering maps* (Norwegian Orienteering Federa
 with Tommaso Scalet): a few broad categories a cane user can tell apart, instead of the
 full ISOM / ISSprOM set.
 
+Blind readers touched the first printed plates (December 2026); the defaults follow what they said
+(notes of 5 December 2026). The defaults are a starting point: every choice can be changed.
+
 | Tactile symbol | How it feels (default) | From map symbols |
 |---|---|---|
-| paved area | flat, smooth | paved areas |
-| canopy | street level, fine low ridges along the edge (0.3 mm) | canopies (portici) |
-| open land | raised 0.6 mm, small close dots, a narrow low border | 401, 402, 403, 412, 415 |
-| forest | raised 0.6 mm, small rings | 405, 406, 408 |
-| forbidden area | raised 1.2 mm, diagonal ridges | 520 out of bounds, 410 impassable vegetation |
-| building | raised 1.2 mm, smooth | 521 |
+| paved area | flat, smooth, the lowest level | paved areas |
+| canopy | street level, rounded ridges along the edge, 0.8 mm wide and 0.8 apart, 0.48 high: a feel more than a pattern | canopies (portici) |
+| open land | raised 0.6 mm, fine close dots (0.8 mm every 1.6), a narrow low border along the map's thin black line | 401, 402, 403, 412, 415 |
+| forest | the open-land dots, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); no border where it meets open land | 405, 406, 408 |
+| impassable vegetation | raised 1.2 mm with its pattern, wide rounded crossed ridges (1.2 mm every 2.4) | 410 |
+| forbidden area | raised 1.2 mm with its pattern, thin sharp crossed ridges (one line, 0.45 mm, every 2) with a round node where they cross | 520 out of bounds |
+| building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
-| barrier | ridge 1.2 mm high | walls, fences, impassable hedges |
+| wall | smooth ridge 1.2 mm high | walls, fences |
+| hedge | ridge 1.2 mm high, a row of small domes that touch | impassable hedges |
 | stairs | low ridges, 0.6 mm, one per step, on flat street | 532 stairway |
-| tree | dome, 2.5 mm across, 1.2 mm high | tree dots and rings |
+| tree | dome, 2.5 mm across, 1.2 mm high (none inside a forest) | tree dots and rings |
+| fountain | ring 5 mm across, 1.2 mm high, notched across, hollow inside | small rings of water |
 | man-made object | cross, 3.5 mm | the black × objects |
-| boulder | ring, 3 mm | (no rule yet) |
+| boulder | pentagon, 4 mm | (no rule yet) |
+| where I am | cone with a round tip, 6 mm across, 3.6 mm high | the point you choose |
 
-Heights are multiples of 0.6 mm, the height of Braille: streets are 0, what can be walked on is low
-(0.6), what cannot is high (1.2), water is a hollow. Why: [docs/FONTI.md](docs/FONTI.md) (in Italian).
+Heights are multiples of 0.6 mm: streets are 0, what can be walked on is low (0.6), what cannot is
+high (1.2), water is a hollow. Patterns run up to the edge of their area. The plate is made for the
+nozzle and the layer height in `[print]` (0.4 and 0.12 mm by default; "Nozzle" and "Layer" in "Adjust"):
+nothing raised and no gap is narrower than two nozzles (0.8 mm), no ridge narrower than one printed
+line (0.45 mm), no groove narrower than one nozzle, every height is a whole number of
+layers, every dome is cut flat where it is two nozzles wide, so that its last layer is not a point,
+and edges are rounded by two layers. Braille dots are the standard dome cut that way, about 0.48 mm
+high. Why: [docs/FONTI.md](docs/FONTI.md) (in Italian).
 
 The **simple** plate (`--settings simple`, or "Simple" in the app) keeps only streets, buildings,
-obstacles, portici, green, trees and water, a line for north, and a text of about ten lines.
+obstacles, portici, green, trees and water, the compass rose, and a text of about ten lines.
 
 Footpaths, contours and the tags of cliffs are switched off (they can be switched on; a cliff
 stays a wall, without its tags), and the course and other symbols with no tactile use are
@@ -50,14 +63,18 @@ build with `-c config/isom_detailed.toml`.
 
 Every model also has:
 
-- **North symbols** at the top-right and bottom-left corners (ring end points north),
-  and the **Braille title and scale** at the top left, as in the guidebook. Braille is
-  standard size (dots 1.5 mm, 2.5 mm apart, cells 6 mm apart), never scaled with the map.
-- A **scale bar** under the title, to feel distances: a raised bar as long as a round
-  distance on the ground (at 1:1000, 50 m is 50 mm), a tick at each end and every 10 m,
-  and the distance in Braille beside it (`[scale_bar]` in docs/SETTINGS.md).
-- **A tactile legend** (`legend.stl`) with one sample of every symbol used, each with
-  its name in Braille. Flat symbols get a raised frame so they can be found.
+- A **compass rose** at the top right: a cross, its north arm ending in an open arrowhead,
+  with a Braille n beside it ("rose" in `features.north_style`; the guidebook's symbol, a
+  line along the north edge and an arrow are the other choices), and the **Braille title**
+  at the top left. Braille is standard size (dots 1.5 mm, 2.5 mm apart, cells 6 mm apart),
+  never scaled with the map.
+- A **scale bar** under the title, to feel distances: 4 cm long at most, in four equal parts
+  of a round distance (at 1:1000, 40 m in 40 mm), long ticks at the ends and in the middle,
+  short ones between, and the distance in Braille beside it (`[scale_bar]` in docs/SETTINGS.md).
+- A **low line where the map ends**, between the map and the margins with the title and the
+  coordinates, so that a margin is not taken for a street (`features.map_edge`).
+- **A tactile legend** (`legend.stl`) with one sample of every symbol on the plate, and
+  nothing else, each with its name in Braille. Flat symbols get a raised frame so they can be found.
 - **Raised letters** for readers who do not read Braille, most blind people: the plates can be
   written in Braille, in Braille and raised capitals, or in capitals only ("Writing" in the app,
   `[letters]` in docs/SETTINGS.md).
@@ -274,7 +291,14 @@ adjust, repeat.
 **6. Print** the map and the legend, and give the reader `description.txt` (or read it
 to them) with the plates.
 
-## Printing: one STL per layer
+## Printing
+
+Print the plate and its legend (`legend.stl`) with the nozzle and the layer height they were made for
+(`build_notes.txt` says them; 0.4 and 0.12 mm by default), in PLA, flat on the bed, outer walls slow
+(40-50 mm/s), the fan at full speed, 4 or 5 solid top layers (a short guide in Italian:
+[COME_PROVARE.md](COME_PROVARE.md); more on Braille: [braille3d.com](https://braille3d.com/beginners-guide-to-3d-printing-braille-at-home/)).
+
+### One STL per layer
 
 `parts\` holds one STL per layer: the base plate, every area (each owns the top 0.6 mm
 of the plate under it, so flat areas too), every object, every texture, the north

@@ -110,11 +110,12 @@ def test_a_small_scale_bar_goes_where_the_plate_need_not_grow():
     simple = load_config(settings=("simple",))
     plain = margins(simple, 170.0, "navile", (HERE,))  # no scale known: no bar
     beside = margins(simple, 170.0, "navile", (HERE,), metres_per_mm=1.0)
-    assert (beside.bar.metres, beside.bar.length_mm, beside.bar_where) == (20, 20.0, "beside")
+    assert (beside.bar.metres, beside.bar.length_mm, beside.bar_where) == (40, 40.0, "top")  # 4 cm (5 December 2026),
+    # under the title, beside the compass rose: the rose makes the top margin high enough
     assert (beside.top, beside.bottom) == (plain.top, plain.bottom)
     both = load_config(settings=("simple",), overrides=("letters.show=both",))  # the letters fill the title's line
     under = margins(both, 170.0, "navile", (HERE,), metres_per_mm=1.0)
-    assert under.bar_where == "under_coordinates"
+    assert under.bar_where == "top"
     assert (under.top, under.bottom) == (margins(both, 170.0, "navile", (HERE,)).top, margins(both, 170.0, "navile", (HERE,)).bottom)
     long = margins(simple, 170.0, "giardini margherita del parco grande", (), metres_per_mm=1.0)
     assert long.bar_where == "top"  # no room beside the title and no coordinates: a taller top margin

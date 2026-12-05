@@ -81,11 +81,11 @@ def test_heights_include_the_texture_on_top():
     load_config()
 
 
-def test_the_default_model_is_3_6_mm_high_and_steps_by_0_6_mm():
+def test_the_default_model_is_3_mm_high_and_steps_by_0_6_mm():
     cfg = load_config()
     heights = {c: cfg.classes[c].height_mm for c in ("paved", "open_land", "forest", "forbidden", "building")}
-    assert heights == {"paved": 0.0, "open_land": 0.6, "forest": 0.6, "forbidden": 1.2, "building": 1.8}
-    assert cfg.base_mm + heights["building"] == pytest.approx(3.6)  # 3 until 4 December 2026
+    assert heights == {"paved": 0.0, "open_land": 0.6, "forest": 0.6, "forbidden": 1.2, "building": 1.2}
+    assert cfg.base_mm + heights["building"] == pytest.approx(3.0)  # 3.6 on 4-5 December 2026 (buildings 1.8)
     assert cfg.classes["tree"].height_mm == cfg.classes["barrier"].height_mm == heights["forbidden"]
 
 

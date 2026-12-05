@@ -43,7 +43,7 @@ def _hex(rgb) -> str:
 def _pattern(tex) -> dict:
     """The numbers of a texture that the page can change."""
     return {"kind": tex.kind, "pitch_mm": tex.pitch_mm, "size_mm": tex.size_mm, "height_mm": tex.height_mm,
-            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm, "edge": tex.edge}
+            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm, "edge": tex.edge, "node_mm": tex.node_mm}
 
 
 def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
@@ -64,6 +64,7 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
         "height_mm": tc.height_mm,
         "texture": texture,
         "texture_text": tc.texture.describe() if tc.texture else i18n.t("tuner.smooth"),
+        "choices": list(tc.choices),  # the short menu (class.NAME.choices); [] = the whole library
         "shape": tc.shape or "as_drawn",
         "point_symbol": bool(tc.shape),
         "size_mm": tc.size_mm,
@@ -110,6 +111,7 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
         "corner_mm": round(t.corner_mm, 1),
         "min_step_mm": cfg.tactile.min_height_step_mm,
         "join_small_mm": cfg.generalize.join_small_mm,
+        "printer": {"nozzle_mm": cfg.printer.nozzle_mm, "layer_mm": cfg.printer.layer_mm},  # [print]: "Nozzle", "Layer"
         "check_lines": summary_lines(check),
         "check_ok": check["ok"],
         "features": {"textures": cfg.features.textures, "standard_symbols": cfg.features.standard_symbols},

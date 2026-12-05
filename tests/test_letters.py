@@ -93,11 +93,12 @@ def test_braille_and_letters_beside_it(plates):
     lyr = raised(t)
     assert lyr.height_mm == 1.2 and t.letters == ["NAVILE"]  # the name; the rest stays in Braille
     x0, y0, _, y1 = lyr.geom.bounds
-    title_dots = [d for d in t.braille_dots if d[1] > t.map_box[3]]
+    title_dots = [d for d in t.braille_dots if d[1] > t.map_box[3] and d[0] < x0]  # not the n of the compass rose
     assert x0 >= max(x for x, _ in title_dots) + 9  # at the right of the Braille
     assert y0 - t.map_box[3] >= 3 - 0.01 and y1 == pytest.approx(max(y for _, y in title_dots) + 0.75, abs=0.01)
     more = t.height_mm - braille_only.height_mm
-    assert 0 < more <= 4  # 10 mm letters in a margin made for 6.5 mm of Braille: a plate of fixed size loses this much map
+    assert 0 <= more <= 4  # 10 mm letters in a margin made for 6.5 mm of Braille: a plate of fixed size loses at most this
+    # much map; none since 5 December 2026, when the 20 mm compass rose makes the margin high enough
 
 
 def test_only_letters(plates):
@@ -173,5 +174,5 @@ def test_the_page_choice_becomes_a_setting(tmp_path):
 def test_the_page_knows_the_margins_of_each_choice():
     by = _margins_by_details()
     assert {"simple", "simple both", "simple letters", "detailed", "detailed both", "detailed letters"} <= set(by)
-    assert by["simple both"]["11011"][0] > by["simple"]["11011"][0]  # 10 mm letters need a little more room
+    assert by["simple both"]["11011"][0] >= by["simple"]["11011"][0]  # 10 mm letters fit beside the 20 mm compass rose
     assert by["simple letters"]["11011"][1] == by["simple"]["11011"][1]  # two lines of letters beside the QR code

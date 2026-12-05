@@ -75,7 +75,7 @@ def test_the_title_is_read_without_a_slash(plate):
     heading = text.splitlines()[0]
     assert "/" not in heading.split(":", 1)[1]
     assert " / " in r["model"]["braille_title"]  # on the plate the title has two lines
-    assert {"it": "su 2 righe", "en": "on 2 lines"}[lang] in text
+    assert {"it": "su 3 righe", "en": "on 3 lines"}[lang] in text  # the compass rose takes the top right (5 December 2026)
     assert "/" not in (out / "parts" / "README.txt").read_text(encoding="utf-8").splitlines()[0]
 
 
@@ -97,25 +97,23 @@ def test_the_reader_hears_the_legend_an_overview_and_where_it_is(plate):
 def test_each_point_starts_its_own_braille_line(plate):
     lang, out, r = plate
     text = (out / "description.txt").read_text(encoding="utf-8")
-    if lang == "it":  # "44,51500 N 11,34000 E" is too long for one line on a 170 mm plate
-        assert [p["braille_lines"] for p in r["positions"]] == [2, 2]
-        assert "poi la longitudine sulla riga sotto, rientrata" in text
-    else:  # "44.51500, 11.34000" fits once the QR code moves below it
-        assert [p["braille_lines"] for p in r["positions"]] == [1, 1] and r["qr"]["y_mm"] < 10
-        assert "after the point number" in text
+    # "44,51500 N 11,34000 E" fits on one line once the QR code moves below it: no north symbol at the
+    # bottom left since 5 December 2026, the coordinates have the whole margin
+    assert [p["braille_lines"] for p in r["positions"]] == [1, 1] and r["qr"]["y_mm"] < 10
+    assert {"it": "dopo il numero del punto", "en": "after the point number"}[lang] in text
 
 
 def test_coordinates_take_the_whole_margin_when_that_keeps_them_on_one_line():
     cfg = load_config()
-    narrow = margins(cfg, 170, "a title", POINTS)
+    narrow = margins(cfg, 160, "a title", POINTS)
     assert narrow.geo_lines[0].startswith("1: ") and narrow.geo_lines[2].startswith("2: ")
     assert narrow.geo_lines[1].startswith("    ") and narrow.geo_lines[3].startswith("    ")  # indented longitude
     assert narrow.qr["down"] == 0  # the QR code stays beside them: it would not save a line
 
-    wide = margins(cfg, 200, "a title", POINTS)
+    wide = margins(cfg, 170, "a title", POINTS)
     assert wide.geo_point_lines == [1, 1] and wide.qr["down"] > 0  # one line each, the code below them
 
-    beside = margins(replace(cfg, position=replace(cfg.position, coordinates_full_width=False)), 200, "a title", POINTS)
+    beside = margins(replace(cfg, position=replace(cfg.position, coordinates_full_width=False)), 170, "a title", POINTS)
     assert beside.geo_point_lines == [2, 2] and beside.qr["down"] == 0
     assert all(not ln.startswith(" ") or ln.strip()[0].isdigit() for ln in beside.geo_lines)
 
@@ -123,7 +121,7 @@ def test_coordinates_take_the_whole_margin_when_that_keeps_them_on_one_line():
 def test_water_has_one_depth_and_small_shares_say_so():
     cfg = load_config()
     water = feel(cfg, "water")
-    assert "incavo profondo 0,6 mm" in water and "0,2 mm sotto la tavoletta" in water  # floor 0.6 mm, waves up to 0.2 mm
+    assert "incavo profondo 0,6 mm" in water and "0,24 mm sotto la tavoletta" in water  # floor 0.6 mm, waves 3 layers high
     tm = SimpleNamespace(map_box=(0.0, 0.0, 100.0, 100.0))
     assert _share(cfg, tm, "water", 40.0) == ", meno dell'1 % della mappa"
     assert _share(cfg, tm, "water", 1200.0) == ", circa 12 % della mappa"

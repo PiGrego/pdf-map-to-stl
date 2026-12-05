@@ -59,17 +59,34 @@ Serve un computer con Windows e la connessione a internet.
 
 ## 3. Cambiare altezze e texture
 
-"Regola" apre un'altra finestra. Per ogni strato (edifici, prato, acqua…) puoi cambiare
+"Regola" apre un'altra finestra. In cima ci sono "Ugello" e "Strato": scrivi quelli della
+tua stampante (di partenza 0,4 e 0,12 mm). Per ogni strato (edifici, prato, acqua…) puoi cambiare
 l'altezza e la texture; sotto "Altro" anche il motivo, il bordo e "Unisci a…", che fa di
 due strati uno solo. Premi "Aggiorna", poi torna alla prima pagina e premi "Salva i file".
 
-## 4. Stampare con Bambu Studio
+## 4. Stampare la tavoletta e la legenda
 
-- Usa l'ugello da 0,4 mm: le righe e i puntini piccoli non vengono con ugelli più grandi.
-- Con un colore solo: apri `model.stl`.
-- Con più colori: importa insieme tutti i file della cartella `parts` e rispondi "Sì"
-  quando chiede se caricarli come un oggetto solo con più parti.
-- La tavoletta di partenza è di 170 × 170 mm: sta sul piatto della A1 mini (180 × 180).
+La tavoletta è fatta per l'ugello e lo strato scritti in "Regola" (di partenza 0,4 e
+0,12 mm). In Bambu Studio usa gli stessi, e poche altre regolazioni:
+
+- ugello da 0,4 mm e strati da 0,12 mm (altezza dello strato, "layer height"): con strati
+  sottili le cupole e il Braille sono lisci, senza punte;
+- PLA;
+- la tavoletta in piano, con la base sul piatto;
+- pareti esterne lente, 40-50 mm/s ("outer wall");
+- ventola al massimo;
+- 4 o 5 strati pieni sopra ("top shell layers").
+
+Con un colore solo apri `model.stl`. Con più colori importa insieme tutti i file della
+cartella `parts` e rispondi "Sì" quando chiede se caricarli come un oggetto solo con più
+parti. La tavoletta di partenza è di 170 × 170 mm: sta sul piatto della A1 mini (180 × 180).
+
+**La legenda** è `legend.stl`: stampala con le stesse regolazioni e dalla a chi legge
+insieme alla tavoletta. Ha un esempio di ogni cosa che c'è sulla tavoletta, e solo di
+quelle.
+
+Altri consigli sulla stampa del Braille (in inglese):
+https://braille3d.com/beginners-guide-to-3d-printing-braille-at-home/
 
 ## 5. Che cosa annotare
 

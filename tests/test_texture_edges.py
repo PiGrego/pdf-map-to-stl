@@ -16,17 +16,18 @@ from pdf_map_to_stl.tuner import _pattern
 def test_what_grows_is_round_and_what_is_built_is_sharp():
     edges = {name: tex.edge for name, tex in load_config().textures.items()}
     assert edges == {"dots": "round", "big_dots": "round", "rings": "round", "waves": "round", "hatching": "sharp",
-                     "squares": "sharp", "crosshatch": "sharp", "stripes": "sharp", "concentric": "sharp"}
+                     "squares": "sharp", "crosshatch": "sharp", "crosshatch_round": "round", "maze": "sharp",
+                     "stripes": "sharp", "concentric": "round"}  # plants and portici rounded (5 December 2026)
     with pytest.raises(ValueError, match="edge"):
         load_config(overrides=("texture.dots.edge=soft",))
 
 
 def test_how_round_each_pattern_is():
     lib = load_config().textures
-    assert texture_round_mm(lib["dots"], 0.4) == 0.3  # half of a 0.6 mm dot, no more than its height
+    assert texture_round_mm(lib["dots"], 0.4) == 0.4  # half of a 0.8 mm dot, no more than its height
     assert texture_round_mm(lib["big_dots"], 0.4) == 0.4  # half of a 1.6 mm dot, but no more than its height
     assert texture_round_mm(lib["waves"], 0.4) == 0.4  # half of a 0.8 mm ridge
-    assert texture_round_mm(lib["rings"], 0.4) == 0.3  # half of the ring's wall
+    assert texture_round_mm(lib["rings"], 0.4) == 0.4  # half of the ring's wall (0.8)
     assert texture_round_mm(lib["hatching"], 0.4) == 0.0
 
 

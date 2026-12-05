@@ -34,7 +34,8 @@ def test_no_border_changes_nothing():
     cfg = load_config()
     assert texture_border(AREA, 0).is_empty
     plain = place_texture(AREA, cfg.textures["dots"], cfg)[0]
-    assert plain.equals(texture_geometry(AREA, cfg.textures["dots"], margin_mm=cfg.generalize.texture_margin_mm))
+    assert plain.equals(texture_geometry(AREA, cfg.textures["dots"], margin_mm=cfg.generalize.texture_margin_mm,
+                                         to_edge=cfg.generalize.texture_to_edge, min_mm=cfg.printer.least("dots")))
 
 
 def test_a_crosshatch_is_the_same_ridges_crossed():
@@ -52,7 +53,8 @@ def test_a_border_is_in_the_texture_part_the_legend_and_the_words(tmp_path):
     assert r["textures"]["open_land"]["border_mm"] == 1.0
     dots, rim = [lyr["height_mm"] for lyr in r["layers"] if lyr["class"] == "open_land texture"]
     floor = next(lyr["height_mm"] for lyr in r["layers"] if lyr["class"] == "open_land")
-    assert rim - floor == pytest.approx((dots - floor) / 2)  # the border: half as high as the dots
+    assert dots - floor == pytest.approx(0.36)
+    assert rim - floor == pytest.approx(0.24)  # the border: half as high as the dots, in whole layers of 0.12
     text = (tmp_path / "description.txt").read_text(encoding="utf-8")
     line = next(ln for ln in text.splitlines() if ln.startswith("- prato,"))
     assert "un bordo in rilievo largo 1 mm" in line
@@ -68,7 +70,7 @@ def test_the_legend_sample_has_the_border():
     without = next(lyr for lyr in build_legend(["open_land"], plain).layers if lyr.role == "texture")
     with_border = type(rim)(rim.cls, rim.role, rim.height_mm, unary_union([dots.geom, rim.geom]))
     assert with_border.geom.intersection(texture_border(box(*with_border.geom.bounds), 0.9)).area > 30
-    assert rim.height_mm - rim.z0_mm == pytest.approx((dots.height_mm - dots.z0_mm) * over.generalize.border_height)
+    assert rim.height_mm - rim.z0_mm == pytest.approx(over.printer.whole((dots.height_mm - dots.z0_mm) * over.generalize.border_height))
     assert without.geom.bounds[0] > with_border.geom.bounds[0] + 0.15  # the pattern keeps its margin; the border reaches the edge
     assert "bordo" in feel(over, "open_land") and "bordo" not in feel(plain, "open_land")
 
@@ -100,11 +102,12 @@ def test_contours_and_paths_have_a_heading_of_their_own():
 def test_the_green_is_dense_and_its_border_low():
     cfg = load_config()
     dots = cfg.textures["dots"]
-    assert dots.pitch_mm == 1.0 and dots.size_mm == 0.6  # a surface to feel, not dots to count (3 and 5 December 2026)
-    big = load_config().texture("forest")  # the forest's large dots, told apart from them (5 December 2026)
-    assert big.kind == "dots" and big.size_mm >= 2 * dots.size_mm and big.pitch_mm >= 2 * dots.pitch_mm
-    assert cfg.generalize.border_height == 0.5 and cfg.generalize.border_gap_mm == 0.3
-    assert cfg.classes["open_land"].border_mm == 0.6 and cfg.generalize.texture_margin_mm == 0.15
+    assert dots.pitch_mm == 1.6 and dots.size_mm == 0.8  # a surface to feel, as close as a 0.4 nozzle prints (5 December 2026)
+    forest = cfg.classes["forest"]  # the same dots, with domes like trees on them (5 December 2026)
+    assert cfg.texture("forest") == dots and forest.dome_size_mm >= 2 * dots.size_mm
+    assert forest.domes_mm - dots.pitch_mm > 4  # more than 4 mm apart: blind readers tell them apart (Matsumori 2014)
+    assert cfg.generalize.border_height == 0.5 and cfg.generalize.border_gap_mm == 0.0
+    assert cfg.classes["open_land"].border_mm == 0.8 and cfg.generalize.texture_margin_mm == 0.0
     with pytest.raises(ValueError, match="border_height"):
         load_config(overrides=("generalize.border_height=0",))
 
@@ -121,11 +124,11 @@ def test_concentric_ridges_follow_the_edge_and_feel_the_same_at_any_angle():
     ridges = texture_geometry(strip, tex, margin_mm=0.15)
     assert ridges.distance(strip.exterior) == pytest.approx(0.15, abs=0.01)  # close to the edge: the strip feels full
     across = ridges.intersection(box(29.9, -1, 30.1, 7))
-    assert len(list(polygons(across))) == 8  # four ridges from each side, one inside the other (0.4 every 0.8 mm)
+    assert len(list(polygons(across))) == 4  # two ridges from each side, one inside the other (0.8 every 1.6 mm)
 
 
 def test_portici_are_walked_on_with_low_fine_ridges():
     cfg = load_config()
     canopy = cfg.classes["canopy"]
-    assert canopy.height_mm == 0.3 and cfg.texture("canopy").kind == "concentric"
-    assert cfg.texture("canopy").height_mm == 0.3  # the whole pattern stands on the street
+    assert canopy.height_mm == 0.48 and cfg.texture("canopy").kind == "concentric"
+    assert cfg.texture("canopy").height_mm == 0.48  # the whole pattern stands on the street ("profonde 0.4 almeno")

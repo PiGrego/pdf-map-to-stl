@@ -31,6 +31,7 @@ from shapely.geometry import LineString, Point
 from . import i18n
 from .braille import BrailleSpec
 from .letters import SHOW as LETTERS_SHOW
+from .letters import STYLES as LETTER_STYLES
 from .letters import LetterSpec
 from .scene import PT_TO_MM, Primitive
 
@@ -41,8 +42,10 @@ DEFAULT_CONFIG = CONFIG_DIR / "default.toml"
 PROFILE_DIR = CONFIG_DIR / "profiles"
 
 ROLES = ("terrain", "object", "ignore")
-SHAPES = ("dot", "ring", "cross")  # standard symbols; "" or "as_drawn" = as on the map
-TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves", "concentric")
+SHAPES = ("dot", "ring", "cross", "pentagon")  # standard symbols; "" or "as_drawn" = as on the map
+TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves", "concentric", "maze")
+GROOVES = ("maze",)  # patterns cut into the top of an area instead of standing on it
+RIDGES = ("lines", "crosshatch", "waves", "concentric")  # patterns of ridges: a line prints well thinner than a dot
 EDGES = ("sharp", "round")  # the top edge of a texture's dots and ridges
 CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
@@ -210,15 +213,20 @@ class Texture:
     (straight parallel ridges at ``angle_deg``), ``crosshatch`` (the same ridges, crossed
     at right angles), ``waves`` (wavy parallel ridges) or ``concentric`` (ridges that follow
     the edge of the area, one inside the other: they feel the same whatever the direction).
-    ``name`` is its name in the texture library."""
+    ``maze`` is a groove cut into the top of the area, one line that winds through it like a
+    labyrinth (a Hilbert curve): ``size_mm`` is the groove's width, ``height_mm`` its depth.
+    Crossed ridges can have a round node where they cross (``node_mm``): ridges one line wide
+    hold better there (5 December 2026: "rafforziamo solo dove si incrociano le linee,
+    aggiungendo un nodo"). ``name`` is its name in the texture library."""
 
-    kind: str  # "dots" | "rings" | "squares" | "lines" | "crosshatch" | "waves" | "concentric"
+    kind: str  # "dots" | "rings" | "squares" | "lines" | "crosshatch" | "waves" | "concentric" | "maze"
     pitch_mm: float = 3.0
     size_mm: float = 1.2  # dot or ring diameter, side of a square, or ridge width
     height_mm: float = 0.5
     angle_deg: float = 45.0
     line_mm: float = 0.6  # ring wall thickness
     edge: str = "sharp"  # "sharp": straight sides, a crisp top edge; "round": the top edge rounded
+    node_mm: float = 0.0  # crosshatch: a round node this wide where two ridges cross, so thin ridges hold; 0 = none
     name: str = ""
 
     def describe(self) -> str:
@@ -246,7 +254,15 @@ class TactileClass:
     border_mm: float = 0.0  # width of a raised border along the edge of a textured area; 0 = none
     same_as: str = ""  # "Unisci a…": shown as this other class (its height, texture, STL part and legend entry)
     feel: str = ""  # objects: how the legend and the description tell it; "steps" = a row of short ridges (stairs),
-    # "basin" = a ring of size_mm with a rim min_width_mm wide around a hollow (fountains: recognition.fill_rings_symbol)
+    # "basin" = a ring of size_mm with a rim min_width_mm wide around a hollow (fountains: recognition.fill_rings_symbol),
+    # "beads" = a row of small domes size_mm across, one every pitch_mm along the line (hedges)
+    pitch_mm: float = 0.0  # "beads": distance between two domes along the line
+    notches: int = 0  # "basin": notches cut across the rim, evenly round it; 0 = a smooth rim
+    notch_mm: float = 0.8  # ...each this wide, as deep as a texture (print.layer_mm times 3)
+    domes_mm: float = 0.0  # ground: domes like trees on it, one every this many mm (forest); 0 = none
+    dome_size_mm: float = 2.5  # ...each this wide at the foot
+    dome_height_mm: float = 1.2  # ...and its top this high above the plate
+    choices: tuple = ()  # the textures (or shapes) offered for it in the Adjust page; () = all of them
 
     @property
     def legend_label(self) -> str:
@@ -264,10 +280,12 @@ class Features:
     standard_symbols: bool = True  # trees, boulders, crosses as standard symbols; false = as drawn
     north_symbol: bool = True  # raised north symbols at the top-right and bottom-left
     second_north_symbol: bool = True  # false = only the one at the top right
-    north_style: str = "symbol"  # "symbol" (dots, ring and stem), "line" (along the north edge) or "arrow" (with a Braille n)
+    north_style: str = "rose"  # "rose" (a cross, an open arrowhead and a Braille n), "symbol" (dots, ring and stem),
+    # "line" (along the north edge) or "arrow" (with a Braille n)
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
     window_edge: bool = True  # polygon windows: a raised line along the edge of the map
+    map_edge: str = "margins"  # "margins": a low line where the map meets the margins (title, coordinates); "none"
 
 
 @dataclass(frozen=True)
@@ -296,6 +314,7 @@ class Generalize:
     border_at_map_edge: bool = False  # true = the border of an area also where the map's edge cuts it (it feels like a frame)
     join_small_mm: float = 0.0  # pieces of soft ground smaller than a square with this side join the area around them; 0 = off
     join_small_classes: tuple = ("open_land", "forest", "canopy")  # soft ground: never buildings, obstacles or water
+    trees_in_forest: bool = False  # false: no tree symbol inside a forest that has domes (class.forest.domes_mm)
     object_clear_mm: float = 1.0  # no texture this near to a point symbol: a point is lost among dots and ridges
     # ground of these classes drawn on the map as a line (a stream: the line says it is there,
     # not how wide it is) gets no texture; drawn as an area (a lake), it has its pattern
@@ -311,9 +330,10 @@ class Generalize:
     narrow_texture_min_scale: float = 0.6  # the smallest pattern: this share of its pitch and size
     min_texture_elements: int = 1  # a piece with fewer dots or lines than this is smooth (a lone line confuses)
     join_gap_mm: float = 1.0  # joined ground layers also take the lower cracks between them, up to this wide
-    border_gap_mm: float = 0.4  # between a raised border (class.NAME.border_mm) and the texture inside it
+    border_gap_mm: float = 0.0  # between a raised border (class.NAME.border_mm) and the texture inside it
     border_height: float = 0.5  # a raised border stands this share of its texture's height (1 = as high as the texture)
-    texture_margin_mm: float = 0.15  # a pattern keeps this clear of the edge of its area (the edge stays crisp)
+    texture_margin_mm: float = 0.0  # a pattern keeps this clear of the edge of its area (0.15 until 5 December 2026)
+    texture_to_edge: bool = True  # the pattern goes on up to the edge, cut by it; false = only whole dots and ridges, inside
     narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
     # A part of a patterned piece narrower than the pattern's pitch (a tail, a strip along a
     # wall, a corner) has room for no pattern: true = smooth at the full height of the class,
@@ -388,7 +408,9 @@ class ScaleBarRules:
     min_length_mm: float = 10.0  # no bar if not even this much fits beside the north symbol
     height_mm: float = 1.0  # how high the bar and its ticks stand above the plate
     width_mm: float = 1.5  # width of the bar and of the ticks
-    tick_mm: float = 5.0  # length of the ticks at the two ends; the ticks between them are 3/5 as long
+    tick_mm: float = 5.0  # length of the long ticks (the ends, and the middle); the short ones are 3/5 as long
+    parts: int = 4  # the bar is this many equal parts of a round distance (a short tick between, a long one in the middle);
+    # 0 = the longest round distance, with a tick every 1/5 or 1/4 of it
     min_tick_spacing_mm: float = 6.0  # ticks between the ends only if they are at least this far apart
 
 
@@ -415,7 +437,8 @@ class PositionRules:
 
     pin_shape: str = "cone"  # point 1 ("you are here"): "cone", or "pin" with straight sides
     pin_mm: float = 6.0  # its diameter at the foot: under 4.7 mm a symbol is not read reliably (docs/FONTI.md)
-    pin_top_mm: float = 1.5  # the flat top of the cone: no sharp tip
+    pin_top_mm: float = 1.5  # the flat top of the cone (pin_tip_mm = 0)
+    pin_tip_mm: float = 2.0  # the cone ends in a round tip this wide; 0 = a flat top pin_top_mm across
     pin_height_mm: float = 3.6  # above the plate: 1.8 mm above the buildings, the most prominent thing there is
     clear_mm: float = 3.0  # no texture or border this near to it
     second_pin_mm: float = 3.0  # point 2: two pins side by side, of this diameter
@@ -485,6 +508,64 @@ class Output:
     legend_max_height_mm: float = 200.0
     max_triangles: int = 1_000_000  # the plate's STL has at most this many triangles: above, a coarser definition; 0 = no limit
     split_over_max: bool = True  # ...and if even the coarsest has more, the plate is cut in two halves (model_1.stl, model_2.stl)
+    legend_min_area_mm2: float = 9.0  # a ground class is in the legend only if a piece of it this large is on the plate
+
+
+@dataclass(frozen=True)
+class PrintRules:
+    """The printer the plate is made for (5 December 2026: "questo dovrebbe essere parametrico").
+    Every size and height follows the nozzle and the layer height: raised parts and the gaps
+    between them at least ``min_raised_nozzles`` nozzles wide, grooves ``min_groove_nozzles``,
+    heights a whole number of layers, every dome cut flat where it is as wide as the smallest
+    raised part (its last layer would otherwise be a point), edges rounded by ``edge_layers``."""
+
+    nozzle_mm: float = 0.4
+    layer_mm: float = 0.12
+    min_raised_nozzles: float = 2.0  # dots, borders, and the gaps around them
+    min_ridge_nozzles: float = 1.125  # ridges one line wide (0.45 with a 0.4 nozzle): "per il vietato va bene scendere a 0.45" (5 December 2026)
+    min_groove_nozzles: float = 1.0  # grooves cut into a surface can be narrower: "è negativo, non positivo"
+    whole_layers: bool = True  # every height a whole number of layers
+    cut_domes: bool = True  # domes (Braille, trees, dots) cut flat where they are min_raised wide
+    edge_layers: float = 2.0  # the top edge of buildings, walls, obstacles... rounded by this many layers; 0 = sharp
+
+    @property
+    def min_raised_mm(self) -> float:
+        return round(self.nozzle_mm * self.min_raised_nozzles, 6)
+
+    @property
+    def min_ridge_mm(self) -> float:
+        return round(self.nozzle_mm * self.min_ridge_nozzles, 6)
+
+    def least(self, kind: str) -> float:
+        """The narrowest a pattern of this kind may be, and the gap between two of its elements."""
+        return self.min_groove_mm if kind in GROOVES else self.min_ridge_mm if kind in RIDGES else self.min_raised_mm
+
+    @property
+    def min_groove_mm(self) -> float:
+        return round(self.nozzle_mm * self.min_groove_nozzles, 6)
+
+    @property
+    def edge_mm(self) -> float:
+        return round(self.layer_mm * self.edge_layers, 6)
+
+    def whole(self, height_mm: float) -> float:
+        """``height_mm`` as a whole number of layers (at least one), when ``whole_layers``."""
+        if not self.whole_layers or height_mm == 0:
+            return height_mm
+        n = max(1, math.floor(abs(height_mm) / self.layer_mm + 0.5))
+        return math.copysign(round(n * self.layer_mm, 6), height_mm)
+
+    def dome_cut(self, radius_mm: float, height_mm: float) -> float:
+        """Where a dome ``radius_mm`` wide at its foot and ``height_mm`` tall is cut (``cut_domes``):
+        at the last whole layer where it is still at least ``min_raised_mm`` wide; its full height
+        when it is not cut, or too small to be cut."""
+        top = self.min_raised_mm / 2
+        if not self.cut_domes or top >= radius_mm or height_mm <= 0:
+            return height_mm
+        z = height_mm * math.sqrt(1 - (top / radius_mm) ** 2)
+        if self.whole_layers:
+            z = max(self.layer_mm, math.floor(z / self.layer_mm + 1e-6) * self.layer_mm)
+        return round(min(z, height_mm), 6)
 
 
 @dataclass
@@ -526,6 +607,9 @@ class Config:
     legend_max_height_mm: float = 200.0
     max_triangles: int = 1_000_000
     split_over_max: bool = True
+    legend_min_area_mm2: float = 9.0
+    printer: PrintRules = field(default_factory=PrintRules)  # [print]
+    printer_notes: list[str] = field(default_factory=list)  # what was changed to fit the printer (build_notes.txt)
     sources: list[str] = field(default_factory=list)  # config and settings files, in order
 
     def classify(self, p: Primitive) -> tuple[str, str]:
@@ -698,7 +782,7 @@ def _section(kind, d: dict, name: str):
 
 
 TOP_SECTIONS = ("output", "size", "position", "scale_bar", "relief", "features", "smoothing", "generalize", "tactile", "validate",
-                "recognition", "braille", "letters", "description", "app", "texture", "class", "symbol")
+                "recognition", "braille", "letters", "description", "app", "print", "texture", "class", "symbol")
 
 
 def from_dict(data: dict, sources: list[str] | None = None) -> Config:
@@ -759,7 +843,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     if not 0 < generalize_rules.border_height <= 1:
         raise ValueError("generalize.border_height is a share of the texture's height, above 0 and at most 1, "
                          f"not {generalize_rules.border_height!r}")
-    return Config(
+    cfg = Config(
         width_mm=0.0 if out.width_mm == "auto" else float(out.width_mm),
         base_mm=float(out.base_mm),
         classes=classes,
@@ -795,8 +879,67 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         legend_max_height_mm=float(out.legend_max_height_mm),
         max_triangles=int(out.max_triangles),
         split_over_max=bool(out.split_over_max),
+        legend_min_area_mm2=float(out.legend_min_area_mm2),
+        printer=_print(data.get("print", {})),
         sources=list(sources or []),
     )
+    return fit_to_printer(cfg)
+
+
+def _print(d: dict) -> PrintRules:
+    pr = _section(PrintRules, d, "print")
+    if min(pr.nozzle_mm, pr.layer_mm, pr.min_raised_nozzles, pr.min_groove_nozzles) <= 0 or pr.edge_layers < 0:
+        raise ValueError("print: nozzle_mm, layer_mm, min_raised_nozzles and min_groove_nozzles are above 0, edge_layers is not negative")
+    return pr
+
+
+def fit_to_printer(cfg: Config) -> Config:
+    """The settings made printable with ``[print]``: dots, ridges and the gaps between them
+    at least ``min_raised_mm`` wide, grooves ``min_groove_mm``, every height a whole number of
+    layers. What changed is listed in ``cfg.printer_notes``."""
+    pr, notes = cfg.printer, []
+
+    def h(v: float, what: str) -> float:
+        out = pr.whole(v)
+        if abs(out - v) > 1e-6:
+            notes.append(f"{what}: {v:g} -> {out:g} mm")
+        return out
+
+    def tex(t: Texture | None, what: str) -> Texture | None:
+        if t is None:
+            return None
+        least = pr.least(t.kind)
+        size = round(max(t.size_mm, least), 6)
+        line = round(max(t.line_mm, pr.min_raised_mm), 6) if t.kind == "rings" else t.line_mm
+        pitch = round(max(t.pitch_mm, size + (least if t.kind in RIDGES else pr.min_raised_mm)), 6)
+        node = round(max(t.node_mm, pr.min_raised_mm), 6) if t.node_mm > 0 else 0.0  # a node is a dot
+        new = replace(t, size_mm=size, pitch_mm=pitch, line_mm=line, node_mm=node, height_mm=pr.whole(t.height_mm))
+        if new != t:
+            notes.append(f"{what}: " + ", ".join(f"{k} {getattr(t, k):g} -> {getattr(new, k):g} mm"
+                                                 for k in ("size_mm", "pitch_mm", "line_mm", "node_mm", "height_mm")
+                                                 if getattr(t, k) != getattr(new, k)))
+        return new
+
+    library = {name: tex(t, f"texture.{name}") for name, t in cfg.textures.items()}
+    classes = {}
+    for name, tc in cfg.classes.items():
+        named = tc.texture is not None and tc.texture.name in library
+        texture = library[tc.texture.name] if named else tex(tc.texture, f"class.{name}.texture")
+        classes[name] = replace(tc, height_mm=h(tc.height_mm, f"class.{name}.height_mm"), texture=texture,
+                                dome_height_mm=h(tc.dome_height_mm, f"class.{name}.dome_height_mm") if tc.domes_mm else tc.dome_height_mm)
+    pos = cfg.position
+    cfg.position = replace(pos, pin_height_mm=h(pos.pin_height_mm, "position.pin_height_mm"),
+                           second_pin_height_mm=h(pos.second_pin_height_mm, "position.second_pin_height_mm"),
+                           qr_height_mm=h(pos.qr_height_mm, "position.qr_height_mm"),
+                           qr_frame_height_mm=h(pos.qr_frame_height_mm, "position.qr_frame_height_mm"))
+    cfg.scale_bar = replace(cfg.scale_bar, height_mm=h(cfg.scale_bar.height_mm, "scale_bar.height_mm"))
+    cfg.letters = replace(cfg.letters, relief_mm=h(cfg.letters.relief_mm, "letters.relief_mm"))
+    if not pr.cut_domes:
+        cfg.braille = replace(cfg.braille, dot_height_mm=h(cfg.braille.dot_height_mm, "braille.dot_height_mm"))
+    cfg.north_height_mm = h(cfg.north_height_mm, "output.north_height_mm")
+    cfg.window_edge_height_mm = h(cfg.window_edge_height_mm, "output.window_edge_height_mm")
+    cfg.textures, cfg.classes, cfg.printer_notes = library, classes, notes
+    return cfg
 
 
 def _scale_bar(d: dict) -> ScaleBarRules:
@@ -805,6 +948,8 @@ def _scale_bar(d: dict) -> ScaleBarRules:
         raise ValueError("every size in [scale_bar] must be above 0")
     if b.min_length_mm > b.max_length_mm:
         raise ValueError("scale_bar.min_length_mm must be at most scale_bar.max_length_mm")
+    if isinstance(b.parts, bool) or not isinstance(b.parts, int) or b.parts < 0:
+        raise ValueError(f"scale_bar.parts is a whole number, 0 for a round distance with its own ticks, not {b.parts!r}")
     return b
 
 
@@ -826,8 +971,10 @@ def _relief(d: dict) -> ReliefRules:
 
 def _features(d: dict) -> Features:
     f = _section(Features, d, "features")
-    if f.north_style not in ("symbol", "line", "arrow"):
-        raise ValueError(f"features.north_style is \"symbol\", \"line\" or \"arrow\", not {f.north_style!r}")
+    if f.north_style not in ("rose", "symbol", "line", "arrow"):
+        raise ValueError(f"features.north_style is \"rose\", \"symbol\", \"line\" or \"arrow\", not {f.north_style!r}")
+    if f.map_edge not in ("margins", "none"):
+        raise ValueError(f"features.map_edge is \"margins\" or \"none\", not {f.map_edge!r}")
     return f
 
 
@@ -837,6 +984,8 @@ def _position(d: dict) -> PositionRules:
         raise ValueError(f"position.pin_shape is \"cone\" or \"pin\", not {pr.pin_shape!r}")
     if min(pr.pin_mm, pr.pin_height_mm, pr.second_pin_mm, pr.second_pin_height_mm) <= 0 or not 0 < pr.pin_top_mm <= pr.pin_mm or pr.clear_mm < 0:
         raise ValueError("position: the pins' sizes are above 0, pin_top_mm is at most pin_mm, clear_mm is not negative")
+    if not 0 <= pr.pin_tip_mm < pr.pin_mm:
+        raise ValueError(f"position.pin_tip_mm is 0 (a flat top) or less than pin_mm, not {pr.pin_tip_mm:g}")
     if not 0 < pr.blank_share <= 1:
         raise ValueError(f"position.blank_share is above 0 and at most 1, not {pr.blank_share:g}")
     if abs(pr.north_deg) > 45:
@@ -886,6 +1035,8 @@ def _letters(d: dict) -> LetterSpec:
     spec = _section(LetterSpec, d, "letters")
     if spec.show not in LETTERS_SHOW:
         raise ValueError(f"letters.show must be one of {LETTERS_SHOW}, not {spec.show!r}")
+    if spec.style not in LETTER_STYLES:
+        raise ValueError(f"letters.style must be one of {LETTER_STYLES}, not {spec.style!r}")
     if not 0 < spec.stroke_mm <= spec.height_mm / 4 or spec.relief_mm <= 0:
         raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
     if min(spec.gap_mm, spec.stem_gap_mm, spec.space_mm) < 0 or spec.line_spacing_mm < spec.height_mm:
@@ -928,6 +1079,8 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
         raise ValueError(f"{where}: kind must be one of {TEXTURE_KINDS}, not {tex.kind!r}")
     if tex.edge not in EDGES:
         raise ValueError(f"{where}: edge must be one of {EDGES}, not {tex.edge!r}")
+    if tex.node_mm < 0 or (tex.node_mm and tex.kind != "crosshatch"):
+        raise ValueError(f"{where}: node_mm is for crossed ridges (kind = \"crosshatch\"), 0 or more, not {tex.node_mm:g}")
     if min(tex.pitch_mm, tex.size_mm, tex.height_mm) <= 0 or tex.pitch_mm <= tex.size_mm:
         raise ValueError(f"{where}: pitch_mm, size_mm and height_mm must be above 0, and pitch_mm larger than "
                          f"size_mm (pitch {tex.pitch_mm:g}, size {tex.size_mm:g}, height {tex.height_mm:g})")
@@ -935,9 +1088,10 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
 
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
-              "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm", "feel"}
+              "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm", "feel", "pitch_mm", "notches",
+              "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices"}
 PROFILES = ("flat", "dome")
-FEELS = ("", "steps", "basin")
+FEELS = ("", "steps", "basin", "beads")
 DOT_SHAPES = ("dome", "cone")
 
 
@@ -975,6 +1129,12 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
     border = float(c.get("border_mm", 0.0))
     if border < 0:
         raise ValueError(f"class {name}: border_mm must be 0 (no border) or more, not {border:g}")
+    if feel == "beads" and not 0 < float(c.get("pitch_mm", 0.0)) <= float(c.get("size_mm", 0.0)):
+        raise ValueError(f"class {name}: feel = \"beads\" needs size_mm (each dome) and pitch_mm above 0 and at most size_mm, "
+                         "so that the domes touch")
+    if float(c.get("domes_mm", 0.0)) < 0 or int(c.get("notches", 0)) < 0:
+        raise ValueError(f"class {name}: domes_mm and notches are 0 (none) or more")
+    choices = tuple(str(x) for x in c.get("choices", ()))
     label = c.get("label", "")
     if isinstance(label, dict):
         labels, label = tuple(sorted((str(k), str(v)) for k, v in label.items())), ""
@@ -999,6 +1159,13 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         border,
         str(c.get("same_as", "")),
         feel,
+        float(c.get("pitch_mm", 0.0)),
+        int(c.get("notches", 0)),
+        float(c.get("notch_mm", 0.8)),
+        float(c.get("domes_mm", 0.0)),
+        float(c.get("dome_size_mm", 2.5)),
+        float(c.get("dome_height_mm", 1.2)),
+        choices,
     )
 
 
@@ -1036,6 +1203,14 @@ def settings_dict(cfg: Config) -> dict:
                      merge_gaps=tc.merge_gaps, profile=tc.profile)
             if tc.feel:
                 d["feel"] = tc.feel
+            if tc.feel == "beads":
+                d["pitch_mm"] = tc.pitch_mm
+            if tc.feel == "basin":
+                d.update(notches=tc.notches, notch_mm=tc.notch_mm)
+        if tc.domes_mm:
+            d.update(domes_mm=tc.domes_mm, dome_size_mm=tc.dome_size_mm, dome_height_mm=tc.dome_height_mm)
+        if tc.choices:
+            d["choices"] = list(tc.choices)
         d["label"] = dict(tc.labels) if tc.labels else tc.legend_label
         if tc.colour:
             d["colour"] = list(tc.colour)
@@ -1052,6 +1227,7 @@ def settings_dict(cfg: Config) -> dict:
             "read_map_scale": cfg.read_map_scale, "scale_from_name": cfg.scale_from_name,
             "legend_max_height_mm": cfg.legend_max_height_mm,
             "max_triangles": cfg.max_triangles, "split_over_max": cfg.split_over_max,
+            "legend_min_area_mm2": cfg.legend_min_area_mm2,
         },
         "size": asdict(cfg.size),
         "position": asdict(cfg.position),
@@ -1072,6 +1248,7 @@ def settings_dict(cfg: Config) -> dict:
         "letters": asdict(cfg.letters),
         "description": asdict(cfg.description),
         "app": {**asdict(cfg.app), "map_folders": list(cfg.app.map_folders)},
+        "print": asdict(cfg.printer),
         "texture": {name: _texture_dict(t) for name, t in cfg.textures.items()},
         "class": classes,
     }

@@ -29,6 +29,10 @@ orienteering, che si possono ridistribuire, sono in [specifications](specificati
 | [Altezze diverse per avvicinare i simboli](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0264564) (PLOS ONE, 2022), 30 persone cieche, mappe stampate in 3D | **aree 0,56 mm, linee 1,12, simboli 1,68**, quasi i multipli di 0,6; compiti non risolti 83 con altezze uguali, 3 con altezze diverse; con altezze diverse la distanza fra le cose può scendere da 3 a 1 mm; più una cosa è grande, meno deve essere alta; i punti si perdono dentro le texture; contorni da 1 mm | le parti su altezze, distanze e risultati |
 | [Mappe e icone 3D provate sul campo](https://arxiv.org/html/2501.09204v1) (Monash, 2019/2025), 10 persone cieche o ipovedenti | poche cose; sentieri di 7 mm troppo stretti per alcuni; sulla mappa piccola le strade incavate non si sentivano; laghi incavati molto chiari; il loro "tu sei qui" è stato difficile per 4 su 7 | tutto |
 | [Rassegna delle linee guida per le mappe tattili](https://pzn.org.pl/wp-content/uploads/2024/08/Wabinski-J.-Moscicka-A.-Touya-G.-Guidelines-for-Standardizing-the-Design-of-Tactile-Maps-A-Review-of-Research-and-Best-Practice.pdf) (Wabiński, Mościcka, Touya, Cartographic Journal 2022) | altezze: Braille 0,5, linee e aree 1, punti 1,5 mm; almeno 0,5 mm fra due livelli, al massimo 5 livelli; **un simbolo isolato non deve somigliare ai segni di una texture, neanche di un'altra misura**; segno per l'orientamento: angolo in alto a destra o linea lungo il lato nord; freccia con asta da 20 mm, non piena; la data sulla mappa; le fonti non sono d'accordo sulla cornice | il testo (le tavole dei simboli sono immagini) |
+| [Matsumori, Doi, Fujimoto, puntini nelle mappe tattili di guida](https://www.jstage.jst.go.jp/article/jjske/13/2/13_419/_article/-char/en) (*Transactions of Japan Society of Kansei Engineering* 13(2), 2014) | **due motivi a puntini si distinguono bene quando la distanza fra i puntini differisce di più di 4 mm per i ciechi** (5 per i vedenti): spiega perché prato e bosco si confondevano (1 contro 3 mm) | il riassunto |
+| [Guida "tactile-graphics", Braille](https://github.com/tactile-graphics/guides/wiki/Braille) (Jim Allan) | Braille di 0,5 mm stampato in 3 strati: "una pila di frittelle" i cui bordi frenano il dito; un puntino più basso si legge meglio | la pagina |
+| [braille3d.com, stampare il Braille a casa](https://braille3d.com/beginners-guide-to-3d-printing-braille-at-home/) (Adilovic, 2026) | strati sottili (0,10-0,15 mm), pareti lente, ventola al massimo, PLA: la guida alla stampa | la pagina |
+| [ADA 2010, capitolo 7](https://www.access-board.gov/ada/chapter/ch07) (USA) | lettere in rilievo maiuscole, niente forme insolite | 703.2 |
 | [TactIcons](https://arxiv.org/html/2407.20674v1) (Monash, 2024), icone 3D di circa 20 mm | alcune icone si riconoscono senza legenda; fra quelle provate c'è la scala a gradini; spessore almeno 2 mm, punte smussate | in parte, da un riassunto: i numeri non sono verificati |
 
 ## Dove ci scostiamo dalle fonti
@@ -36,12 +40,16 @@ orienteering, che si possono ridistribuire, sono in [specifications](specificati
 | Che cosa | Noi | Le fonti |
 |---|---|---|
 | alberi | cupola larga 2,5 mm | un simbolo si legge bene da 4,7 mm (Jehoel), 6 (BANA); così larghi coprirebbero i viali |
-| puntini del verde | 1,2 mm | più di 2 o meno di 0,7, per non confonderli col Braille; spazi lisci (LVE); gli alberi non devono somigliare ai puntini (rassegna 2022) |
-| "Dove sono io" | cono largo 6 mm, nessun segno sul margine | cupola da 12 mm e due linee sul margine (LVE); 10 mm (ISO); oltre 7,1 mm non migliora (Jehoel) |
+| puntini del verde | 0,8 mm ogni 1,6 (i più piccoli che un ugello da 0,4 stampa bene) | più di 2 o meno di 0,7, per non confonderli col Braille; spazi lisci (LVE); gli alberi non devono somigliare ai puntini (rassegna 2022) |
+| bosco | i puntini del prato con sopra le cupole degli alberi, una ogni 6 mm ("è piaciuto", 5 dicembre 2026) | un simbolo isolato non deve somigliare ai segni di una texture (rassegna 2022): qui è voluto, "tante cupole" vuol dire bosco |
+| edifici | un solco a labirinto largo 0,4 mm sulla cima (scelta di Gregorio, 5 dicembre 2026) | al massimo 5 texture (BANA, In-VisIBLe): sono 6; niente segni incavati (LVE) |
+| nord | una rosa dei venti: una croce con la punta di freccia aperta e la n (la chiedono i lettori) | nessuna regola trovata sulla rosa; freccia mai piena (LVE, BANA) |
+| fine della mappa | una linea bassa dove la mappa tocca i margini (la chiedono i lettori) | niente cornice (BANA, In-VisIBLe, LVE); le fonti non sono d'accordo (rassegna 2022) |
+| "Dove sono io" | cono largo 6 mm con la punta tonda, nessun segno sul margine | cupola da 12 mm e due linee sul margine (LVE); 10 mm (ISO); oltre 7,1 mm non migliora (Jehoel) |
 | acqua | incavata di 0,6 mm | niente incavi (LVE); laghi incavati molto chiari (Monash) |
-| freccia del nord (facoltativa) | piena | mai piena (LVE, BANA) |
+| freccia del nord (facoltativa, non quella di partenza) | piena | mai piena (LVE, BANA) |
 | lettere in rilievo | 10 mm, come la LVE | almeno 15 mm (ISO 24508), 16-51 sui cartelli (ADA, USA) |
-| muri della dettagliata accanto alle aree private | alti uguali (1,2 mm) | i punti e le linee più alti delle aree (Edman) |
+| muri, edifici e ostacoli | alti uguali (1,2 mm), distinti dalla superficie | i punti e le linee più alti delle aree (Edman) |
 
 ## Da procurare
 
@@ -72,3 +80,10 @@ Non siamo riusciti a leggerle, e servirebbero.
 | Scritte anche, o solo, in lettere maiuscole in rilievo, da 10 mm, con le lettere ridisegnate come chiede la guida italiana; nella pagina, "Scritte" | `[letters]` | LVE p. 81, 88; ISO 24508; ADA |
 | Scale a righe basse (0,6 mm: ci si cammina), una riga per gradino, alla distanza della mappa (circa 3 mm a 1:1000), su strada piatta. Riconosciute dai gradini sottili tra i due lati della scala. Il 29 novembre credevamo che le scale diventassero muri: erano invece le tacche delle scarpate; le scale vere erano strada piatta, senza segno | `class.stairs`, `recognition.stairs_*` | LVE (rettangolo rigato); scelta dell'utente, 3 dicembre 2026 |
 | Scarpate senza tacche: resta solo la linea, alta come un muro. Le tacche (righine corte che toccano la linea da un solo capo) al tatto sembrerebbero scale. Si riaccendono in "Regola": tornano in rilievo, alte come i muri | `class.cliff_tags`, `recognition.cliff_tags_*` | nessuna fonte trovata; scelta dell'utente, 3 dicembre 2026 |
+| Stampa: ogni misura segue l'ugello e lo strato. In rilievo (puntini, bordi, nodi) e spazi fra loro almeno due ugelli (0,8 mm); righe almeno una traccia (0,45 mm con l'ugello 0,4), con un nodo dove si incrociano; solchi almeno un ugello (0,4); ogni altezza è un numero intero di strati (0,12 mm); ogni cupola tagliata piatta dove è larga due ugelli, perché l'ultimo strato non faccia la punta; spigoli smussati di due strati | `[print]` | Gregorio, 5 dicembre 2026 ("con un nozzle 0.4 meglio non scendere sotto features 0.8"; "si riduce l'effetto se uso layer sottili (0.12 mm)"; "per il vietato va bene scendere a 0.45 ... aggiungendo un nodo"; portici "0.8 distanti 0.8 ... profonde 0.4 almeno"); ISO 19028 e 24508 (spigoli smussati); guida tactile-graphics; braille3d.com |
+| Braille: la cupola standard tagliata dove è larga 0,8 mm, alta circa 0,48 (4 strati) | `braille.dot_shape`, `[print] cut_domes` | lettori ciechi: "hanno apprezzato quello più basso perché aveva meno spikes"; rassegna 2022 (Braille 0,5) |
+| Prato e bosco: gli stessi puntini, e sul bosco le cupole degli alberi ogni 6 mm | `class.forest.domes_mm` | Matsumori 2014 (i puntini di prima differivano di 2 mm, sotto la soglia di 4); idea di Gregorio, 5 dicembre 2026 |
+| Le texture arrivano fino al bordo della loro area, con o senza bordo in rilievo | `generalize.texture_to_edge` | Gregorio, 5 dicembre 2026 |
+| Siepe: una fila di cupolette che si toccano; muro liscio | `class.hedge` | nessuna regola trovata; le linee si distinguono per come sono fatte (Esri) |
+| Vegetazione che non si passa: righe incrociate larghe e tonde; ostacoli dell'uomo: sottili e nette | `class.forbidden_plants` | LaMotte e Srinivasan (bordi netti e tondi); richiesta del 5 dicembre 2026 |
+| Lettere in rilievo senza grazie: la I è un'asta sola | `letters.style` | lettori ciechi, 5 dicembre 2026; ADA (niente forme insolite) |

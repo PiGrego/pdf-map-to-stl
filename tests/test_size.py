@@ -70,8 +70,10 @@ def test_suggestion_offers_a_size_that_fits_the_printer_bed():
 
 def test_set_map_scale_order():
     cfg = load_config()
+    assert set_map_scale(cfg, None, NAVILE, 0) == "the file name" and cfg.map_scale == 5000  # "Navile 1-5000 ..."
+    cfg = load_config(overrides=["output.scale_from_name=false"])
     assert set_map_scale(cfg, None, NAVILE, 0) == "read from the page" and cfg.map_scale == 5000
-    cfg = load_config(overrides=["output.read_map_scale=false"])
+    cfg = load_config(overrides=["output.read_map_scale=false", "output.scale_from_name=false"])
     assert set_map_scale(cfg, None, NAVILE, 0) == "unknown" and cfg.map_scale == 0
     cfg = load_config()
     assert set_map_scale(cfg, 4000, NAVILE, 0) == "--map-scale" and cfg.map_scale == 4000

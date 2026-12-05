@@ -187,7 +187,7 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
     assert not p.locator("#cmdSection").is_visible()
     assert [t.split(" ")[0] for t in _tabs(p)] == ["Mappa", "Dettagliata", "Braille", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
     words = p.evaluate("() => document.body.innerText.trim().split(/\\s+/).length")
-    assert words < 30, words  # it was 94
+    assert words < 36, p.evaluate("() => document.body.innerText")  # it was 94; three sample maps since 5 December 2026
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
     assert p.evaluate("() => buildOptions().preset") == "detailed" and p.evaluate("() => mode") == "fixed"
     assert p.locator("#resultBox").is_hidden() and p.locator("#preview").is_hidden()
@@ -205,7 +205,7 @@ def test_the_plate_can_be_written_in_letters(context, app_url):
     p.keyboard.press("ArrowRight")  # without a mouse
     assert p.get_by_role("radio", name="Braille e lettere").is_checked()
     assert p.evaluate("() => buildOptions().writing") == "both"
-    assert p.evaluate("() => fixedSize().mapH") < fixed  # the letters take a little room from the map
+    assert p.evaluate("() => fixedSize().mapH") <= fixed  # the letters fit beside the 20 mm compass rose (5 December 2026)
     p.get_by_role("radio", name="Solo lettere").check()
     assert p.evaluate("() => pageState().writing") == "letters"
     p.reload()
@@ -237,18 +237,21 @@ def test_build_preview_adjust_and_update(context, app_url):
     q = _adjust(context, p)
     assert q.locator("h1").text_content() == "Regola"
     names = _tabs(q)
+    assert names[:2] == ["Ugello (mm)", "Strato (mm)"]  # the printer first (5 December 2026)
+    names = names[2:]
     first_pattern = next(i for i, n in enumerate(names) if n.startswith("Regola motivo e bordo: "))
     fields, patterns = names[:first_pattern], names[first_pattern:names.index("Aggiorna")]
     assert all(", altezza in millimetri" in n or n.endswith((", texture", ", forma")) for n in fields)
-    assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 18  # 9 layers: forest and fountain their own since 5 December 2026
+    assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 24  # up to 12 layers: forest, fountain, plants and
+    # hedges their own since 5 December 2026
     assert all(n.startswith("Regola motivo e bordo: ") for n in patterns)  # at hand, not in "Other"
     after = names[names.index("Aggiorna") + 1:]
-    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 38  # it was 76; 4 more for forest and fountain
+    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 44  # it was 76; 2 more for each new layer
     assert not [n for n in names if "3D view" in n]  # nothing in another language
     assert q.locator("#quick #appStatus").count() == 1 and q.locator("#fTextures").is_hidden() and q.locator("#download").is_hidden()
     green = q.get_by_label("verde, texture")
     assert green.locator("option:checked").text_content() == "puntini"
-    green.select_option("rings")
+    green.select_option("none")  # a short menu: dots or smooth (5 December 2026)
     first = p.evaluate("() => built")
     before = p.locator("#preview").get_attribute("src")
     q.get_by_role("button", name="Aggiorna").click()
@@ -257,7 +260,7 @@ def test_build_preview_adjust_and_update(context, app_url):
     p.wait_for_function("j => built !== j", arg=first)
     assert p.evaluate("() => built") == q.evaluate("() => APP.job")  # the page saves the last one
     assert p.locator("#buildStatus").text_content() == "Aggiornata." and p.locator("#preview").get_attribute("src") != before
-    assert q.evaluate("() => CLASSES.find(c => c.class === 'open_land').texture") == "rings"
+    assert q.evaluate("() => CLASSES.find(c => c.class === 'open_land').texture") == "none"
 
     # Something changes on the page: what was built is not what it says any more.
     p.get_by_label("Dettagliata").check()
@@ -363,7 +366,7 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     _build(p)
     q = _adjust(context, p)
     simple = {c["class"]: c for c in q.evaluate("() => CLASSES")}
-    assert simple["barrier"]["same_as"] == "forbidden" and simple["building"]["height_mm"] == 1.8  # not the 1.65 of the other
+    assert simple["barrier"]["same_as"] == "forbidden" and simple["building"]["height_mm"] == 1.2  # not the 1.65 of the other
     assert all(c["border_mm"] != 1.2 for c in simple.values())
 
 

@@ -1,0 +1,282 @@
+"""What the blind readers asked on 5 December 2026, after touching every printed plate, and what
+Gregorio decided from their words (notes/reports/2026-12-05_feedback_ciechi.md): plates made for
+the nozzle and the layer height ("questo dovrebbe essere parametrico"), domes cut flat ("le spike
+sono la cosa peggiore"), a groove like a labyrinth on the buildings, the forest as the meadow's
+dots with domes like trees, hedges as a row of small domes, a fountain with notches, a boulder as
+a pentagon, a compass rose, a scale bar in four parts, a line where the map meets the margins, a
+legend with only what can be found, patterns up to the edge, an I with no bars; then, from the
+close-up pictures, the obstacles' ridges one line wide with a node where they cross, and the
+portici's ridges 0.8 wide and 0.8 apart, at least 0.4 high."""
+
+import math
+import re
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
+from shapely import affinity
+from shapely.geometry import LineString, Point, box
+from shapely.ops import unary_union
+
+from pdf_map_to_stl import i18n, letters
+from pdf_map_to_stl.compose import build_map
+from pdf_map_to_stl.config import load_config
+from pdf_map_to_stl.geometry import polygons
+from pdf_map_to_stl.legend import classes_in_model
+from pdf_map_to_stl.model3d import (
+    ROSE_MM,
+    build_layers,
+    dome,
+    north_rose,
+    notches,
+    scale_bar,
+    scale_bar_shapes,
+    standard_symbol,
+    texture_geometry,
+)
+from pdf_map_to_stl.pipeline import BuildOptions, build
+from pdf_map_to_stl.scene import PT_TO_MM, Primitive, Scene
+
+PAVED, OPEN, FOREST = (245, 220, 196), (254, 191, 80), (255, 255, 255)
+BUILDING, FORBIDDEN, HEDGE, TREE, WATER = (138, 140, 142), (180, 179, 22), (8, 108, 49), (45, 180, 87), (0, 157, 221)
+
+
+@pytest.fixture(autouse=True)
+def italian():
+    i18n.set_language("it")
+
+
+def _fill(seq, rgb, geom):
+    x0, y0, x1, y1 = geom.bounds
+    return Primitive(seq, "fill", rgb, geom, max(x1 - x0, y1 - y0) * PT_TO_MM)
+
+
+def _plate(prims, *overrides):
+    """A made-up map of 100 x 100 points, printed 100 mm wide (1 mm on the plate per point). On the
+    plate a point (x, y) of the page is at (x, 100 - y) above the map's bottom edge."""
+    cfg = load_config(overrides=overrides)
+    scene = Scene(Path("made-up.pdf"), 0, (0.0, 0.0, 100.0, 100.0), [_fill(0, PAVED, box(0, 0, 100, 100)), *prims], {})
+    cfg.width_mm = 100.0
+    return build_layers(build_map(scene, cfg), cfg, None, "", ()), cfg
+
+
+def _on_plate(t, g):
+    """A page shape where it is on the plate."""
+    x0, y0, _, _ = t.map_box
+    return affinity.translate(affinity.scale(g, 1, -1, origin=(50, 50)), x0, y0)
+
+
+def _layer(t, cls, role):
+    return next((lyr for lyr in t.layers if lyr.cls == cls and lyr.role == role), None)
+
+
+# ----------------------------------------------------------------------------- the printer
+
+
+def test_every_least_width_and_height_comes_from_the_nozzle_and_the_layer():
+    pr = load_config().printer
+    assert (pr.nozzle_mm, pr.layer_mm) == (0.4, 0.12)
+    assert pr.least("dots") == 0.8  # "con un nozzle 0.4 meglio non scendere sotto features 0.8"
+    assert pr.least("crosshatch") == 0.45  # "la larghezza di una traccia di default per lo 0.4"
+    assert pr.least("maze") == 0.4  # a groove: "è negativo, non positivo"
+    assert pr.whole(0.4) == 0.36 and pr.whole(0.6) == 0.6 and pr.whole(1.2) == 1.2
+    assert pr.edge_mm == 0.24  # "un paio di volte l'altezza del layer"
+
+
+def test_another_nozzle_and_layer_widen_and_round_what_does_not_fit_and_say_it():
+    cfg = load_config(overrides=("print.nozzle_mm=0.6", "print.layer_mm=0.2"))
+    dots = cfg.texture("open_land")
+    assert dots.size_mm == 1.2 and dots.pitch_mm == 2.4  # dots and gaps two nozzles wide
+    assert cfg.classes["canopy"].height_mm == 0.4  # 0.48 is not a whole number of 0.2 mm layers
+    assert any(n.startswith("texture.dots:") and "size_mm 0.8 -> 1.2" in n for n in cfg.printer_notes)
+    assert any(n.startswith("class.canopy.height_mm:") for n in cfg.printer_notes)
+    assert load_config().printer_notes == []  # the defaults are made for 0.4 and 0.12
+
+
+def test_a_dome_is_cut_flat_where_it_is_two_nozzles_wide_so_braille_is_about_048_high():
+    cfg = load_config()
+    pr, r = cfg.printer, cfg.braille.dot_diameter_mm / 2
+    cut = pr.dome_cut(r, cfg.braille.dot_height_mm)
+    assert cut == pytest.approx(0.48)  # 4 layers: "la cupola attuale tagliata"
+    top = r * math.sqrt(1 - (cut / cfg.braille.dot_height_mm) ** 2)  # how wide the dome is there
+    assert pr.min_raised_mm - 1e-6 <= 2 * top < pr.min_raised_mm + 0.2
+    z = dome(0, 0, 0, r, cfg.braille.dot_height_mm, pr).bounding_box()
+    assert z[5] == pytest.approx(0.48, abs=1e-3)
+    assert pr.dome_cut(1.25, 1.2) == pytest.approx(1.08)  # a tree: cut at its last whole layer 0.8 wide
+
+
+# ----------------------------------------------------------------------------- surfaces
+
+
+def test_buildings_are_1_2_high_with_a_groove_like_a_labyrinth_cut_into_their_top():
+    t, _ = _plate([_fill(1, BUILDING, box(20, 20, 60, 60))])
+    building, groove = _layer(t, "building", "terrain"), _layer(t, "building texture", "groove")
+    assert building.height_mm == 1.2 and groove is not None and groove.on == "building"
+    assert groove.z0_mm == pytest.approx(1.2 - 0.36)  # 3 layers deep
+    assert groove.geom.difference(building.geom).area < 1e-6
+    assert not groove.geom.buffer(-0.19).is_empty and groove.geom.buffer(-0.24).is_empty  # 0.4 wide (0.57 across a bend)
+    assert 0.15 < groove.geom.area / building.geom.area < 0.35  # one line every 1.6
+    assert min(p.area for p in polygons(groove.geom)) > 1.5  # lines that wind, cut by the edge: no dashes
+
+
+def test_the_forest_is_the_meadow_dots_with_domes_like_trees_and_no_tree_inside():
+    trees = [Point(30, 50).buffer(0.9), Point(75, 50).buffer(0.9)]  # one in the meadow, one in the forest
+    t, cfg = _plate([_fill(1, OPEN, box(10, 10, 50, 90)), _fill(2, FOREST, box(50, 10, 90, 90)),
+                     *(_fill(3 + i, TREE, g) for i, g in enumerate(trees))])
+    assert cfg.texture("forest").name == cfg.texture("open_land").name == "dots"
+    domes = _layer(t, "forest domes", "domes")
+    forest = _on_plate(t, box(50, 10, 90, 90))
+    assert domes is not None and len(list(polygons(domes.geom))) >= 20  # one every 6 mm
+    assert domes.geom.difference(forest).area < 1e-6
+    assert domes.height_mm == 1.2
+    tree = _layer(t, "tree", "object")
+    assert tree is not None and len(list(polygons(tree.geom))) == 1  # the one in the meadow
+    assert tree.geom.intersection(forest).area == 0
+
+
+def test_meadow_and_forest_have_dots_up_to_the_line_between_them_with_no_gap():
+    t, _ = _plate([_fill(1, OPEN, box(10, 10, 50, 90)), _fill(2, FOREST, box(50, 10, 90, 90))])
+    dots = unary_union([lyr.geom for lyr in t.layers if lyr.role == "texture" and lyr.on in ("open_land", "forest")])
+    seam = _on_plate(t, LineString([(50, 20), (50, 80)]))
+    sx = seam.coords[0][0]
+    (_, y0, _, y1) = seam.bounds
+    for k in range(int((y1 - y0) / 1.6)):  # every stretch of one pitch along the line has dots
+        y = y0 + 1.6 * k
+        assert dots.intersects(box(sx - 1.6, y, sx + 1.6, y + 1.6)), y
+
+
+def test_obstacles_have_crossed_ridges_one_line_wide_and_a_node_where_they_cross():
+    cfg = load_config()
+    tex = cfg.texture("forbidden")
+    assert (tex.kind, tex.size_mm, tex.pitch_mm, tex.node_mm, tex.edge) == ("crosshatch", 0.45, 2.0, 1.0, "sharp")
+    area = box(0, 0, 20, 12)
+    g = texture_geometry(area, tex, (0.0, 0.0), 0.0, to_edge=True, min_mm=cfg.printer.least(tex.kind))
+    nodes = g.buffer(-0.4)  # a ridge 0.45 wide is gone, a node 1 mm across stays
+    assert 30 < len(list(polygons(nodes))) < 80  # about one every 2 x 2 mm, turned by 45 degrees: 20 x 12 / 4
+    plain = texture_geometry(area, replace(tex, node_mm=0.0), (0.0, 0.0), 0.0, to_edge=True, min_mm=0.45)
+    assert plain.buffer(-0.35).is_empty
+    plants = cfg.texture("forbidden_plants")
+    assert (plants.size_mm, plants.edge, plants.node_mm) == (1.2, "round", 0.0)  # what grows: wider and round
+
+
+def test_portici_have_ridges_0_8_wide_and_0_8_apart_at_least_0_4_high():
+    cfg = load_config()
+    tex = cfg.texture("canopy")
+    assert (tex.kind, tex.size_mm, tex.pitch_mm, tex.edge) == ("concentric", 0.8, 1.6, "round")
+    assert tex.height_mm >= 0.4 and cfg.classes["canopy"].height_mm == tex.height_mm == 0.48
+    strip = box(0, 0, 40, 2.4)  # a narrow portico still gets a ridge
+    assert not texture_geometry(strip, tex, (0, 0), 0.0, to_edge=True, min_mm=cfg.printer.least(tex.kind)).is_empty
+
+
+# ----------------------------------------------------------------------------- symbols
+
+
+def test_a_hedge_is_a_row_of_small_domes_that_touch():
+    line = LineString([(10, 50), (70, 50)])
+    t, cfg = _plate([Primitive(1, "stroke", HEDGE, line.buffer(0.5), 60 * PT_TO_MM, 1.0 * PT_TO_MM, lines=[line])])
+    hedge = _layer(t, "hedge", "object")
+    tc = cfg.classes["hedge"]
+    assert tc.feel == "beads" and hedge is not None and hedge.profile == "beads"
+    assert len(hedge.points) == pytest.approx(60 / tc.pitch_mm, abs=2)
+    gaps = [math.dist(a, b) for a, b in zip(hedge.points, hedge.points[1:])]
+    assert max(gaps) <= tc.size_mm  # they touch: no hole that feels like a way through
+    assert hedge.height_mm == 1.2
+
+
+def test_a_fountain_ring_has_notches_across_it():
+    cfg = load_config()
+    tc = cfg.classes["fountain"]
+    assert (tc.size_mm, tc.notches, tc.notch_mm) == (5.0, 8, 0.8)  # "magari leggermente più piccola"
+    ring = Point(0, 0).buffer(2.5, 32).difference(Point(0, 0).buffer(1.3, 32))
+    cuts = notches(ring, tc).intersection(ring)
+    assert len(list(polygons(cuts))) == 8
+    assert all(abs(p.centroid.x) > 0.1 for p in polygons(cuts))  # none on the north-south line
+
+
+def test_a_boulder_is_a_pentagon():
+    cfg = load_config()
+    assert cfg.classes["boulder"].shape == "pentagon" and cfg.classes["boulder"].size_mm == 4.0
+    p = standard_symbol("pentagon", 10, 10, 4.0, 0.8)
+    assert len(p.exterior.coords) == 6 and p.area == pytest.approx(5 / 2 * 2**2 * math.sin(2 * math.pi / 5))
+
+
+def test_north_is_a_compass_rose_with_an_open_arrowhead_and_a_braille_n():
+    t, cfg = _plate([_fill(1, OPEN, box(10, 10, 90, 90))])
+    assert cfg.features.north_style == "rose"
+    north = _layer(t, "north", "north")
+    x0, y0, x1, y1 = north.geom.bounds
+    assert x1 - x0 == pytest.approx(ROSE_MM, abs=0.1) and y1 - y0 == pytest.approx(ROSE_MM, abs=0.1)
+    rose = north_rose(0, 0)
+    assert rose.area < 0.2 * ROSE_MM * ROSE_MM  # lines, never a filled figure
+    braille = _layer(t, "braille", "braille")
+    near = [p for p in polygons(braille.geom) if x1 < p.centroid.x < x1 + 8 and p.centroid.y > y1 - 8]
+    assert len(near) == 4  # n: dots 1, 3, 4, 5
+
+
+def test_the_scale_bar_is_4_cm_in_four_parts():
+    for settings in ((), ("simple",)):
+        cfg = load_config(settings=settings)
+        bar = scale_bar(cfg, 150, 1.0)  # 1:1000, 1 m on the ground per mm
+        assert (bar.metres, bar.length_mm, bar.divisions) == (40, 40, 4)
+        shape, _ = scale_bar_shapes(bar, cfg, 0, 20)
+        x0 = cfg.scale_bar.width_mm / 2
+        reach = [shape.intersection(LineString([(x0 + 10 * k, 0), (x0 + 10 * k, 30)])).length for k in range(5)]
+        assert reach[0] == pytest.approx(reach[2]) and reach[2] == pytest.approx(reach[4])  # long at the ends and in the
+        assert reach[1] == pytest.approx(reach[3]) and reach[3] < reach[2] - 0.5            # middle, short between
+
+
+def test_a_low_line_marks_where_the_map_meets_the_margins():
+    t, cfg = _plate([_fill(1, OPEN, box(10, 10, 90, 90))])
+    assert cfg.features.map_edge == "margins"
+    edge = _layer(t, "map edge", "edge")
+    _, my0, _, my1 = t.map_box
+    assert edge is not None and edge.height_mm == cfg.window_edge_height_mm
+    for p in polygons(edge.geom):  # outside the map, along its top or bottom edge
+        b = p.bounds
+        assert b[1] >= my1 - 0.011 or b[3] <= my0 + 0.011  # reaching 0.01 into it, so the file is closed there
+        assert b[3] - b[1] == pytest.approx(cfg.window_edge_mm, abs=0.011)
+
+
+def test_the_legend_has_only_what_can_be_found_on_the_plate():
+    t, cfg = _plate([_fill(1, OPEN, box(10, 10, 90, 60)), _fill(2, WATER, box(20, 70, 22, 72)),
+                     _fill(3, FOREST, box(60, 70, 64, 74))])
+    assert cfg.legend_min_area_mm2 == 9
+    found = classes_in_model(t, cfg)
+    assert "open_land" in found and "forest" in found  # 4 x 4 mm
+    assert "water" not in found  # 2 x 2 mm: "non mettere mai nella legenda cose che non sono presenti"
+
+
+def test_the_letter_i_is_one_stroke_with_no_bars():
+    cfg = load_config()
+    assert cfg.letters.style == "plain"
+    plain = letters._glyph("I", 10, 1.2, "plain")
+    x0, _, x1, _ = plain.bounds
+    assert x1 - x0 == pytest.approx(1.2, abs=0.05) and len(list(polygons(plain))) == 1
+    lve = letters._glyph("I", 10, 1.2, "lve")
+    assert lve.bounds[2] - lve.bounds[0] > 3  # the bars of Verdana
+
+
+# ----------------------------------------------------------------------------- a build: notes and the Adjust page
+
+
+@pytest.fixture(scope="module")
+def other_printer(tmp_path_factory):
+    out = tmp_path_factory.mktemp("printer")
+    i18n.set_language("it")
+    build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=out, validate=False,
+                       overrides=("print.nozzle_mm=0.5",)))
+    return out
+
+
+def test_build_notes_say_the_printer_and_what_was_fitted_to_it(other_printer):
+    notes = (other_printer / "build_notes.txt").read_text(encoding="utf-8")
+    assert "fatta per un ugello da 0,5 mm e strati da 0,12 mm" in notes
+    assert "Adattato a questa stampante" in notes and "- texture.dots: size_mm 0.8 -> 1 mm" in notes
+
+
+def test_the_adjust_page_has_nozzle_and_layer_at_the_top(other_printer):
+    html = (other_printer / "tuner.html").read_text(encoding="utf-8")
+    assert re.search(r'"printer":\{"nozzle_mm":0\.5,"layer_mm":0\.12\}', html)
+    assert html.index('id="nozzle"') < html.index('id="fTextures"')  # before the other choices
+    assert "[print]" in html and "nozzle_mm = ${state.printer.nozzle}" in html  # into the settings it saves
