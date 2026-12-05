@@ -23,7 +23,7 @@ AREA = unary_union([box(0, 0, 30, 20), TAIL])
 def test_obstacles_have_crossed_ridges():
     for settings in (("simple",), ()):
         tex = load_config(settings=settings).texture("forbidden")
-        assert (tex.kind, tex.pitch_mm, tex.size_mm, tex.height_mm) == ("crosshatch", 2.5, 0.8, 0.4)
+        assert (tex.kind, tex.pitch_mm, tex.size_mm, tex.height_mm) == ("crosshatch", 1.5, 0.5, 0.4)  # thinner, closer: 4 December
 
 
 def test_a_tail_too_narrow_for_the_pattern_is_smooth_not_a_hole():

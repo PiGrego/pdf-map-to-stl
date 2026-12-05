@@ -71,7 +71,8 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
         lines.append(t("describe.not_walls", n=edges))
     rings = sum(1 for c in items if c.isom.endswith(RING_NOTE))
     if rings:
-        lines.append(t("describe.rings", n=rings, mm=num(cfg.recognition.fill_rings_max_mm)))
+        basins = any(lyr.cls == cfg.recognition.fill_rings_symbol for lyr in tm.layers)
+        lines.append(t("describe.basins" if basins else "describe.rings", n=rings, mm=num(cfg.recognition.fill_rings_max_mm)))
     lines.append(t("describe.grouped"))
     for cls in sorted(symbols, key=lambda c: (cfg.classes[c].role, c)):
         if cls not in shown:
@@ -366,37 +367,52 @@ def short_text(tm: TactileModel, cfg: Config) -> str:
 
 
 BLOCKS = {"building", "forbidden", "barrier"}  # what nobody walks through
+LARGE_DOT_MM = 1.2  # dots at least this wide are "large" in the short text (the forest's, against the meadow's)
+
+
+def on_the_street(cfg: Config, cls: str, pattern) -> bool:
+    """Ground whose pattern stands on the street (the portici: low ridges on flat ground). Its
+    level is the street's: it is told apart by its pattern, not by its height."""
+    tc = cfg.classes[cls]
+    return (tc.role == "terrain" and tc.height_mm > 0 and pattern is not None and cfg.heights_include_texture
+            and tc.height_mm <= pattern.height_mm)
 
 
 def short_legend(tm: TactileModel, cfg: Config) -> list[str]:
     """One line for each thing on the plate: how high it is next to the others, in a word, and
-    how it feels. From the lowest to the highest; then lines and points, then hollows."""
+    how it feels. From the lowest to the highest; then lines and points, then hollows. Then,
+    when everything above some level is something nobody walks through, a line that says so."""
     flat, raised, rest = [], [], []
     classes = classes_in_model(tm, cfg)
-    heights = sorted({cfg.classes[c].height_mm for c in classes if cfg.classes[c].role == "terrain" and cfg.classes[c].height_mm > 0})
+    patterns = {c: shown_pattern(cfg, c, tm.textures) for c in classes}
+    ground = [c for c in classes if cfg.classes[c].role == "terrain" and cfg.classes[c].height_mm > 0
+              and not on_the_street(cfg, c, patterns[c])]
+    heights = sorted({cfg.classes[c].height_mm for c in ground})
     names = {1: ["raised"], 2: ["low", "high"]}.get(len(heights), ["low", *["middle"] * (len(heights) - 2), "high"])
     level = dict(zip(heights, names))
     for cls in classes:
-        tc, pattern = cfg.classes[cls], shown_pattern(cfg, cls, tm.textures)
+        tc, pattern = cfg.classes[cls], patterns[cls]
         slanted = "_slanted" if pattern and pattern.kind == "lines" and pattern.angle_deg % 90 else ""
-        surface = t(f"short.{pattern.kind}{slanted}") if pattern else t("short.smooth")
+        large = "_large" if pattern and pattern.kind == "dots" and pattern.size_mm >= LARGE_DOT_MM else ""
+        surface = t(f"short.{pattern.kind}{slanted}{large}") if pattern else t("short.smooth")
         if tc.role == "object" and tc.feel:
             rest.append((t(f"short.{tc.feel}"), cls))
         elif tc.role == "object":
             shape = cfg.shape(cls) or ("dot" if tc.shape else "ridge")
             rest.append((t("short.dome" if shape == "dot" and tc.profile == "dome" else f"short.{shape}"), cls))
         elif tc.height_mm < 0:
-            rest.append((t("short.hollow"), cls))
-        elif tc.height_mm == 0:
-            flat.append((t("short.flat"), cls))
+            rest.append((t("short.level", level=t("short.hollow"), surface=surface) if pattern else t("short.hollow"), cls))
+        elif tc.height_mm == 0 or cls not in ground:
+            flat.append((t("short.level", level=t("short.flat"), surface=surface) if pattern else t("short.flat"), cls))
         else:
             raised.append((tc.height_mm, t("short.level", level=t(f"short.{level[tc.height_mm]}"), surface=surface), cls))
     raised.sort(key=lambda r: r[0])
     lines = [t("short.line", feel=feel_, label=cfg.classes[c].legend_label) for feel_, c in
              [*flat, *((f, c) for _, f, c in raised), *rest]]
-    top = {c for c in classes if cfg.classes[c].role == "terrain" and heights and cfg.classes[c].height_mm == heights[-1]}
-    if len(heights) == 2 and top <= BLOCKS:
-        lines.append(t("short.high_blocks"))
+    at = {h: {c for c in ground if cfg.classes[c].height_mm == h} for h in heights}
+    if len(heights) >= 2 and at[heights[-1]] <= BLOCKS:
+        between = set().union(*(at[h] for h in heights[1:-1]))
+        lines.append(t("short.middle_high_blocks" if between and between <= BLOCKS else "short.high_blocks"))
     return lines
 
 

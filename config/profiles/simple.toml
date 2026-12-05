@@ -1,5 +1,5 @@
 # Profile: the simple plate. Streets, buildings, obstacles, portici, green, trees and water; nothing else.
-# Two heights: what is high (1.2 mm) is not a way through.
+# Low (green, 0.6 mm), in between (obstacles, 1.2) and high (buildings, 1.8): what is higher than the green is no way through.
 # "Imagine being blind: do you need that much information?" (30 November 2026)
 # Use with: pdf-map-to-stl build MAP.pdf --settings simple, or "Simple" in the app.
 
@@ -7,8 +7,10 @@
 title_scale = false
 
 [features]
-scale_bar = false
 north_style = "line"
+
+[scale_bar]
+max_length_mm = 20  # a small bar, a couple of centimetres: the size of what one feels (4 December 2026)
 
 [description]
 style = "short"
@@ -29,14 +31,10 @@ enabled = false
 [class.open_land]
 label = { it = "verde", en = "green" }
 
-[class.forest]
-same_as = "open_land"
+# Forest is a class of its own, with large dots: told apart from the meadow (5 December 2026; joined to it before)
 
 [class.forbidden]
 label = { it = "ostacolo", en = "obstacle" }
 
 [class.barrier]
 same_as = "forbidden"
-
-[class.water]
-texture = "none"

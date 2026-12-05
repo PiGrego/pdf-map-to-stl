@@ -226,7 +226,8 @@ class AppState:
         details = dest / i18n.t("app.export_details")
         details.mkdir(parents=True, exist_ok=True)
         for item in job.out.iterdir():
-            target = (dest if item.name in EXPORT_TOP else details) / item.name
+            top = item.name in EXPORT_TOP or item.name in ("model_1.stl", "model_2.stl")  # a plate cut in two halves
+            target = (dest if top else details) / item.name
             if item.is_dir():
                 shutil.copytree(item, target, dirs_exist_ok=True)
             else:

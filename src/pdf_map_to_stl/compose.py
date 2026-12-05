@@ -48,6 +48,9 @@ class MapModel:
     background_class: str
     discs: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # filled rings: (class, shape in PDF points)
     outlines: dict = field(default_factory=dict)  # thin lines that are not walls (outlines.py)
+    fountains: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # rings shown as recognition.fill_rings_symbol
+    lines: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # ground drawn as a line (generalize.no_texture_on_lines)
+    outline_lines: list = field(default_factory=list)  # centrelines of the thin black outlines, PDF points (generalize.blend_frame)
 
 
 def _luminance(rgb: tuple[int, int, int]) -> float:
@@ -347,11 +350,18 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
     terrain = visible_terrain(items, scene.area, background_class)
     items, outlines = not_walls(items, terrain, scene, cfg, classify)  # lines do not change the terrain
     items = _cliff_tags(items, cfg)
-    discs = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
-    discs += _stairs_ground(items, cfg, scene.area)
+    rings = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
+    symbol = cfg.recognition.fill_rings_symbol
+    basins = bool(symbol) and cfg.classes[symbol].enabled and bool(cfg.shape(symbol))
+    discs = ([] if basins else rings) + _stairs_ground(items, cfg, scene.area)
+    lines = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items
+             if c.role == "terrain" and c.prim.kind == "stroke" and c.cls in cfg.generalize.no_texture_on_lines
+             and not c.isom.endswith(RING_NOTE)]
     objects: dict[str, list[Primitive]] = defaultdict(list)
     for c in items:
         if c.role == "object":
             objects[c.cls].append(c.prim)
     return MapModel(scene, items, terrain, dict(objects), background_class,
-                    [(cls, g) for cls, g in discs if not g.is_empty], outlines)
+                    [(cls, g) for cls, g in discs if not g.is_empty], outlines,
+                    [(cls, g) for cls, g in rings if basins and not g.is_empty], [(cls, g) for cls, g in lines if not g.is_empty],
+                    [ln for c in items if c.cls == "outline" and c.prim.kind == "stroke" for ln in c.prim.lines])
