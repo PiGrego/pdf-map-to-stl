@@ -449,6 +449,7 @@ class AppRules:
     keep_builds: int = 5  # builds kept in work_dir for each map; older ones are deleted
     validate: bool = True  # compare each build with the PDF (a few seconds more; warns about odd maps)
     open_folder: bool = True  # after Export, open the folder in the file explorer
+    centre_from_name: bool = True  # a coordinate at the end of the PDF's name fills in "Middle of the map"
 
 
 @dataclass(frozen=True)
@@ -480,6 +481,7 @@ class Output:
     title_skip: tuple = ("orienteering", "orientamento", "map", "mappa", "carta", "cartina", "sample", "esempio", "pdf", "stampa", "print", "scan")  # "auto": words left out
     map_scale: float = 0.0  # e.g. 5000 for 1:5000; 0 = unknown (read it from the page if allowed)
     read_map_scale: bool = True  # look for "1:5000" printed on the page when map_scale is 0
+    scale_from_name: bool = True  # ...but first in the file name: "1-5000" ("Navile 1-5000.pdf")
     legend_max_height_mm: float = 200.0
     max_triangles: int = 1_000_000  # the plate's STL has at most this many triangles: above, a coarser definition; 0 = no limit
     split_over_max: bool = True  # ...and if even the coarsest has more, the plate is cut in two halves (model_1.stl, model_2.stl)
@@ -516,6 +518,7 @@ class Config:
     title_skip: tuple = ()
     map_scale: float = 0.0
     read_map_scale: bool = True
+    scale_from_name: bool = True
     north_height_mm: float = 1.0
     window_edge_mm: float = 1.5
     window_edge_height_mm: float = 1.0
@@ -784,6 +787,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         title_skip=tuple(str(w).lower() for w in out.title_skip),
         map_scale=float(out.map_scale),
         read_map_scale=bool(out.read_map_scale),
+        scale_from_name=bool(out.scale_from_name),
         north_height_mm=float(out.north_height_mm),
         window_edge_mm=float(out.window_edge_mm),
         window_edge_height_mm=float(out.window_edge_height_mm),
@@ -1045,7 +1049,8 @@ def settings_dict(cfg: Config) -> dict:
             "orientation_corner_mm": cfg.orientation_corner_mm, "title": cfg.title, "title_scale": cfg.title_scale,
             "title_skip": list(cfg.title_skip),
             "map_scale": cfg.map_scale,
-            "read_map_scale": cfg.read_map_scale, "legend_max_height_mm": cfg.legend_max_height_mm,
+            "read_map_scale": cfg.read_map_scale, "scale_from_name": cfg.scale_from_name,
+            "legend_max_height_mm": cfg.legend_max_height_mm,
             "max_triangles": cfg.max_triangles, "split_over_max": cfg.split_over_max,
         },
         "size": asdict(cfg.size),

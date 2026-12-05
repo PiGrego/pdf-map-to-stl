@@ -236,7 +236,7 @@ textures and shapes on a 3D view (or in a plain form) and saves `settings.toml`;
 ## Tests
 
 `pytest` runs unit tests (geometry, Braille, generalisation, tactile checks, parts,
-legend) and end-to-end checks on `samples/orienteering-map-sample-Navile.pdf`, a real
+legend) and end-to-end checks on `samples/Navile 1-5000 44.53571, 11.34964.pdf`, a real
 sprint map, on a 50 x 37 mm window of it (`tests/sample_map.py`), mostly at a fixed
 120 mm print width so they stay fast; `tests/test_size.py` checks the suggested size.
 `tests/test_robustness.py` covers inputs and outputs that once failed silently: STL files

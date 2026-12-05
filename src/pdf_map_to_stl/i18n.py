@@ -81,6 +81,14 @@ def t(key: str, **values) -> str:
     return text.format(**values) if values else text
 
 
+def version_text() -> str:
+    """"Versione del programma: 0.3.0, del 5 dicembre 2026.": which version made a plate, for
+    whoever reports a problem (the foot of the app's first page, build_notes.txt)."""
+    from . import __date__, __version__
+    year, month, day = (int(p) for p in __date__.split("-"))
+    return t("version.line", version=__version__, day=day, month=t(f"version.month_{month}"), year=year)
+
+
 def num(x: float, spec: str = "g") -> str:
     """A number written as the current language writes it (2,5 in Italian, 2.5 in English)."""
     s = format(x, spec)

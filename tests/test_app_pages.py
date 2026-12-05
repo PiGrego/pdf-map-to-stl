@@ -13,6 +13,7 @@ from dataclasses import replace
 import pytest
 from sample_map import NAVILE, ROOT
 
+from pdf_map_to_stl import __version__
 from pdf_map_to_stl.app import make_server
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.pick import write_picker
@@ -197,6 +198,7 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
 
 def test_the_plate_can_be_written_in_letters(context, app_url):
     p = _open(context, app_url)
+    p.get_by_label("Semplice").check()  # the detailed plate's 30 mm margins hold the letters too
     assert p.get_by_role("radio", name="Braille", exact=True).is_checked()  # as it was
     fixed = p.evaluate("() => fixedSize().mapH")
     p.get_by_role("radio", name="Braille", exact=True).focus()
@@ -213,6 +215,7 @@ def test_the_plate_can_be_written_in_letters(context, app_url):
 
 def test_build_preview_adjust_and_update(context, app_url):
     p = _open(context, app_url)
+    p.get_by_label("Semplice").check()  # the first choice until 5 December 2026: the detailed one comes after
     p.click("#more > summary")
     _small(p)
     p.click("#more > summary")
@@ -237,10 +240,10 @@ def test_build_preview_adjust_and_update(context, app_url):
     first_pattern = next(i for i, n in enumerate(names) if n.startswith("Regola motivo e bordo: "))
     fields, patterns = names[:first_pattern], names[first_pattern:names.index("Aggiorna")]
     assert all(", altezza in millimetri" in n or n.endswith((", texture", ", forma")) for n in fields)
-    assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 14
+    assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 18  # 9 layers: forest and fountain their own since 5 December 2026
     assert all(n.startswith("Regola motivo e bordo: ") for n in patterns)  # at hand, not in "Other"
     after = names[names.index("Aggiorna") + 1:]
-    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 34  # it was 76
+    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 38  # it was 76; 4 more for forest and fountain
     assert not [n for n in names if "3D view" in n]  # nothing in another language
     assert q.locator("#quick #appStatus").count() == 1 and q.locator("#fTextures").is_hidden() and q.locator("#download").is_hidden()
     green = q.get_by_label("verde, texture")
@@ -279,6 +282,20 @@ def test_save_the_files_says_where(context, app_url):
     assert asked[0] == {"job": p.evaluate("() => built")}
     p.get_by_role("button", name="Salva i file").click()
     p.wait_for_function("() => document.getElementById('saveStatus').textContent.startsWith('Non salvata')")
+
+
+def test_the_simple_plate_keeps_its_small_scale_bar_and_the_page_says_its_version(context, app_url):
+    p = _open(context, app_url)
+    assert p.locator("#more #version").text_content() == f"Versione del programma: {__version__}, del 5 dicembre 2026."
+    p.get_by_label("Semplice").check()
+    p.click("#more > summary")
+    assert p.locator("#scalebar").is_visible() and p.locator("#scalebar").is_checked()  # off before 5 December 2026
+    assert p.evaluate("() => buildOptions().details.scale_bar")
+    # Saved before then with the simple plate, the bar was off only because the page took it off.
+    p.evaluate("() => restoreState({ mode: 'fixed', preset: 'simple', details: { scalebar: false } })")
+    assert p.locator("#scalebar").is_checked()
+    p.evaluate("() => restoreState({ ...pageState(), details: { scalebar: false } })")  # unticked by hand, now
+    assert not p.locator("#scalebar").is_checked()
 
 
 def test_the_other_options_of_the_adjust_window(context, app_url):

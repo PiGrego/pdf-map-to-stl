@@ -19,17 +19,19 @@ MM = 72 / 25.4
 @pytest.mark.parametrize("stem, name", [
     ("orienteering-map-sample-Navile", "Navile"), ("giardini_margherita_2025", "giardini margherita"),
     ("villa_angeletti", "villa angeletti"), ("Mappa Bologna 20251011", "Bologna"), ("map", "map"), ("2025", "2025"),
-    ("sprint 2", "sprint 2"), ("mappa_di_casa", "di casa")])
+    ("sprint 2", "sprint 2"), ("mappa_di_casa", "di casa"),
+    ("Navile 44.53571, 11.34964", "Navile"), ("Villa_Angeletti_44.5,11.3", "Villa Angeletti")])  # not the coordinate
 def test_a_file_name_becomes_a_short_name(stem, name):
     assert short_name(stem, load_config().title_skip) == name
 
 
 def test_the_words_left_out_are_a_setting():
     cfg = load_config(overrides=('output.title_skip=["navile"]',))
-    assert resolve_title(None, "auto", NAVILE, cfg.title_skip) == "orienteering map sample"
-    assert resolve_title(None, "auto", NAVILE) == "orienteering map sample Navile"  # none: every word
-    assert resolve_title("Parco", "auto", NAVILE, cfg.title_skip) == "Parco"  # a title given is as given
-    assert resolve_title("", "auto", NAVILE, cfg.title_skip) == ""
+    named = Path("orienteering-map-sample-Navile.pdf")  # the sample's name until 5 December 2026
+    assert resolve_title(None, "auto", named, cfg.title_skip) == "orienteering map sample"
+    assert resolve_title(None, "auto", named) == "orienteering map sample Navile"  # none: every word
+    assert resolve_title("Parco", "auto", named, cfg.title_skip) == "Parco"  # a title given is as given
+    assert resolve_title("", "auto", named, cfg.title_skip) == ""
 
 
 def test_the_page_knows_the_name_and_sends_what_is_typed():

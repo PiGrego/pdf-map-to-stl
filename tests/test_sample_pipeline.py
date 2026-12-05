@@ -8,6 +8,7 @@ from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
 
 from pdf_map_to_stl.compose import build_map
 from pdf_map_to_stl.config import load_config
+from pdf_map_to_stl.i18n import version_text
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import load_scene
 
@@ -48,6 +49,7 @@ def test_full_build_is_valid_and_deterministic(tmp_path):
     assert r1["stl"]["status"].endswith("NoError")
     assert r1["validation"]["metrics"]["accuracy"] >= 0.995
     assert r1["validation"]["metrics"]["evaluated_share"] >= 0.75
+    assert version_text() in (tmp_path / "a" / "build_notes.txt").read_text(encoding="utf-8")  # whoever reports says which
     for name in ("model.stl", "legend.stl", "description.txt", "build_notes.txt", "classes.png", "symbols.csv", "layers.svg", "settings_used.toml"):
         assert _sha(tmp_path / "a" / name) == _sha(tmp_path / "b" / name), name
 

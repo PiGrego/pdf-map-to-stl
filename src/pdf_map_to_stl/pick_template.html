@@ -199,6 +199,7 @@
       </div>
       <p id="saveStatus" role="status" aria-live="polite"></p>
     </div>
+    <p id="version" class="hint" hidden></p>
   </main>
 </div>
 <script>
@@ -592,21 +593,20 @@ function setPreset(v) {
   const r = document.querySelector(`input[name=preset][value=${v}]`);
   if (!r) return;
   r.checked = true;
-  $("scalebar").closest("label").hidden = v === "simple";  // the simple plate has no scale bar
-  if (v === "simple") $("scalebar").checked = false;
   update();
 }
 function pageState() {
   return { mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), writing: writing(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
     tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
     slopes: $("slopes").checked, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
-    geo: geo.map(g => ({ x: g.x, y: g.y, text: g.text, me: !!g.me })) };
+    geo: geo.map(g => ({ x: g.x, y: g.y, text: g.text, me: !!g.me })), simpleBar: true };
 }
 function restoreState(st) {
   for (const id of ["mapCentre", "plateName", "plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
   if (st.lang && PAGE.languages[st.lang]) $("lang").value = st.lang;
   $("slopes").checked = !!st.slopes;
   for (const [id, on] of Object.entries(st.details || {})) if ($(id)) $(id).checked = on;
+  if (st.preset === "simple" && !st.simpleBar) $("scalebar").checked = true;  // saved before 5 December 2026, when the page took it off
   geo = (st.geo || []).map(g => ({ x: g.x, y: g.y, text: g.text || "", me: !!g.me }));
   $("mePlace").value = (geo.find(g => g.me) || { text: "" }).text;  // the area is theirs, so say whose place it is
   geoRows();
@@ -738,10 +738,12 @@ if (APP) {
   $("appBar").hidden = $("presetBox").hidden = $("writingBox").hidden = $("coordBox").hidden = false;
   document.querySelectorAll("input[name=writing]").forEach(r => r.addEventListener("change", () => update()));
   document.querySelectorAll("input[name=preset]").forEach(r => r.addEventListener("change", () => {
-    if (r.value === "detailed") $("scalebar").checked = true;
     setPreset(r.value);
   }));
   $("cmdSection").hidden = true;
+  if (APP.version) {  // at the end of "Other options", out of the way: who reports a problem says it
+    $("version").textContent = APP.version; $("version").hidden = false; $("more").append($("version"));
+  }
   $("buildSection").hidden = false;
   for (const m of APP.maps) {
     const o = document.createElement("option"); o.value = m.id; o.textContent = m.name; o.selected = m.id === APP.map;
@@ -767,6 +769,7 @@ if (APP) {
   $("plateName").placeholder = PAGE.name;
   $("plateName").addEventListener("input", () => stale());
   if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "detailed"); setWriting(APP.start_writing); }
+  if (APP.map_centre && !$("mapCentre").value.trim()) $("mapCentre").value = APP.map_centre;  // it came in the map's name
   $("buildBtn").addEventListener("click", async () => {
     const status = $("buildStatus"), btn = $("buildBtn");
     if (btn.getAttribute("aria-disabled") === "true") return;  // the focus stays here, unlike with "disabled"

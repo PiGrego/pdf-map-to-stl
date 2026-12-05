@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pdf-map-to-stl"
-version = "0.2.0"
+dynamic = ["version"]  # from src/pdf_map_to_stl/__init__.py, with its date
 description = "Conversion of vector orienteering maps into tactile maps for 3D printing, developed by BrailleFly and Corifea."
 requires-python = ">=3.11"
 dependencies = [
@@ -25,6 +25,9 @@ dev = [
 
 [project.scripts]
 pdf-map-to-stl = "pdf_map_to_stl.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "pdf_map_to_stl.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

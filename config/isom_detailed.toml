@@ -6,7 +6,7 @@
 # All sizes are millimetres: on the PDF page for symbol rules, on the printed model
 # for [output] and [class.*].
 #
-# The symbol rules below are calibrated on samples/orienteering-map-sample-Navile.pdf
+# The symbol rules below are calibrated on samples/Navile 1-5000 44.53571, 11.34964.pdf
 # (a sprint map exported from OCAD). Symbol codes follow ISOM 2000 / ISSprOM; codes marked "?" are guesses
 # that still need checking against the map legend.
 
