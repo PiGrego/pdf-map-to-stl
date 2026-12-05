@@ -184,11 +184,11 @@ def _small(p):
 def test_one_page_with_the_few_things_that_matter(context, app_url):
     p = _open(context, app_url)
     assert not p.locator("#cmdSection").is_visible()
-    assert [t.split(" ")[0] for t in _tabs(p)] == ["Mappa", "Semplice", "Braille", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
+    assert [t.split(" ")[0] for t in _tabs(p)] == ["Mappa", "Dettagliata", "Braille", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
     words = p.evaluate("() => document.body.innerText.trim().split(/\\s+/).length")
     assert words < 30, words  # it was 94
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
-    assert p.evaluate("() => buildOptions().preset") == "simple" and p.evaluate("() => mode") == "fixed"
+    assert p.evaluate("() => buildOptions().preset") == "detailed" and p.evaluate("() => mode") == "fixed"
     assert p.locator("#resultBox").is_hidden() and p.locator("#preview").is_hidden()
     p.click("#more > summary")  # everything else is still there
     for i in ("shapeBox", "fixedBox", "detailsBox", "addGeo", "lang", "slopes"):
@@ -346,7 +346,7 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     _build(p)
     q = _adjust(context, p)
     simple = {c["class"]: c for c in q.evaluate("() => CLASSES")}
-    assert simple["forest"]["same_as"] == "open_land" and simple["building"]["height_mm"] == 1.2  # not the 1.65 of the other
+    assert simple["barrier"]["same_as"] == "forbidden" and simple["building"]["height_mm"] == 1.8  # not the 1.65 of the other
     assert all(c["border_mm"] != 1.2 for c in simple.values())
 
 

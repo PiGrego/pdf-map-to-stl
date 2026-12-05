@@ -1,6 +1,8 @@
 """Fountains and wells are small closed blue rings on the map. Taken as drawn they were a
 moat around white forest, 1.2 mm high, and the ground around grew into them (30 November
-2026: "la fontana del Navile viene sempre non pulita"). They are full discs of water."""
+2026: "la fontana del Navile viene sempre non pulita"). They were full discs of water; a hollow
+disc "non funziona" (3 December), so since 5 December a fountain is a little basin: a raised ring
+around a hollow as deep as the water ("la proposta che hai fatto della fontanella va bene")."""
 
 import csv
 
@@ -10,8 +12,10 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 from pdf_map_to_stl.compose import RING_NOTE, Classified, _filled_rings, build_map
 from pdf_map_to_stl.config import load_config
+from pdf_map_to_stl.describe import short_legend
 from pdf_map_to_stl.geometry import polygons
-from pdf_map_to_stl.model3d import Layer, _keep_discs, _map_layers, build_layers
+from pdf_map_to_stl.legend import build_legend, classes_in_model, feel
+from pdf_map_to_stl.model3d import Layer, _keep_discs, _map_layers, basin, build_layers
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import PT_TO_MM, Primitive, load_scene
 
@@ -34,8 +38,47 @@ def _water(t):
     return next(lyr for lyr in t.layers if lyr.cls == "water" and lyr.role == "terrain").geom
 
 
-def test_the_fountain_of_the_navile_is_one_clean_disc():
+def test_the_fountain_of_the_navile_is_a_little_basin():
     t = _layers(_around())
+    (hollow,) = polygons(_water(t))
+    rim = next(lyr for lyr in t.layers if lyr.cls == "fountain")
+    assert rim.role == "object" and rim.height_mm == 1.2
+    assert hollow.area == pytest.approx(3.14159 * 1.8**2, rel=0.02)  # 6 mm across, a rim 1.2 mm wide
+    assert rim.geom.area == pytest.approx(3.14159 * (3.0**2 - 1.8**2), rel=0.02)
+    assert rim.geom.intersection(hollow).area < 0.01
+    for lyr in t.layers:  # nothing in the hollow: no ground, no pattern, no tree
+        if lyr.cls != "water" and lyr.role in ("terrain", "object", "texture"):
+            assert lyr.geom.intersection(hollow.buffer(-0.05)).area < 0.01, lyr.cls
+
+
+def test_the_basin_is_in_the_legend_and_the_short_text_and_water_only_there_is_not():
+    t = _layers(_around(), "description.style=short")
+    cfg = load_config(settings=("simple",))
+    assert "fountain" in classes_in_model(t, cfg) and "water" not in classes_in_model(t, cfg)
+    assert "Anello con il centro incavato: fontanella." in short_legend(t, cfg)
+    assert feel(cfg, "fountain") == "un anello di 6 mm, alto 1,2 mm, intorno a un incavo profondo 0,6 mm"
+    legend = build_legend(["fountain"], cfg)
+    hollow = next(lyr for lyr in legend.layers if lyr.cls == "water")  # the sample has its hollow
+    assert hollow.height_mm == -0.6 and hollow.geom.area == pytest.approx(3.14159 * 1.8**2, rel=0.03)
+
+
+def test_a_larger_ring_keeps_its_size():
+    rim, hollow = basin(Point(0, 0).buffer(4.0), 6.0, 1.2)
+    assert hollow.area == pytest.approx(3.14159 * 2.8**2, rel=0.02) and rim.bounds[2] == pytest.approx(4.0, abs=0.01)
+
+
+def test_the_fountain_can_still_be_a_hollow_disc_and_the_symbol_is_checked():
+    t = _layers(_around(), "recognition.fill_rings_symbol=")  # as before 5 December 2026
+    assert not any(lyr.cls == "fountain" for lyr in t.layers)
+    (disc,) = polygons(_water(t))
+    assert disc.area == pytest.approx(3.14159 * 3.0**2, rel=0.02)
+    for wrong in ("recognition.fill_rings_symbol=tree", "recognition.fill_rings_symbol=nothing", "class.fountain.size_mm=2"):
+        with pytest.raises(ValueError, match="fill_rings_symbol"):
+            load_config(overrides=(wrong,))
+
+
+def test_the_fountain_of_the_navile_was_one_clean_disc():
+    t = _layers(_around(), "recognition.fill_rings_symbol=")
     (disc,) = polygons(_water(t))
     assert not disc.interiors and disc.area == pytest.approx(3.14159 * 3.0**2, rel=0.02)  # 1.2 mm on the page, 1:1000
     assert disc.area > 0.97 * disc.convex_hull.area
@@ -56,7 +99,7 @@ def test_a_fountain_cut_by_the_window_is_filled_up_to_the_edge():
     crop = (x, FOUNTAIN[1] - 6, x + 12, FOUNTAIN[3] + 6)  # the window starts in its middle
     cfg = load_config()
     m = build_map(load_scene(NAVILE, 0, crop, cfg.smoothing.curve_step_mm), cfg)
-    (disc,) = [g for cls, g in m.discs if cls == "water" and g.area * PT_TO_MM**2 > 0.3]
+    (disc,) = [g for cls, g in m.fountains if cls == "water" and g.area * PT_TO_MM**2 > 0.3]
     assert m.scene.area.buffer(1e-6).contains(disc)
     assert disc.area * PT_TO_MM**2 == pytest.approx(3.14159 * 0.6**2 / 2, rel=0.1)
 

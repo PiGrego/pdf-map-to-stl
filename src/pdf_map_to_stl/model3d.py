@@ -26,6 +26,7 @@ from __future__ import annotations
 import math
 import re
 import struct
+from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -181,7 +182,7 @@ def scale_bar(cfg: Config, room_mm: float, metres_per_mm: float | None) -> Scale
         label = f"{metres / 1000:g} km" if metres >= 1000 else f"{metres:g} m"
         label_w = (len(braille.to_cells(label)) * cfg.braille.cell_spacing_mm if cfg.letters.braille
                    else letters.width_mm(label, cfg.letters))
-        if length > sb.max_length_mm or sb.width_mm + length + BAR_GAP_MM + label_w > room_mm:
+        if length > sb.max_length_mm + 1e-6 or sb.width_mm + length + BAR_GAP_MM + label_w > room_mm + 1e-6:
             continue
         if length < sb.min_length_mm:
             return None
@@ -235,7 +236,8 @@ class Margins:
     geo_lines: list[str]
     geo_x: float  # where the coordinates start, right of the bottom north symbol
     bar: ScaleBar | None = None  # the scale bar
-    bar_where: str = ""  # "top": under the title; "bottom": beside the bottom-left north symbol
+    bar_where: str = ""  # "beside": on the title's line; "top": under the title; "bottom": beside the bottom-left
+    # north symbol; "under_coordinates": under the coordinates, at the bottom left
     bar_x: float = 0.0  # left edge of the bar's band
     bar_y: float = 0.0  # top edge of the band: down from the plate's top ("top"), up from its bottom ("bottom")
     qr: dict | None = None  # the QR code of point 1, bottom right: link, matrix, x, block, side, label_x, down
@@ -311,20 +313,36 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
         geo_h = let.block_height_mm(len(geo_letters))
     if qr:
         qr["down"] = geo_h + BAR_GAP_MM if below and geo_lines else 0.0  # from the top of the bottom margin
-    # The scale bar, where the plate does not have to grow for it: under the title, beside
-    # the top-right north symbol; under a long title, beside the bottom-left north symbol
-    # (if no coordinates are there); else under the title, in a taller top margin.
+    # The scale bar, where the plate does not have to grow for it: under the title, beside the
+    # top-right north symbol; else on the title's line, after it, or under the coordinates, at
+    # the bottom left, when the same bar fits there; under a long title, beside the bottom-left
+    # north symbol (if no coordinates are there); else under the title, in a taller top margin.
     bar = scale_bar(cfg, room, metres_per_mm) if cfg.features.scale_bar and region is None else None
     band_h = max(cfg.scale_bar.tick_mm, _label_height(cfg))
     under_title = title_h + (BAR_GAP_MM if title_h else 0.0) + band_h
-    where = ""
-    if bar:
-        where = "bottom" if second and not geo_h and under_title > NORTH_H_MM else "top"
-    left_h = under_title if where == "top" else title_h
-    top = 2 * EDGE_PAD_MM + line_h + max(left_h, north_h if north else 0.0) if (title_h or north or where) else 0.0
+    where, beside_x, row_h = "", 0.0, 0.0
+    if bar and (lines or letter_lines) and under_title > (north_h if north else 0.0):
+        beside = bool(letter_lines) and not letter_down  # the letters on the Braille's line, or alone
+        beside_x = (letter_x + letters.width_mm(letter_lines[0], let) if beside
+                    else EDGE_PAD_MM + braille.width_mm(lines[0], spec)) + LETTERS_GAP_MM
+        row_h = max(spec.cell_height_mm if lines else 0.0, let.height_mm if beside else 0.0)
+        there = scale_bar(cfg, EDGE_PAD_MM + room - beside_x, metres_per_mm)
+        where = "beside" if there is not None and there.metres == bar.metres else ""
     qr_h = qr["down"] + qr["block"] if qr else 0.0
+    under_geo = geo_h + BAR_GAP_MM + band_h if geo_h else 0.0
+    if bar and not where and under_title > (north_h if north else 0.0) and geo_h and not below             and under_geo <= max(NORTH_H_MM if second else 0.0, qr_h):
+        there = scale_bar(cfg, (qr["label_x"] - BAR_GAP_MM if qr else w - EDGE_PAD_MM) - geo_x, metres_per_mm)
+        where = "under_coordinates" if there is not None and there.metres == bar.metres else ""
+    if bar and not where:
+        where = "bottom" if second and not geo_h and under_title > NORTH_H_MM else "top"
+    left_h = under_title if where == "top" else max(title_h, band_h) if where == "beside" else title_h
+    top = 2 * EDGE_PAD_MM + line_h + max(left_h, north_h if north else 0.0) if (title_h or north or where) else 0.0
     bottom = 2 * EDGE_PAD_MM + max(NORTH_H_MM if second else 0.0, geo_h, qr_h) if (second or geo_h or qr) else 0.0
     bar_x, bar_y = (EDGE_PAD_MM, under_title - band_h + EDGE_PAD_MM + line_h) if where == "top" else (geo_x, bottom - EDGE_PAD_MM)
+    if where == "beside":  # centred on the title's first line
+        bar_x, bar_y = beside_x, EDGE_PAD_MM + line_h + max(0.0, (row_h - band_h) / 2)
+    elif where == "under_coordinates":
+        bar_x, bar_y = geo_x, bottom - EDGE_PAD_MM - geo_h - BAR_GAP_MM
     return Margins(top, bottom, north, lines, geo_lines, geo_x, bar, where, bar_x, bar_y, qr,
                    [len(point) for point in per_point], second, line_h, letter_lines, letter_x, letter_down, geo_letters)
 
@@ -390,6 +408,15 @@ def build_layers(
     layers, report = _generalize(layers, cfg)
     discs = [(cls, _to_model(g, rect, scale).intersection(frame)) for cls, g in m.discs]
     layers = _keep_discs(layers, [(cls, g) for cls, g in discs if not g.is_empty], cfg)
+    fountains = [(cls, _to_model(g, rect, scale)) for cls, g in m.fountains]
+    if fountains:
+        layers = _basins(layers, [(cls, g) for cls, g in fountains if g.intersects(frame)], frame, cfg)
+    joined_lines = defaultdict(list)  # lines (walls) joined to ground drawn smooth where drawn as a line
+    for lyr in layers:
+        tc = cfg.classes.get(lyr.cls)
+        if (lyr.role == "object" and tc is not None and tc.same_as in cfg.generalize.no_texture_on_lines
+                and cfg.classes[tc.same_as].role == "terrain"):
+            joined_lines[tc.same_as].append(lyr.geom)
     layers = _steps_stop_at_walls(join_small(join_layers(layers, cfg), cfg), cfg)
     x0, y0, x1, y1 = frame.bounds
     w, h = x1 - x0, y1 - y0
@@ -438,9 +465,18 @@ def build_layers(
     if geo:
         px, py = _to_model(Point(m.scene.page_point(geo[0].x_mm, geo[0].y_mm)), rect, scale).coords[0]
         here = Point(px - x0, py - y0 + bottom).buffer(cfg.position.pin_mm / 2 + cfg.position.clear_mm, 16)
-    symbols = unary_union([lyr.geom for lyr in layers if lyr.role == "object" and cfg.shape(lyr.cls)])
-    keep_clear = unary_union([g for g in (here, symbols.buffer(cfg.generalize.object_clear_mm, 8) if cfg.generalize.object_clear_mm > 0 else None)
-                              if g is not None])
+    symbols = unary_union([Polygon(p.exterior) for lyr in layers if lyr.role == "object" and cfg.shape(lyr.cls)
+                           for p in polygons(lyr.geom)])  # with what a ring holds: the hollow of a fountain
+    keep_clear = unary_union([g for g in (here, symbols.buffer(cfg.generalize.object_clear_mm, 8) if cfg.generalize.object_clear_mm > 0
+                                          else None) if g is not None])
+    # Ground drawn on the map as a line has no pattern: a stream (the line only says it is there),
+    # a thin wall joined to the obstacles (smooth and full: 5 December 2026).
+    drawn_lines = None  # the map's thin black lines, on the plate (generalize.blend_frame = "lines")
+    lined = defaultdict(list)
+    for cls, g in m.lines:
+        lined[cls].append(affinity.translate(_to_model(g, rect, scale), -x0, -y0 + bottom))
+    for cls, gs in joined_lines.items():
+        lined[cls].extend(affinity.translate(g, -x0, -y0 + bottom) for g in gs)
     for layer in list(layers):
         pattern = cfg.texture(layer.cls)
         if pattern is None:
@@ -450,7 +486,30 @@ def build_layers(
             textures[layer.cls] = smooth_use(pattern, layer.geom, flat=True)
             continue
         border_mm = cfg.classes[layer.cls].border_mm
-        tex, smooth, use = place_texture(layer.geom, pattern, cfg, origin, border_mm, keep_clear)
+        clear = unary_union([keep_clear, *lined[layer.cls]]) if lined.get(layer.cls) else keep_clear
+        rim, together = None, None
+        if border_mm > 0:
+            edge = None if cfg.generalize.border_at_map_edge else affinity.translate(frame, -x0, -y0 + bottom)
+            # Ground that blends (meadow and wood): one frame round all of it, none where they meet.
+            group = [o.geom for o in layers if o.role == "terrain" and layer.cls in cfg.generalize.blend_classes
+                     and o.cls in cfg.generalize.blend_classes]
+            if group:  # (a meadow alone too: its frame is where the map draws one)
+                close = BLEND_CLOSE_MM
+                together = unary_union(group).buffer(close, join_style="mitre").buffer(-close, join_style="mitre")
+                if cfg.generalize.blend_frame == "lines":  # along the thin black line the map draws round it
+                    if drawn_lines is None:
+                        drawn_lines = unary_union([affinity.translate(_to_model(ln, rect, scale), -x0, -y0 + bottom)
+                                                   for ln in m.outline_lines])
+                    rim = drawn_lines.buffer(border_mm).intersection(together).intersection(layer.geom)
+                else:
+                    rim = texture_border(together, border_mm, edge).intersection(layer.geom)
+            else:
+                rim = texture_border(layer.geom, border_mm, edge)
+        tex, smooth, use = place_texture(layer.geom, pattern, cfg, origin, border_mm, clear,
+                                         rim if together is not None else None)
+        if lined.get(layer.cls):  # drawn as a line: smooth, and full (a wall joined to the obstacles) or as deep as the class
+            drawn = unary_union(lined[layer.cls]).intersection(layer.geom)
+            smooth = unary_union([smooth, drawn]) if not drawn.is_empty else smooth
         textures[layer.cls] = use
         if tex.is_empty:  # no piece can hold a pattern: the class keeps its full height, smooth
             use.smooth_at = "full"
@@ -461,13 +520,14 @@ def build_layers(
                 use.smooth_at = "lowered"
             else:
                 use.smooth_at = "full"
-                if cfg.heights_include_texture:
+                if cfg.heights_include_texture and z0 >= 0:
                     tex = unary_union([tex, smooth])  # smooth pieces rise to the full height of the class
+                elif z0 < 0:  # a recessed class is as deep as its height: narrow strips (a canal) are smooth floor,
+                    tex = tex.difference(smooth.buffer(1e-6))  # with no bits of pattern in them
         layers.append(Layer(f"{layer.cls} texture", "texture", top, tex, z0_mm=z0, on=layer.cls,
                             round_mm=texture_round_mm(pattern, top - z0)))
-        if border_mm > 0:  # lower than the texture (generalize.border_height); in the texture's part
-            edge = None if cfg.generalize.border_at_map_edge else affinity.translate(frame, -x0, -y0 + bottom)
-            layers.append(border_layer(layer.cls, texture_border(layer.geom, border_mm, edge), z0, top, pattern, cfg))
+        if rim is not None and not rim.is_empty:  # lower than the texture (generalize.border_height); in the texture's part
+            layers.append(border_layer(layer.cls, rim, z0, top, pattern, cfg))
     if m.scene.is_polygon and cfg.features.window_edge:
         # A raised line just outside a polygon window, so the edge of the map can be felt
         # (outside it the plate is flat, like paved ground).
@@ -527,14 +587,16 @@ def build_layers(
                    "y_mm": round(y_top - q["block"], 1), "modules": len(q["matrix"])}
     bar_info = {}
     if mg.bar:
-        y_top = total_h - mg.bar_y if mg.bar_where == "top" else mg.bar_y
+        y_top = total_h - mg.bar_y if mg.bar_where in ("top", "beside") else mg.bar_y
         shape, label_dots = scale_bar_shapes(mg.bar, cfg, mg.bar_x, y_top)
         layers.append(Layer("scale bar", "scale_bar", cfg.scale_bar.height_mm, shape))
         dots += label_dots
         if not let.braille:
             write_label(mg.bar.label, _bar_label_x(mg.bar, cfg, mg.bar_x), y_top - max(cfg.scale_bar.tick_mm, _label_height(cfg)) / 2)
         titled = lines or mg.letter_lines
-        where = "bottom_left" if mg.bar_where == "bottom" else "under_title" if titled else "top_left"  # locales: bar.*
+        where = ("bottom_left" if mg.bar_where == "bottom" else "beside_title" if mg.bar_where == "beside"
+                 else "under_coordinates" if mg.bar_where == "under_coordinates"
+                 else "under_title" if titled else "top_left")  # locales: bar.*
         bar_info = {"metres": mg.bar.metres, "length_mm": round(mg.bar.length_mm, 2), "divisions": mg.bar.divisions,
                     "label": mg.bar.label, "where": where}
     if dots:
@@ -736,6 +798,41 @@ def _keep_discs(layers: list[Layer], discs: list[tuple[str, BaseGeometry]], cfg:
     return [lyr for lyr in layers if not lyr.geom.is_empty]
 
 
+def basin(g: BaseGeometry, size_mm: float, rim_mm: float) -> tuple[BaseGeometry, BaseGeometry]:
+    """(rim, hollow) of a fountain drawn as ``g`` on the map: a ring ``size_mm`` across, or as
+    large as ``g`` if that is larger, with a rim ``rim_mm`` wide around the hollow."""
+    c, r = shapely.minimum_bounding_circle(g).centroid, max(size_mm / 2, shapely.minimum_bounding_radius(g))
+    outer, hollow = c.buffer(r, 16), c.buffer(r - rim_mm, 16)
+    return outer.difference(hollow), hollow
+
+
+def _basins(layers: list[Layer], fountains: list[tuple[str, BaseGeometry]], frame: BaseGeometry, cfg: Config) -> list[Layer]:
+    """Fountains (``recognition.fill_rings_symbol``): each small ring of water on the map
+    becomes a little basin, a raised rim (the symbol's class) around a hollow of the ring's own
+    class (water, recessed). Nothing else is in the hollow, and point symbols give way to the rim."""
+    sym = cfg.recognition.fill_rings_symbol
+    tc = cfg.classes[sym]
+    rims = []
+    for cls, g in fountains:
+        rim, hollow = (part.intersection(frame) for part in basin(g, tc.size_mm, tc.min_width_mm))
+        outer = unary_union([rim, hollow])
+        for layer in layers:
+            if layer.role == "terrain":  # the ring as drawn makes way for the hollow; under the rim, the ground around
+                layer.geom = (layer.geom.difference(unary_union([g, outer]).buffer(0.1)).union(hollow) if layer.cls == cls
+                              else layer.geom.difference(hollow))
+            elif layer.role == "object" and cfg.shape(layer.cls):
+                layer.geom = layer.geom.difference(outer)
+        rims.append(rim)
+    rims = [r for r in rims if not r.is_empty]
+    if rims:
+        mine = next((lyr for lyr in layers if lyr.cls == sym and lyr.role == "object"), None)
+        if mine is None:
+            layers.append(Layer(sym, "object", tc.height_mm, unary_union(rims), profile=tc.profile))
+        else:
+            mine.geom = unary_union([mine.geom, *rims])
+    return [lyr for lyr in layers if not lyr.geom.is_empty]
+
+
 def _generalize(layers: list[Layer], cfg: Config):
     terrain = {lyr.cls: lyr.geom for lyr in layers if lyr.role == "terrain"}
     heights = {lyr.cls: lyr.height_mm for lyr in layers}
@@ -850,12 +947,12 @@ def texture_border(area: BaseGeometry, width_mm: float, edge: BaseGeometry | Non
     whole = area
     if edge is not None:  # as if the area went on outside the map
         beyond = edge.buffer(3 * width_mm, join_style="mitre").difference(edge)
-        whole = unary_union([area, area.buffer(2 * width_mm, join_style="mitre", cap_style="flat").intersection(beyond).buffer(1e-6)])
+        whole = unary_union([whole, area.buffer(2 * width_mm, join_style="mitre", cap_style="flat").intersection(beyond).buffer(1e-6)])
     return area.difference(whole.buffer(-width_mm, join_style="mitre", mitre_limit=1.5))  # no spikes at sharp notches
 
 
 def texture_geometry(area: BaseGeometry, tex: Texture, origin: tuple[float, float] = (0.0, 0.0),
-                     margin_mm: float = 0.3) -> BaseGeometry:
+                     margin_mm: float = 0.15) -> BaseGeometry:
     """Raised pattern inside ``area``, kept ``margin_mm`` clear of its edges so the edge
     stays crisp (``generalize.texture_margin_mm``). The pattern grid is anchored to
     ``origin``: the map's own origin on the plate, so neighbouring pieces and test tiles of
@@ -923,8 +1020,9 @@ def _fit_scales(min_scale: float) -> list[float]:
 
 def _enough(g: BaseGeometry, tex: Texture, cfg: Config) -> bool:
     """Whether a piece got enough of its pattern to be recognised
-    (``generalize.min_texture_elements``). Crossed ridges are one shape: any will do."""
-    least = 1 if tex.kind == "crosshatch" else cfg.generalize.min_texture_elements
+    (``generalize.min_texture_elements``). Crossed ridges are one shape, and ridges along the
+    edge are the pattern even if there is room for one: any will do."""
+    least = 1 if tex.kind in ("crosshatch", "concentric") else cfg.generalize.min_texture_elements
     return sum(1 for e in polygons(g) if e.area > 1e-3) >= least
 
 
@@ -972,15 +1070,19 @@ def _where(pieces: list) -> list[list[float]]:
 
 
 def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tuple[float, float] = (0.0, 0.0),
-                  border_mm: float = 0.0, keep_clear: BaseGeometry | None = None) -> tuple[BaseGeometry, BaseGeometry, TextureUse]:
+                  border_mm: float = 0.0, keep_clear: BaseGeometry | None = None,
+                  rim: BaseGeometry | None = None) -> tuple[BaseGeometry, BaseGeometry, TextureUse]:
     """The texture of one class, piece by piece: the pattern on the map's grid; on pieces
     it misses, a fitted pattern (``generalize.narrow_texture = "smaller"``). Returns the
     pattern, the pieces left smooth, and what was done (``TextureUse``). Inside a raised
-    border the pattern keeps ``generalize.border_gap_mm`` clear of it. No pattern on ``keep_clear``."""
+    border the pattern keeps ``generalize.border_gap_mm`` clear of it: of ``rim``, the border
+    itself, where it is not all round the area (meadow and wood, one frame round both).
+    No pattern on ``keep_clear``."""
     inset = border_mm + cfg.generalize.border_gap_mm if border_mm > 0 else 0.0
+    off_rim = None if rim is None else rim.buffer(cfg.generalize.border_gap_mm, join_style="mitre")
 
     def room(g: BaseGeometry) -> BaseGeometry:
-        g = g.buffer(-inset) if inset else g
+        g = g.difference(off_rim) if off_rim is not None else g.buffer(-inset) if inset else g
         return g if keep_clear is None or keep_clear.is_empty else g.difference(keep_clear)
 
     pieces = list(polygons(area))
@@ -1061,18 +1163,19 @@ def braille_dot(x: float, y: float, z: float, spec: braille.BrailleSpec) -> Mani
     return Manifold.cylinder(spec.dot_height_mm + 0.05, r, r * 0.55, 16).translate((x, y, z - 0.05))
 
 
+BLEND_CLOSE_MM = 0.1  # ground that blends: hairline cracks between its pieces are closed before its frame is drawn
 ROUND_STEP_MM = 0.08  # height of each step of a rounded edge: about one printed layer
 
 
-def texture_solid(cs: CrossSection, z0: float, z1: float, round_mm: float = 0.0) -> Manifold:
+def texture_solid(cs: CrossSection, z0: float, z1: float, round_mm: float = 0.0, step_mm: float = ROUND_STEP_MM) -> Manifold:
     """A texture from ``z0`` up to ``z1``: straight sides, or with ``round_mm`` the top edge of
-    every dot and ridge rounded (a quarter circle of that radius, in steps about one printed
-    layer high: each step is the outline drawn in by the circle at its height)."""
+    every dot and ridge rounded (a quarter circle of that radius, in steps about ``step_mm``
+    high, at least 3 at full definition: each step is the outline drawn in by the circle at its height)."""
     if round_mm <= 0 or z1 <= z0:
         return cs.extrude(z1 - z0).translate((0, 0, z0))
     r = min(round_mm, z1 - z0)
     foot = z1 - r
-    n = max(3, math.ceil(r / ROUND_STEP_MM))
+    n = max(3 if step_mm <= ROUND_STEP_MM + 1e-9 else 1, math.ceil(r / step_mm - 1e-9))
     parts = [cs.extrude(foot - z0).translate((0, 0, z0))] if foot - z0 > 1e-6 else []
     for k in range(1, n + 1):
         mid = r * (k - 0.5) / n  # above the foot of the curve
@@ -1107,7 +1210,41 @@ def object_solid(geom: BaseGeometry, z0: float, z1: float, profile: str = "flat"
     return Manifold.batch_boolean(bumps, OpType.Add) ^ prism if bumps else prism
 
 
-def build_solid(t: TactileModel) -> Manifold:
+# Coarser and coarser definitions, while the model has more triangles than output.max_triangles:
+# (height of each step of a rounded edge, times the smooth relief's longest triangle side, how far
+# the outline of a dot or ridge may move when it is drawn with fewer corners). A 0.4 mm dot printed
+# in 0.2 mm layers has two steps whatever the file says, and a 0.4 mm nozzle draws no 0.03 mm detail.
+DEFINITIONS = ((ROUND_STEP_MM, 1.0, 0.0), (0.2, 1.0, 0.0), (0.2, 1.0, 0.03), (0.2, 2.0, 0.06), (0.5, 3.0, 0.06))
+
+
+def solid_within(t: TactileModel, max_triangles: int) -> tuple[Manifold, dict]:
+    """The model's solid with at most ``max_triangles`` triangles where it can be done (0 = no
+    limit): as defined, then with the rounded edges of the patterns in fewer, taller steps
+    (about one printed layer of 0.2 mm, then fewer) and a coarser smooth relief
+    (``DEFINITIONS``). Counted as written: ready to print (``printable_mesh``). The solid, and
+    which definition it got."""
+    for level, (step, times, simplify) in enumerate(DEFINITIONS):
+        coarse = t if times == 1 or t.surface is None else replace(t, surface=replace(t.surface, mesh_mm=t.surface.mesh_mm * times))
+        solid = printable_mesh(build_solid(coarse, step, simplify))[0]
+        n = solid.num_tri()
+        if not max_triangles or n <= max_triangles or level == len(DEFINITIONS) - 1:
+            return solid, {"level": level, "round_step_mm": step, "relief_mesh_mm": coarse.surface.mesh_mm if coarse.surface else None,
+                           "pattern_outline_mm": simplify, "triangles": n, "max_triangles": max_triangles}
+    raise AssertionError("unreachable")
+
+
+def split_in_two(solid: Manifold) -> list[Manifold]:
+    """The solid cut in two halves across its longer side, each closed."""
+    x0, y0, _, x1, y1, _ = solid.bounding_box()
+    if x1 - x0 >= y1 - y0:
+        normal, middle = (1.0, 0.0, 0.0), (x0 + x1) / 2
+    else:
+        normal, middle = (0.0, 1.0, 0.0), (y0 + y1) / 2
+    first, second = solid.split_by_plane(normal, middle)
+    return [p for p in (second, first) if not p.is_empty()]  # left (or bottom) half first
+
+
+def build_solid(t: TactileModel, round_step_mm: float = ROUND_STEP_MM, simplify_mm: float = 0.0) -> Manifold:
     """Plate + raised layers - recesses, then textures, north symbols and Braille on top.
     Textures come after the recesses, so a texture on a recess floor (water waves) stays.
     Where a raised layer (a wall along a lake) crosses a recess, it stands on the recess
@@ -1123,12 +1260,13 @@ def build_solid(t: TactileModel) -> Manifold:
             if layer.profile == "cone":
                 on_top.append(object_solid(layer.geom, t.base_mm - 0.01, t.base_mm + layer.height_mm, "cone", layer.top_mm))
             continue
-        cs = _cross_section(layer.geom)
+        cs = _cross_section(layer.geom.simplify(simplify_mm) if simplify_mm and layer.role == "texture" else layer.geom)
         if cs.is_empty():
             continue
         if layer.role == "texture":
             overlap = 0.01  # fuse with the surface below
-            on_top.append(texture_solid(cs, t.base_mm + layer.z0_mm - overlap, t.base_mm + layer.height_mm, layer.round_mm))
+            on_top.append(texture_solid(cs, t.base_mm + layer.z0_mm - overlap, t.base_mm + layer.height_mm, layer.round_mm,
+                                        round_step_mm))
         elif layer.height_mm > 0 and layer.profile == "dome":
             raised.append(object_solid(layer.geom, t.base_mm - 0.01, t.base_mm + layer.height_mm, "dome"))
         elif layer.height_mm > 0:
@@ -1323,8 +1461,9 @@ def open_edges(tri_xyz: np.ndarray) -> int:
     return int((n != 2).sum())
 
 
-def write_stl(solid: Manifold, path: str | Path) -> dict:
-    solid, separated = printable_mesh(solid)
+def write_stl(solid: Manifold, path: str | Path, printable: bool = False) -> dict:
+    """The solid as a binary STL; ``printable``: it is already ready to print (``printable_mesh``)."""
+    solid, separated = (solid, 0) if printable else printable_mesh(solid)
     mesh = solid.to_mesh()
     v = np.asarray(mesh.vert_properties)[:, :3].astype(np.float32)
     f = np.asarray(mesh.tri_verts, dtype=np.int64)

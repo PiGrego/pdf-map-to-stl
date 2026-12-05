@@ -53,14 +53,14 @@ def test_you_are_here_is_a_cone_and_the_highest_thing(simple):
     x0, _, x1, _ = cone.geom.bounds
     assert cone.profile == "cone" and x1 - x0 == pytest.approx(6.0, abs=0.01)
     others = max(lyr.height_mm for lyr in t.layers if lyr.role != "pin")
-    assert cone.height_mm - others >= 3.0  # what a symbol needs to stand out
+    assert cone.height_mm - others >= 1.8  # 1.8 mm above the buildings is enough (5 December 2026; 3 mm before)
     solid = build_solid(t)
     x, y = cone.geom.centroid.x, cone.geom.centroid.y
-    for z, r in ((1.85, 2.97), (4.0, 3.0 - 2.25 * 2.2 / 4.2), (5.9, 0.8)):  # it gets narrower, up to a flat top
+    for z, r in ((1.85, 2.97), (3.6, 3.0 - 2.25 * 1.8 / 3.6), (5.3, 3.0 - 2.25 * 3.5 / 3.6)):  # narrower, up to a flat top
         cut = solid.trim_by_plane((0, 0, 1), z).trim_by_plane((0, 0, -1), -(z + 0.02))
         part = cut ^ object_solid(Point(x, y).buffer(4), 0, 10)
         assert max(part.bounding_box()[3] - x, 0) == pytest.approx(r, abs=0.12), z
-    assert solid.bounding_box()[5] == pytest.approx(1.8 + 4.2, abs=0.01)
+    assert solid.bounding_box()[5] == pytest.approx(1.8 + 3.6, abs=0.01)
 
 
 def test_nothing_is_close_to_it():
@@ -108,17 +108,21 @@ def test_the_full_text_says_what_it_is(tmp_path, shape, words):
 
 
 # ---------------------------------------------------------------- no false frame
+def _green_border(t):  # the low border of the meadow, lower than its dots
+    return unary_union([lyr.geom for lyr in t.layers if lyr.on == "open_land" and lyr.role == "texture" and lyr.height_mm < 0.55])
+
+
 def test_there_is_no_border_where_the_map_is_cut(simple):
     t, _ = simple
     x0, y0, x1, y1 = t.map_box
     ribbon = box(x0, y0, x1, y1).difference(box(x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5))
     area = next(lyr.geom for lyr in t.layers if lyr.cls == "open_land" and lyr.role == "terrain")
-    tex = unary_union([lyr.geom for lyr in t.layers if lyr.on == "open_land"])  # the dots and their border
-    framed, _ = plate("generalize.border_at_map_edge=true")
-    with_frame = unary_union([lyr.geom for lyr in framed.layers if lyr.on == "open_land"])
     cut = area.intersection(ribbon).area
-    assert cut > 5 and with_frame.intersection(ribbon).area > 0.95 * cut
-    assert tex.intersection(ribbon).area < 0.45 * cut  # what is left are borders that arrive there, and smooth pieces
+    outline, _ = plate("generalize.blend_frame=outline")  # the frame along the green's outline, not the map's lines
+    for one in (t, outline):
+        assert _green_border(one).intersection(ribbon).area < 0.2 * cut  # what is left are borders that arrive there
+    framed, _ = plate("generalize.blend_frame=outline", "generalize.border_at_map_edge=true")
+    assert cut > 5 and _green_border(framed).intersection(ribbon).area > 0.9 * cut
 
 
 def test_the_other_edges_keep_their_border():
@@ -149,7 +153,7 @@ def test_the_arrow_points_up_and_has_a_braille_n():
     x0, y0, x1, y1 = arrow.bounds
     upper, lower = arrow.intersection(box(x0, (y0 + y1) / 2, x1, y1)), arrow.intersection(box(x0, y0, x1, (y0 + y1) / 2))
     assert upper.area > 1.5 * lower.area and y1 == pytest.approx(t.height_mm - 5)
-    n = [d for d in t.braille_dots if d[1] > t.height_mm - 25]
+    n = [d for d in t.braille_dots if d[1] > t.height_mm - 25 and d[0] > x0]  # (the scale bar's are at the left)
     assert len(n) == 4 and min(d[0] for d in n) > x1 + 2  # dots 1, 3, 4, 5, to its right
     assert "freccia" in short_text(t, cfg)
 
@@ -238,17 +242,18 @@ def test_the_simple_plate_has_trees_that_stand_alone(simple):
     assert sum(p.distance(trees.geom) < 0.9 for p in polygons(green) if p.area < 1.3) > 10
 
 
-def test_the_portici_are_raised_and_smooth(simple):
-    t, _ = simple  # strips 5-6 mm wide: too narrow for a texture (docs/FONTI.md)
+def test_the_portici_are_on_the_street_with_ridges_along_the_edge(simple):
+    t, _ = simple  # one walks there: at street level, a feel of low ridges one inside the other (3 December 2026)
     canopy = next(lyr for lyr in t.layers if lyr.cls == "canopy")
-    assert canopy.height_mm == 0.6 and canopy.geom.area > 50
-    assert not any(lyr.on == "canopy" for lyr in t.layers)
-    striped, _ = plate("class.canopy.texture=stripes")  # the stripes are still a setting
-    assert any(lyr.on == "canopy" and lyr.role == "texture" for lyr in striped.layers)
+    ridges = next(lyr for lyr in t.layers if lyr.on == "canopy" and lyr.role == "texture")
+    assert canopy.height_mm == 0.0 and canopy.geom.area > 50 and t.textures["canopy"].pattern.kind == "concentric"
+    assert ridges.height_mm == pytest.approx(0.3)
+    smooth, _ = plate("class.canopy.texture=none", "class.canopy.height_mm=0.6")  # raised and smooth, as before
+    assert not any(lyr.on == "canopy" for lyr in smooth.layers)
 
 
 def test_water_is_no_deeper_than_its_height():
-    t, cfg = plate(settings=())  # with waves, as in the guidebook
+    t, cfg = plate("recognition.fill_rings_symbol=", settings=())  # with waves, as in the guidebook: the fountain as a disc
     water = next(lyr for lyr in t.layers if lyr.cls == "water")
     waves = next(lyr for lyr in t.layers if lyr.on == "water")
     assert water.height_mm == -0.6 and (waves.z0_mm, waves.height_mm) == (-0.6, pytest.approx(-0.2))
@@ -260,9 +265,9 @@ def test_water_is_no_deeper_than_its_height():
 
 def test_what_is_high_is_no_way_through(simple):
     t, cfg = simple
-    high = {lyr.cls for lyr in t.layers if lyr.role == "terrain" and cfg.classes[lyr.cls].height_mm == 1.2}
-    assert high == {"building", "forbidden"}
-    assert short_text(t, cfg).splitlines()[-1] == "Dove è alto non si passa."
+    high = {lyr.cls for lyr in t.layers if lyr.role == "terrain" and cfg.classes[lyr.cls].height_mm >= 1.2}
+    assert high == {"building", "forbidden"}  # walls are obstacles on the simple plate
+    assert short_text(t, cfg).splitlines()[-1] == "Dove è di mezzo o alto non si passa."
 
 
 @pytest.mark.parametrize("setting, match", [
