@@ -30,8 +30,7 @@ from pdf_map_to_stl.model3d import (
     dome,
     north_rose,
     notches,
-    scale_bar,
-    scale_bar_shapes,
+    place_texture,
     standard_symbol,
     texture_geometry,
 )
@@ -148,9 +147,11 @@ def test_meadow_and_forest_have_dots_up_to_the_line_between_them_with_no_gap():
 
 
 def test_obstacles_have_crossed_ridges_one_line_wide_and_a_node_where_they_cross():
+    for settings in (("simple",), ()):  # 0.6 high on a base 0.6 (6 December 2026), on both plates
+        tex = load_config(settings=settings).texture("forbidden")
+        assert (tex.kind, tex.size_mm, tex.pitch_mm, tex.node_mm, tex.edge, tex.height_mm) == ("crosshatch", 0.45, 2.0, 1.0, "sharp", 0.6)
     cfg = load_config()
     tex = cfg.texture("forbidden")
-    assert (tex.kind, tex.size_mm, tex.pitch_mm, tex.node_mm, tex.edge) == ("crosshatch", 0.45, 2.0, 1.0, "sharp")
     area = box(0, 0, 20, 12)
     g = texture_geometry(area, tex, (0.0, 0.0), 0.0, to_edge=True, min_mm=cfg.printer.least(tex.kind))
     nodes = g.buffer(-0.4)  # a ridge 0.45 wide is gone, a node 1 mm across stays
@@ -168,6 +169,8 @@ def test_portici_have_ridges_0_6_wide_0_6_apart_and_0_6_high():
     assert cfg.classes["canopy"].height_mm == tex.height_mm == 0.6
     strip = box(0, 0, 40, 2.4)  # a narrow portico still gets a ridge
     assert not texture_geometry(strip, tex, (0, 0), 0.0, to_edge=True, min_mm=cfg.printer.least(tex.kind)).is_empty
+    ridges, smooth, use = place_texture(box(0, 0, 40, 2.5), tex, cfg)  # room for two ridges at most: ridges, not smooth
+    assert use.normal == 1 and ridges.area > 20 and smooth.area < 5
 
 
 # ----------------------------------------------------------------------------- symbols
@@ -218,16 +221,7 @@ def test_north_is_a_compass_rose_with_light_and_dark_halves_and_an_n_on_its_tip(
     assert braille is None or not [p for p in polygons(braille.geom) if x1 < p.centroid.x < x1 + 8 and p.centroid.y > y1 - 8]
 
 
-def test_the_scale_bar_is_4_cm_in_four_parts():
-    for settings in ((), ("simple",)):
-        cfg = load_config(settings=settings)
-        bar = scale_bar(cfg, 150, 1.0)  # 1:1000, 1 m on the ground per mm
-        assert (bar.metres, bar.length_mm, bar.divisions) == (40, 40, 4)
-        shape, _ = scale_bar_shapes(bar, cfg, 0, 20)
-        x0 = cfg.scale_bar.width_mm / 2
-        reach = [shape.intersection(LineString([(x0 + 10 * k, 0), (x0 + 10 * k, 30)])).length for k in range(5)]
-        assert reach[0] == pytest.approx(reach[2]) and reach[2] == pytest.approx(reach[4])  # long at the ends and in the
-        assert reach[1] == pytest.approx(reach[3]) and reach[3] < reach[2] - 0.5            # middle, short between
+# The scale bar of 4 cm in four parts: tests/test_scale_bar.py
 
 
 def test_a_low_line_marks_where_the_map_meets_the_margins():
@@ -273,12 +267,14 @@ def other_printer(tmp_path_factory):
     return out
 
 
+@pytest.mark.slow
 def test_build_notes_say_the_printer_and_what_was_fitted_to_it(other_printer):
     notes = (other_printer / "build_notes.txt").read_text(encoding="utf-8")
     assert "fatta per un ugello da 0,5 mm e strati da 0,12 mm" in notes
     assert "Adattato a questa stampante" in notes and "- texture.dots: pitch_mm 1.6 -> 2 mm" in notes
 
 
+@pytest.mark.slow
 def test_the_adjust_page_has_nozzle_and_layer_at_the_top(other_printer):
     html = (other_printer / "tuner.html").read_text(encoding="utf-8")
     assert re.search(r'"printer":\{"nozzle_mm":0\.5,"layer_mm":0\.12\}', html)

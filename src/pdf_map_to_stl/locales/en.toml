@@ -3,6 +3,7 @@
 
 [number]
 decimal_mark = "."
+thousands_mark = ","
 
 [texture]
 dots = "dots every {pitch} mm"
@@ -331,6 +332,10 @@ nothing_drawn = "Nothing is drawn in the window: choose another part of the map.
 window_rect = "window {x0} to {x1} mm across and {y0} to {y1} mm down the page"
 window_polygon = "polygon window of {n} points (mm from the page's top-left: {points})"
 file_model = "model.stl: the tactile map to print, as one body."
+file_model_coarser = "model.stl: the tactile map to print, as one body, with a slightly simpler surface (rounded edges in taller steps, outlines of dots and ridges with fewer corners) to stay under {max} triangles (output.max_triangles)."
+file_model_halves = "{first} and {second}: the tactile map to print, cut in two halves ({sides}), each one body. Opened together in the slicer they make the whole plate. It is cut because, even with a simpler surface, it has {n} triangles, more than the {max} of one file (output.max_triangles; with output.split_over_max = false it comes as one file). The halves are not pieces to print on their own: a plate larger than the printer's bed needs tiles (--region)."
+halves_left_right = "the first on the left, the second on the right"
+halves_bottom_top = "the first at the bottom, the second at the top"
 file_parts = "parts/: the same map as one STL per layer, to load as one multi-part object in the slicer (see parts/README.txt)."
 file_legend = "legend.stl and legend_parts/: the tactile legend, as one body and per layer."
 file_description = "description.txt: the description for whoever reads the plate: how to hold it, the legend, an overview, where it is."

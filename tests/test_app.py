@@ -8,6 +8,7 @@ import json
 import threading
 import time
 from dataclasses import replace
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -17,6 +18,7 @@ from sample_map import CROP_MM, NAVILE, ROOT
 
 from pdf_map_to_stl.app import EXPORT_TOP, build_options, make_server
 from pdf_map_to_stl.config import load_config
+from pdf_map_to_stl.geo import name_parts
 
 NAVILE_ID = "samples/Navile 1-5000 44.53571, 11.34964.pdf"
 
@@ -78,6 +80,7 @@ def test_page_1_is_the_area_page_in_app_mode(app):
     assert '"map_centre": "44.53571, 11.34964"' in html  # from the map's name: "Middle of the map" is filled in
 
 
+@pytest.mark.slow
 def test_build_update_tile_and_export(app):
     call, state, tmp = app
     state_of_page = {"mode": "fixed", "centre": [95, 208]}
@@ -123,6 +126,7 @@ def test_build_update_tile_and_export(app):
     assert (tmp / "export" / next(iter(names)) / "dettagli" / "build_notes.txt").exists()
 
 
+@pytest.mark.slow
 def test_one_build_at_a_time_and_clear_errors(app):
     call, _, _ = app
     job = call("/api/build", {"map": NAVILE_ID, "options": OPTIONS})["job"]
@@ -146,6 +150,14 @@ def test_a_dropped_pdf_joins_the_list(app):
         pdf = NAVILE.read_bytes()
         map_id = call("/api/upload", raw=pdf, headers={"X-File-Name": "nuova%20mappa.pdf"})["map"]
         assert map_id.endswith("nuova mappa.pdf") and (tmp / "dropped" / "nuova mappa.pdf").exists()
+        # the scale and the middle in the name stay (6 December 2026: they became "44_482386_ 11_351974",
+        # and the Braille title "Giardini Margherita 44 11")
+        named = "Giardini Margherita 1-4000 44.482386, 11.351974.pdf"
+        map_id = call("/api/upload", raw=pdf, headers={"X-File-Name": quote(named)})["map"]
+        assert map_id.endswith(named) and name_parts(Path(map_id).stem) == ("Giardini Margherita", 4000.0,
+                                                                            "44.482386, 11.351974")
+        odd = call("/api/upload", raw=pdf, headers={"X-File-Name": quote("a/b:c*d?.pdf")})["map"]
+        assert Path(odd).name == "b_c_d_.pdf"  # no folders, no signs Windows refuses
         with pytest.raises(HTTPError) as e:
             call("/api/upload", raw=b"not a pdf", headers={"X-File-Name": "x.pdf"})
         assert e.value.code == 400

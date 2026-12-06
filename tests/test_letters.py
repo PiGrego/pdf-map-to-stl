@@ -82,11 +82,13 @@ def test_wrong_settings_are_refused():
 
 
 # ---------------------------------------------------------------- the plate
+@pytest.mark.slow
 def test_braille_stays_as_it_was(plates):
     t, _ = plates["braille"]
     assert raised(t) is None and t.letters == [] and t.braille_dots
 
 
+@pytest.mark.slow
 def test_braille_and_letters_beside_it(plates):
     t, _ = plates["both"]
     braille_only, _ = plates["braille"]
@@ -101,6 +103,7 @@ def test_braille_and_letters_beside_it(plates):
     # much map; none since 5 December 2026, when the 20 mm compass rose makes the margin high enough
 
 
+@pytest.mark.slow
 def test_only_letters(plates):
     t, _ = plates["letters"]
     assert not t.braille_dots and t.letters == ["NAVILE", "44,53307 N", "11,34910 E"]
@@ -115,6 +118,7 @@ def test_only_letters(plates):
     assert build_solid(t).bounding_box()[5] <= t.base_mm + 3.6 + 1e-6  # the cone
 
 
+@pytest.mark.slow
 def test_the_detailed_plate_writes_its_scale_bar_in_letters():
     t, _ = plate("letters", settings=(), geo=(), title="navile 1:1000")
     assert t.letters[0] == "NAVILE 1:1000" and not t.braille_dots
@@ -124,6 +128,7 @@ def test_the_detailed_plate_writes_its_scale_bar_in_letters():
     assert len(label) == 3  # 50 M
 
 
+@pytest.mark.slow
 def test_the_description_says_how_it_is_written():
     t2, cfg2 = plate("letters", settings=(), title="navile 1:1000")
     check = {"total_height_mm": 6.0}

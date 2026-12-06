@@ -145,6 +145,7 @@ def built(tmp_path_factory):
     return out, build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=out, validate=False))
 
 
+@pytest.mark.slow
 def test_model_has_a_compass_rose_and_braille_title(built):
     _, r = built
     assert any(lyr["class"] == "north low" and lyr["parts"] == 1 for lyr in r["layers"])  # one rose (5 December 2026)
@@ -155,6 +156,7 @@ def test_model_has_a_compass_rose_and_braille_title(built):
     assert r["legend_stl"]["genus"] == 0
 
 
+@pytest.mark.slow
 def test_description_tells_how_to_hold_the_model(built):
     out, _ = built
     text = (out / "description.txt").read_text(encoding="utf-8")
@@ -162,6 +164,7 @@ def test_description_tells_how_to_hold_the_model(built):
     assert "LEGENDA" in text and "CONTROLLO TATTILE" in (out / "build_notes.txt").read_text(encoding="utf-8")
 
 
+@pytest.mark.slow
 def test_generalisation_leaves_few_problems_on_the_sample(built):
     _, r = built
     c = r["tactile_check"]
@@ -174,12 +177,14 @@ def test_generalisation_leaves_few_problems_on_the_sample(built):
     assert not_trees < 15  # 72 before generalisation
 
 
+@pytest.mark.slow
 def test_test_tile_has_no_title_strip(tmp_path):
     r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path, region_mm=(40, 30, 70, 50), validate=False))
     assert r["model"]["braille_title"] == ""
     assert r["model"]["height_mm"] == pytest.approx(20)
 
 
+@pytest.mark.slow
 def test_tiling_is_unchanged_by_generalisation(built):
     _, r = built
     terrain_area = sum(lyr["area_mm2"] for lyr in r["layers"] if lyr["role"] == "terrain")

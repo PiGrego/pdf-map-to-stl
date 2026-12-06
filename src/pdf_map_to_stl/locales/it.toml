@@ -3,6 +3,7 @@
 
 [number]
 decimal_mark = ","
+thousands_mark = "."
 
 [texture]
 dots = "puntini ogni {pitch} mm"
@@ -331,6 +332,10 @@ nothing_drawn = "Nella finestra non c'è niente di disegnato: scegli un'altra pa
 window_rect = "finestra da {x0} a {x1} mm in orizzontale e da {y0} a {y1} mm in verticale sulla pagina"
 window_polygon = "finestra a poligono di {n} punti (mm dall'angolo in alto a sinistra della pagina: {points})"
 file_model = "model.stl: la mappa tattile da stampare, in un corpo solo."
+file_model_coarser = "model.stl: la mappa tattile da stampare, in un corpo solo, con la superficie un po' semplificata (bordi arrotondati a gradini più alti, contorni di puntini e righe con meno angoli) per stare sotto {max} triangoli (output.max_triangles)."
+file_model_halves = "{first} e {second}: la mappa tattile da stampare, tagliata in due metà ({sides}), ognuna in un corpo solo. Aperte insieme nello slicer formano la tavoletta intera. È tagliata perché, anche con la superficie semplificata, ha {n} triangoli, più dei {max} di un file (output.max_triangles; con output.split_over_max = false esce un file solo). Le due metà non sono pezzi da stampare separati: per una tavoletta più grande del piatto della stampante servono tessere (--region)."
+halves_left_right = "a sinistra la prima, a destra la seconda"
+halves_bottom_top = "in basso la prima, in alto la seconda"
 file_parts = "parts/: la stessa mappa con un STL per strato, da caricare nello slicer come un solo oggetto in più parti (vedi parts/README.txt)."
 file_legend = "legend.stl e legend_parts/: la legenda tattile, in un corpo solo e per strati."
 file_description = "description.txt: la descrizione per chi legge la tavoletta: come tenerla, la legenda, uno sguardo d'insieme, dove si trova."

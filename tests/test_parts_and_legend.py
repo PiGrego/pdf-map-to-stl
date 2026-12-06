@@ -74,16 +74,19 @@ def test_new_textures_stay_inside(kind):
     assert not tex.is_empty and area.contains(tex)
 
 
+@pytest.mark.slow
 def test_scale_option_sets_the_width(tmp_path):
     r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, out=tmp_path, map_scale=5000, scale=1000, region_mm=(0, 0, 30, 30), validate=False))
     assert r["model"]["scale_model_mm_per_pdf_mm"] == pytest.approx(5.0, rel=1e-3)
 
 
+@pytest.mark.slow
 def test_scale_option_needs_the_map_scale(tmp_path):
     with pytest.raises(ValueError, match="map-scale"):
         build(BuildOptions(NAVILE, crop_mm=CROP_MM, out=tmp_path, map_scale=0, scale=1000, validate=False))
 
 
+@pytest.mark.slow
 def test_build_writes_one_stl_per_layer(tmp_path):
     r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path, validate=False))
     files = sorted(p.name for p in (tmp_path / "parts").glob("*.stl"))
@@ -92,6 +95,7 @@ def test_build_writes_one_stl_per_layer(tmp_path):
     assert (tmp_path / "legend_parts" / "README.txt").exists()
 
 
+@pytest.mark.slow
 def test_legend_sample_lists_the_symbols_found(tmp_path):
     r = build_legend_sample(LegendOptions(NAVILE, tmp_path, crop_mm=CROP_MM))
     assert {"open_land", "forest", "building", "paved", "barrier", "tree"} <= set(r["classes"])
@@ -101,6 +105,7 @@ def test_legend_sample_lists_the_symbols_found(tmp_path):
     assert 'Braille "prato"' in text
 
 
+@pytest.mark.slow
 def test_navile_legend_has_the_guidebook_symbols_of_that_map(tmp_path):
     r = build_legend_sample(LegendOptions(NAVILE, tmp_path, title="key navile"))
     assert set(r["classes"]) == {"water", "paved", "canopy", "open_land", "forest", "forbidden", "forbidden_plants",
@@ -108,6 +113,7 @@ def test_navile_legend_has_the_guidebook_symbols_of_that_map(tmp_path):
     assert r["size_mm"][1] <= load_config().legend_max_height_mm
 
 
+@pytest.mark.slow
 def test_detailed_config_still_builds(tmp_path):
     r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path, config=ROOT / "config" / "isom_detailed.toml",
                            region_mm=(20, 20, 60, 50), validate=False))

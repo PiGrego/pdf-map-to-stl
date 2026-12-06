@@ -58,6 +58,7 @@ def test_the_two_plates_have_their_own_design(state):
     assert state.design("simple") != state.design("detailed")
 
 
+@pytest.mark.slow
 def test_the_handle_for_small_pieces(tmp_path):
     sync_api = pytest.importorskip("playwright.sync_api")
     build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False, settings=("simple",)))
@@ -89,6 +90,7 @@ def test_the_handle_for_small_pieces(tmp_path):
     assert load_config(settings=("simple", str(settings))).generalize.join_small_mm == 6
 
 
+@pytest.mark.slow
 def test_the_page_remembers_the_design(tmp_path):
     (tmp_path / "maps").mkdir()
     doc = pymupdf.open()

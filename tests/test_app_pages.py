@@ -13,7 +13,7 @@ from dataclasses import replace
 import pytest
 from sample_map import NAVILE, ROOT
 
-from pdf_map_to_stl import __version__
+from pdf_map_to_stl import i18n
 from pdf_map_to_stl.app import make_server
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.pick import write_picker
@@ -196,7 +196,7 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
         assert p.locator(f"#{i}").is_visible(), i
 
 
-@pytest.mark.slow  # a page in the browser (the marker comes with feature/tests-and-notes)
+@pytest.mark.slow  # a page in the browser
 def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url):
     p = _open(context, app_url)  # "mettiamo una casella che fa scegliere subito quanto deve essere il dislivello" (6 December 2026)
     p.click("#more > summary")
@@ -234,6 +234,7 @@ def test_the_plate_can_be_written_in_letters(context, app_url):
     assert p.get_by_role("radio", name="Braille", exact=True).is_checked()  # kept only with a build (pageState)
 
 
+@pytest.mark.slow
 def test_build_preview_adjust_and_update(context, app_url):
     p = _open(context, app_url)
     p.get_by_label("Semplice").check()  # the first choice until 5 December 2026: the detailed one comes after
@@ -289,6 +290,7 @@ def test_build_preview_adjust_and_update(context, app_url):
     assert p.locator("#buildStatus").text_content() == ""
 
 
+@pytest.mark.slow
 def test_save_the_files_says_where(context, app_url):
     p = _open(context, app_url)
     asked = []
@@ -310,7 +312,8 @@ def test_save_the_files_says_where(context, app_url):
 
 def test_the_simple_plate_keeps_its_small_scale_bar_and_the_page_says_its_version(context, app_url):
     p = _open(context, app_url)
-    assert p.locator("#more #version").text_content() == f"Versione del programma: {__version__}, del 5 dicembre 2026."
+    i18n.set_language("it")  # the page says the version as the program does: no date written here (test_testers has it)
+    assert p.locator("#more #version").text_content() == i18n.version_text()
     p.get_by_label("Semplice").check()
     p.click("#more > summary")
     assert p.locator("#scalebar").is_visible() and p.locator("#scalebar").is_checked()  # off before 5 December 2026
@@ -322,6 +325,7 @@ def test_the_simple_plate_keeps_its_small_scale_bar_and_the_page_says_its_versio
     assert not p.locator("#scalebar").is_checked()
 
 
+@pytest.mark.slow
 def test_the_other_options_of_the_adjust_window(context, app_url):
     p = _open(context, app_url)
     p.get_by_label("Dettagliata").check()
@@ -405,6 +409,7 @@ def test_a_narrow_window_has_the_fields_first_and_a_map_to_see(browser, app_url)
     context.close()
 
 
+@pytest.mark.slow
 def test_text_can_be_read_in_dark_mode(browser, app_url):
     context = browser.new_context(color_scheme="dark", viewport={"width": 1400, "height": 900})
     p = _open(context, app_url)

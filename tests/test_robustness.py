@@ -13,6 +13,7 @@ from shapely.geometry import box
 from pdf_map_to_stl.compose import build_map
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import parse_coordinate
+from pdf_map_to_stl.i18n import version_text
 from pdf_map_to_stl.model3d import Layer, TactileModel, build_solid, open_edges, write_stl
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import load_scene
@@ -50,11 +51,29 @@ def test_a_wall_over_water_stands_on_its_floor():
     assert solid.slice(1.5).area() == pytest.approx(40 * 40 + 15 * 2, rel=1e-3)
 
 
-def test_sample_model_stl_is_watertight(tmp_path):
-    r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path, validate=False))
-    assert r["stl"]["open_edges"] == 0 and r["legend_stl"]["open_edges"] == 0
-    for f in sorted((tmp_path / "parts").glob("*.stl")) + [tmp_path / "model.stl"]:
+def _sha(p) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+@pytest.mark.slow
+def test_a_build_is_closed_valid_and_the_same_again_from_its_settings(tmp_path):
+    # One build of the sample at 1:1000 for what four tests each built it for (until 6 December 2026): every file
+    # closed, also once an STL reader merges nearby corners (at 1:1000 the base once had 4 edges shared by 4 faces);
+    # valid and agreeing with the PDF; and built again from its settings_used.toml, the same files: so a build is the
+    # same every time, and the settings it saves give it back.
+    a = build(BuildOptions(NAVILE, crop_mm=CROP_MM, map_scale=5000, scale=1000, out=tmp_path / "a"))
+    files = [a["stl"], a["legend_stl"], *a["parts"], *a["legend_parts"]]
+    assert all(f["open_edges"] == 0 for f in files), [f.get("file") for f in files if f["open_edges"]]
+    for f in sorted((tmp_path / "a" / "parts").glob("*.stl")) + [tmp_path / "a" / "model.stl"]:
         assert open_edges(read_stl(f)) == 0, f.name
+    assert not [w for w in a["warnings"] if "bordi aperti" in w or "open edges" in w]
+    assert a["stl"]["genus"] == 0 and a["stl"]["status"].endswith("NoError")
+    assert a["validation"]["metrics"]["accuracy"] >= 0.995 and a["validation"]["metrics"]["evaluated_share"] >= 0.75
+    assert version_text() in (tmp_path / "a" / "build_notes.txt").read_text(encoding="utf-8")  # whoever reports says which
+    build(BuildOptions(NAVILE, crop_mm=CROP_MM, settings=(str(tmp_path / "a" / "settings_used.toml"),),
+                       out=tmp_path / "b", validate=False))
+    for name in ("model.stl", "legend.stl", "description.txt", "symbols.csv", "layers.svg"):  # (classes.png: validation only)
+        assert _sha(tmp_path / "a" / name) == _sha(tmp_path / "b" / name), name
 
 
 def _rotated_copy(tmp_path):
@@ -65,6 +84,7 @@ def _rotated_copy(tmp_path):
     return path
 
 
+@pytest.mark.slow
 def test_rotated_page_converts_the_window_as_shown(tmp_path):
     # the same window on the page as shown, 90 degrees clockwise: x = H - y, y = x
     h = 296.926
@@ -86,6 +106,7 @@ def test_scanned_page_is_refused(tmp_path):
         load_scene(path, crop_mm=CROP_MM)
 
 
+@pytest.mark.slow
 def test_low_agreement_gives_a_warning(tmp_path):
     r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path,
                            overrides=("validate.min_agreement=1.01", "validate.min_checked_share=0.99")))
@@ -99,6 +120,7 @@ def test_coordinates_with_a_typo_are_refused(text):
         parse_coordinate(text, "lon" if "O" in text else "lat")
 
 
+@pytest.mark.slow
 def test_symbols_of_a_map_printed_smaller_are_still_recognised(tmp_path):
     # the same map placed at 80 % of its size: thinner lines, smaller dot screens
     src = pymupdf.open(NAVILE)
@@ -131,10 +153,3 @@ def test_check_flags_a_narrow_passage_between_different_features():
     assert s["narrow_passages"]["count"] == 1 and s["narrow_gaps"]["count"] == 0
     assert not s["ok"]
 
-
-def test_rebuild_from_settings_used_is_identical(tmp_path):
-    build(BuildOptions(NAVILE, crop_mm=CROP_MM, map_scale=5000, scale=1000, out=tmp_path / "a", validate=False))
-    build(BuildOptions(NAVILE, crop_mm=CROP_MM, settings=(str(tmp_path / "a" / "settings_used.toml"),),
-                       out=tmp_path / "b", validate=False))
-    sha = [hashlib.sha256((tmp_path / d / "model.stl").read_bytes()).hexdigest() for d in "ab"]
-    assert sha[0] == sha[1]

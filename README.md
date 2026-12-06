@@ -366,9 +366,14 @@ pdf-map-to-stl legend MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [-c CONFIG.t
 ## Development
 
 ```
+.venv\Scripts\python -m pytest -m "not slow"
 .venv\Scripts\python -m pytest
 .venv\Scripts\ruff check src tests
 ```
+
+The first line runs the quick tests (under a minute), for every change. The second runs all
+of them (about 45 minutes), before a change is merged: the tests marked `slow` build whole
+plates or open browser pages.
 
 The tests that click in `pick.html` with a real browser need Playwright and its Chromium
 (`.venv\Scripts\pip install playwright`, then `.venv\Scripts\playwright install chromium`).

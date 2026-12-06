@@ -37,6 +37,7 @@ def detailed():
     return _plate()
 
 
+@pytest.mark.slow
 def test_the_simple_plate_has_eight_things_and_three_textures(tmp_path):  # stairs since 3 December 2026
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False, settings=("simple",)))
     shown = {lyr["class"] for lyr in r["layers"] if lyr["role"] in ("terrain", "object")}
@@ -52,6 +53,7 @@ def test_the_simple_plate_has_eight_things_and_three_textures(tmp_path):  # stai
     assert len(text.splitlines()) < 20 and len(text.split()) < 110  # woods, plants, fountains: a line each (5 December)
 
 
+@pytest.mark.slow
 def test_heights_are_multiples_of_the_height_of_braille(detailed):
     t, cfg = detailed
     top = t.base_mm + max(lyr.height_mm for lyr in t.layers if lyr.role not in ("pin", "braille"))
@@ -65,11 +67,13 @@ def test_heights_are_multiples_of_the_height_of_braille(detailed):
     assert cfg.braille.dot_height_mm == 0.6  # a scaled print would flatten the Braille too
 
 
+@pytest.mark.slow
 def test_meadows_have_no_border(detailed):
     t, _ = detailed  # "non c'è bisogno di un cordolo" (blind readers, 6 December 2026; 0.8 from 3 to 5 December)
     assert t.textures["open_land"].border_mm == 0.0 and t.textures["forest"].border_mm == 0.0
 
 
+@pytest.mark.slow
 def test_no_piece_has_a_lone_line(detailed):
     t, cfg = detailed
     for cls in ("forbidden", "forest"):  # the portici are smooth
@@ -85,10 +89,7 @@ def test_no_piece_has_a_lone_line(detailed):
             assert whole or len(marks) >= least, (cls, len(marks))  # crossed ridges are one shape
 
 
-def test_the_portici_are_on_the_street_with_ridges(detailed):
-    t, _ = detailed  # at street level, with low ridges along the edge (3 December 2026)
-    area = next(lyr for lyr in t.layers if lyr.cls == "canopy" and lyr.role == "terrain")
-    assert area.height_mm == 0.0 and any(lyr.on == "canopy" and lyr.role == "texture" for lyr in t.layers)
+# Portici on the street with ridges: test_by_touch.test_the_portici_are_on_the_street_with_ridges_along_the_edge
 
 
 def test_a_lone_line_becomes_smooth_and_can_be_kept():
@@ -139,6 +140,7 @@ def simple(tmp_path_factory):
     return r, (out / "description.txt").read_text(encoding="utf-8"), (out / "settings_used.toml")
 
 
+@pytest.mark.slow
 def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     r, text, _ = simple
     assert text.splitlines() == [
@@ -157,6 +159,7 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     assert [r["model"]["width_mm"], r["model"]["height_mm"]] == pytest.approx([170.0, 170.0], abs=0.01)
 
 
+@pytest.mark.slow
 def test_a_compass_rose_for_north_the_name_only_the_coordinates_and_the_code():
     cfg = load_config(settings=("simple",))
     scene = load_scene(NAVILE, 0, WINDOW_SIMPLE, cfg.smoothing.curve_step_mm)
@@ -181,13 +184,10 @@ def test_the_title_has_its_scale_unless_it_is_switched_off():
     assert plate_title(o, load_config(), 0.0) == "navile"  # the scale is not known
 
 
-def test_the_detailed_plate_has_one_compass_rose(detailed):
-    t, cfg = detailed  # two north symbols of the guidebook until 5 December 2026: "non so cosa fosse e neanche i ciechi"
-    north = next(lyr for lyr in t.layers if lyr.role == "north")
-    assert cfg.features.north_style == "rose"
-    assert len(list(polygons(north.geom))) == 1
+# One compass rose on the detailed plate: test_tactile.test_model_has_a_compass_rose_and_braille_title
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("language, words", [("it", ("Alto, a solco: edificio.", "Tienila")),
                                               ("en", ("High, with a groove: building.", "Hold it"))])
 def test_the_short_text_in_both_languages_and_without_a_north_symbol(language, words):
@@ -207,6 +207,7 @@ def _short(*overrides):
     return lines, {s.split(":")[1].strip(" ."): s.split(",")[0] for s in lines if "," in s}
 
 
+@pytest.mark.slow
 def test_low_and_high_are_told_apart_and_what_is_said_of_no_way_through():
     lines, words = _short()  # buildings as high as obstacles again since 5 December 2026: low and high
     assert words["prato"] == "Basso" and words["vietato"] == "Alto" and words["edificio"] == "Alto"

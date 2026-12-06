@@ -281,4 +281,8 @@ sprint map, on a 50 x 37 mm window of it (`tests/sample_map.py`), mostly at a fi
 closed for any reader, walls over water, rotated pages, scans, other export scales and
 colours, coordinates with typos, passages between different classes, and identical
 rebuilds from `settings_used.toml`.
+Tests of 3 s or more, or that need a whole plate, a large piece of the sample map or a browser
+page built for them, are marked `slow` (`pyproject.toml`): `pytest -m "not slow"` runs the others
+in under a minute, at every change; `pytest` runs all of them (about 45 minutes) before a merge.
+A new test that builds a plate gets `@pytest.mark.slow`.
 `ruff check src tests` must pass.
