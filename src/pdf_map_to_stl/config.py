@@ -67,6 +67,11 @@ class SymbolRule:
     dot_mm: float | None = None
     pitch_mm: float | None = None
     vertical: bool = False  # only straight lines standing upright on the page (north lines): see upright_line
+    maker: str = ""  # only on PDFs made by this program (in their Creator or Producer, case ignored); "" = every PDF
+
+    def for_maker(self, maker: str) -> bool:
+        """Whether the rule is used on a PDF made by ``maker`` (``Scene.maker``)."""
+        return not self.maker or self.maker.casefold() in maker.casefold()
 
     def colour_matches(self, rgb: tuple[int, int, int]) -> bool:
         return max(abs(a - b) for a, b in zip(self.rgb, rgb)) <= self.rgb_tol
@@ -91,6 +96,8 @@ class SymbolRule:
         return not self.vertical or upright_line(p)
 
 
+SYMBOL_KEYS = {"class", "isom", "kind", "rgb", "rgb_tol", "min_width_mm", "max_width_mm", "min_extent_mm",
+               "max_extent_mm", "dot_mm", "pitch_mm", "vertical", "maker"}  # the keys of a [[symbol]] rule
 NOT_SHOWN = "not_shown"  # the class of a symbol told not to be on the model (every config has it)
 TOLD = "told by hand (recognition.known)"  # what symbols.csv says of a symbol recognised that way
 KNOWN_WIDTH_MM = 0.02  # a told stroke matches widths at most this different
@@ -192,7 +199,7 @@ def estimate_size_scale(cfg: Config, prims: list[Primitive]) -> tuple[float, str
             continue
         near = cfg.nearest_rule_colour(p.rgb)
         rgb = near[0] if near else p.rgb
-        for r in cfg.rules:
+        for r in cfg.rules_in_use:
             if r.kind != "dots" or not r.dot_mm or not r.pitch_mm or not r.colour_matches(rgb):
                 continue
             a, b = p.dot_mm / r.dot_mm, p.pitch_mm / r.pitch_mm
@@ -602,6 +609,7 @@ class Config:
     app: AppRules = field(default_factory=AppRules)
     size_scale_used: float = 1.0  # set per map by estimate_size_scale (compose.classify)
     size_scale_note: str = ""
+    maker_used: str = ""  # the program that made this map's PDF (Scene.maker), set per map by compose.classify
     textures: dict[str, Texture] = field(default_factory=dict)  # the texture library
     orientation_corner_mm: float = 0.0
     title: str = ""
@@ -622,6 +630,18 @@ class Config:
     printer_notes: list[str] = field(default_factory=list)  # what was changed to fit the printer (build_notes.txt)
     sources: list[str] = field(default_factory=list)  # config and settings files, in order
 
+    @property
+    def rules_in_use(self) -> list[SymbolRule]:
+        """The symbol rules of this map: every rule without a maker, and those whose maker made
+        its PDF (``maker_used``). The rules of other programs do not exist for it, not even as
+        nearest colours."""
+        key = (self.maker_used, id(self.rules), len(self.rules))
+        kept = self.__dict__.get("_rules_in_use")
+        if kept is None or kept[0] != key:
+            kept = (key, [r for r in self.rules if r.for_maker(self.maker_used)])
+            self.__dict__["_rules_in_use"] = kept
+        return kept[1]
+
     def classify(self, p: Primitive) -> tuple[str, str]:
         """(class, isom code) the symbol rules give a primitive; ``unclassified`` if none.
         Sizes in the rules are scaled by ``size_scale_used``. A colour that no rule knows
@@ -630,13 +650,14 @@ class Config:
         for k in self.recognition.known:
             if k.matches(p):
                 return k.cls, TOLD
-        for r in self.rules:
+        rules = self.rules_in_use
+        for r in rules:
             if r.matches(p, self.size_scale_used):
                 return r.cls, r.isom
         near = self.nearest_rule_colour(p.rgb)
         if near is not None:
             q = replace(p, rgb=near[0])
-            for r in self.rules:
+            for r in rules:
                 if r.matches(q, self.size_scale_used):
                     return r.cls, f"{r.isom} [nearest colour {hex_rgb(near[0])}, distance {near[1]:.0f}]"
         return "unclassified", "?"
@@ -644,18 +665,18 @@ class Config:
     def nearest_rule_colour(self, rgb: tuple[int, int, int]) -> tuple[tuple[int, int, int], float] | None:
         """The rule colour nearest to ``rgb`` and its distance, if within
         ``recognition.colour_match_de`` and clearly nearer than any other rule colour."""
-        rec = self.recognition
-        if rec.colour_match_de <= 0 or not self.rules:
+        rec, rules = self.recognition, self.rules_in_use
+        if rec.colour_match_de <= 0 or not rules:
             return None
-        if any(r.colour_matches(rgb) for r in self.rules):
+        if any(r.colour_matches(rgb) for r in rules):
             return None  # a known colour: the rules decided already
-        dist = sorted((colour_distance(rgb, c), c) for c in {r.rgb for r in self.rules})
+        dist = sorted((colour_distance(rgb, c), c) for c in {r.rgb for r in rules})
         best, colour = dist[0]
         if best > rec.colour_match_de:
             return None
 
         def classes(c):
-            return {r.cls for r in self.rules if r.rgb == c}
+            return {r.cls for r in rules if r.rgb == c}
 
         # A close second colour makes the guess unclear only if it means something else
         # (two shades of paved light brown agree).
@@ -819,6 +840,9 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
             raise ValueError(f"class {tc.name}: legend_as must name another class shown on the model, not {tc.legend_as!r}")
     rules = []
     for s in data.get("symbol", []):
+        if set(s) - SYMBOL_KEYS:
+            raise ValueError(f"symbol rule {s.get('isom', s)!r}: unknown key(s) {sorted(set(s) - SYMBOL_KEYS)}. "
+                             f"Known: {', '.join(sorted(SYMBOL_KEYS))}")
         if s["class"] not in classes:
             raise ValueError(f"symbol rule uses undefined class {s['class']!r}")
         rules.append(
@@ -835,6 +859,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
                 dot_mm=s.get("dot_mm"),
                 pitch_mm=s.get("pitch_mm"),
                 vertical=bool(s.get("vertical", False)),
+                maker=str(s.get("maker", "")).strip(),
             )
         )
     smoothing = _section(Smoothing, data.get("smoothing", {}), "smoothing")

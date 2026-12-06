@@ -77,6 +77,7 @@ class Scene:
     stats: dict
     window: BaseGeometry | None = None  # the window itself (rectangle or polygon), PDF points
     page_origin: tuple[float, float] = (0.0, 0.0)  # top-left corner of the page, PDF points
+    maker: str = ""  # the program that made the PDF: its Creator and Producer (symbol rules with a maker)
 
     def page_point(self, x_mm: float, y_mm: float) -> tuple[float, float]:
         """A point given in mm from the page's top-left corner (like --crop), in PDF points."""
@@ -166,6 +167,9 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
     pdf_path = Path(pdf_path)
     with pymupdf.open(pdf_path) as doc:
         page = doc[page_number]
+        meta = doc.metadata or {}
+        names = [str(meta.get(k) or "").strip() for k in ("creator", "producer")]
+        maker = "; ".join(dict.fromkeys(n for n in names if n))  # each name once
         window = window_pt(page.rect, crop_mm)
         area = tuple(window.bounds)
         origin = (float(page.rect.x0), float(page.rect.y0))
@@ -214,7 +218,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         "area_pt": [round(v, 4) for v in area],
         "window_points": 0 if crop_mm is None else len(crop_mm) // 2,
     }
-    return Scene(pdf_path, page_number, area, prims, stats, window if crop_mm is not None else None, origin)
+    return Scene(pdf_path, page_number, area, prims, stats, window if crop_mm is not None else None, origin, maker)
 
 
 # ----------------------------------------------------------------------------- steps

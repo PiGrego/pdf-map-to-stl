@@ -59,6 +59,8 @@ def _luminance(rgb: tuple[int, int, int]) -> float:
 
 
 def classify(scene: Scene, cfg: Config) -> list[Classified]:
+    # The rules of this PDF's maker join the others ([[symbol]] maker): Config.rules_in_use.
+    cfg.maker_used = scene.maker
     # Symbol sizes of this PDF relative to the map the rules were made on (recognition.size_scale).
     cfg.size_scale_used, cfg.size_scale_note = estimate_size_scale(cfg, scene.primitives)
     out = []

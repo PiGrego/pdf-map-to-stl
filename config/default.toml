@@ -618,8 +618,192 @@ label = { it = "non riconosciuti", en = "unclassified" }
 # kind: "fill" | "stroke" | "dots" | "any". rgb matched within rgb_tol (default 3).
 # Optional: min_width_mm / max_width_mm (strokes), min_extent_mm / max_extent_mm
 # (bbox of the source path), dot_mm / pitch_mm (dot screens, matched within 15 %),
-# vertical = true (only straight lines within 3 degrees of the page's vertical: north lines).
+# vertical = true (only straight lines within 3 degrees of the page's vertical: north lines),
+# maker = "program" (only on PDFs made by that program: its name is in the PDF's Creator or
+# Producer, case ignored; on other PDFs the rule does not exist, not even as a nearest colour).
 # The isom field records which map symbol a rule stands for ("?" = to be checked).
+# The first rule that matches wins: rules with a maker come first.
+
+# -- OpenOrienteering Mapper (6 December 2026). Maps drawn with OpenOrienteering Mapper and its
+#    ISSprOM 2019 symbol set (sprint and town maps) have colours of their own: Mapper turns the set's
+#    CMYK colours into RGB its own way (buildings #666666, not the grey of the OCAD maps below).
+#    These rules are used only on PDFs made by Mapper (maker); on other maps they do not exist.
+#    Learnt on three town maps of Bologna (December 2026): rules without "?" were seen on them,
+#    "?" = a guess to check on other Mapper maps. Limits and work to do: docs/ARCHITECTURE.md,
+#    "Maps from other programs".
+# ground
+[[symbol]]
+class = "building"
+isom = "521 building (Mapper's dark grey)"
+kind = "fill"
+rgb = [102, 102, 102]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "canopy"
+isom = "522 canopy (light grey, and its edge)"
+kind = "any"
+rgb = [204, 204, 204]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "paved"
+isom = "501 paved area (and the lines along its edges)"
+kind = "any"
+rgb = [241, 201, 169]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "paved"
+isom = "501 paved area, darker: busy places, squares (6 December 2026)"
+kind = "fill"
+rgb = [232, 167, 116]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "paved"
+isom = "? dark yellow-brown area, taken as paved"
+kind = "fill"
+rgb = [212, 146, 0]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "paved"
+isom = "? grey dots on paved ground"
+kind = "dots"
+rgb = [127, 127, 127]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "open_land"
+isom = "401 open land"
+kind = "fill"
+rgb = [255, 186, 54]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "open_land"
+isom = "403 rough open land (half-strength yellow)"
+kind = "fill"
+rgb = [255, 221, 154]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "forest"
+isom = "406 vegetation, slow running (light green)"
+kind = "any"
+rgb = [194, 251, 183]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "forest"
+isom = "408 vegetation, walk (middle green)"
+kind = "any"
+rgb = [135, 247, 112]
+maker = "OpenOrienteering Mapper"
+# no way through
+[[symbol]]
+class = "forbidden"
+isom = "520 area that shall not be entered (olive green)"
+kind = "fill"
+rgb = [158, 186, 29]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "forbidden"
+isom = "709 out-of-bounds area (half-strength purple): no way through (5 December 2026)"
+kind = "fill"
+rgb = [229, 127, 255]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "forbidden"
+isom = "410 vegetation, impassable? (full green)"
+kind = "fill"
+rgb = [58, 242, 22]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "forbidden"
+isom = "? dark green area, impassable"
+kind = "fill"
+rgb = [31, 127, 11]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "barrier"
+isom = "421 impassable hedge? (dark green line): a wall, as on the plates of December 2026"
+kind = "stroke"
+rgb = [31, 127, 11]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "barrier"
+isom = "515 / 518 impassable wall or fence: thick black lines (5 December 2026)"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.38
+max_width_mm = 0.52
+maker = "OpenOrienteering Mapper"
+# objects
+[[symbol]]
+class = "tree"
+isom = "417 / 418 prominent tree or bush (green rings)"
+kind = "stroke"
+rgb = [58, 242, 22]
+maker = "OpenOrienteering Mapper"
+# water
+[[symbol]]
+class = "north_line"
+isom = "601 magnetic north line (thin blue)"
+kind = "stroke"
+rgb = [33, 209, 255]
+max_width_mm = 0.2
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "water"
+isom = "3xx water"
+kind = "any"
+rgb = [33, 209, 255]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "water"
+isom = "3xx water, lighter blue"
+kind = "any"
+rgb = [89, 221, 255]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "not_shown"
+isom = "? very light blue wide line"
+kind = "any"
+rgb = [188, 241, 255]
+maker = "OpenOrienteering Mapper"
+# not part of the tactile map
+[[symbol]]
+class = "contour"
+isom = "101 contour"
+kind = "stroke"
+rgb = [209, 92, 0]
+max_width_mm = 0.3
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "not_shown"
+isom = "? brown areas and wide brown lines"
+kind = "any"
+rgb = [209, 92, 0]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "course"
+isom = "7xx course overprint (Mapper's purple)"
+kind = "any"
+rgb = [204, 0, 255]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "course"
+isom = "? white lines 0.5 mm (around course symbols)"
+kind = "stroke"
+rgb = [255, 255, 255]
+min_width_mm = 0.48
+max_width_mm = 0.52
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "not_shown"
+isom = "? red: not a symbol of the set (marks added to the sheet)"
+kind = "any"
+rgb = [255, 0, 0]
+maker = "OpenOrienteering Mapper"
+[[symbol]]
+class = "not_shown"
+isom = "? dark blue: not a symbol of the set (title, logo)"
+kind = "any"
+rgb = [5, 40, 110]
+maker = "OpenOrienteering Mapper"
 
 # -- open land (yellow family)
 [[symbol]]

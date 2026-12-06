@@ -212,6 +212,11 @@ each with a picture and asks what it is; the map remembers it.
 If the colours of most of the area are unknown, the plate would be wrong (a river shown as green):
 the page says so and saves nothing until **Adjust** has been told what they are.
 
+The program knows the colours of maps exported by OCAD (the sample maps) and of maps drawn with
+OpenOrienteering Mapper and its sprint symbol set (ISSprOM 2019): it reads in the PDF which
+program made it. Maps from other programs may need **Adjust** the first time; what is still
+missing is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), "Maps from other programs".
+
 **Other options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
 a polygon), what goes on the plate besides the map, its name on the plate, the scale, points, the
 language.

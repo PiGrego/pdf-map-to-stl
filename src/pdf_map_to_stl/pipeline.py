@@ -405,7 +405,8 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
         "unknown_share": round(unknown, 4),
         "readable": unknown <= cfg.recognition.max_unknown_share,
         "warnings": input_warnings(validation, cfg, [stl, legend_stl, *parts, *legend_parts], inventory, unknown),
-        "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note},
+        "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note, "maker": cfg.maker_used,
+                        "maker_rules": sum(1 for r in cfg.rules_in_use if r.maker)},
         "seconds": round(time.perf_counter() - t0, 2),
     }
     write_json(report, o.out / "report.json")

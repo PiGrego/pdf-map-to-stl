@@ -102,6 +102,7 @@ qr_link = "Il QR code contiene: {link}"
 settings_used = "Regolazioni usate: {sources}. Tutti i valori sono in settings_used.toml."
 then = ", poi "
 size_scale = "Le misure dei simboli nelle regole (spessori delle linee, retini di punti) sono moltiplicate per {factor} per questo PDF ({note}; recognition.size_scale)."
+maker = "PDF fatto con {maker}: si usano anche le {n} regole dei suoi colori (le regole [[symbol]] con maker = \"{maker}\"; i loro limiti sono in docs/ARCHITECTURE.md)."
 nearest_one = "1 tipo di simbolo riconosciuto dal colore di regola più vicino, non da uno esatto (recognition.colour_match_de): controllalo in symbols.csv."
 nearest = "{n} tipi di simbolo riconosciuti dal colore di regola più vicino, non da uno esatto (recognition.colour_match_de): controllali in symbols.csv."
 not_walls = { one = "{n} linea nera sottile come quelle intorno agli edifici (o tratteggio di un sentiero) non è un muro (recognition.outline_width_mm, dashed_gap_mm).", other = "{n} linee nere sottili come quelle intorno agli edifici (o tratteggi di un sentiero) non sono muri (recognition.outline_width_mm, dashed_gap_mm)." }
