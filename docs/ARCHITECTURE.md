@@ -218,6 +218,8 @@ textures and shapes on a 3D view (or in a plain form) and saves `settings.toml`;
 
 - **A symbol is recognised wrongly or not at all:** look at `symbols.csv`, then add or
   reorder a `[[symbol]]` rule in the TOML (first match wins).
+- **A map from another drawing program:** its colours need rules with its `maker`
+  (see "Maps from other programs" below).
 - **A new kind of feature:** add a `[class.name]` with a role and height, then point a
   rule at it. Objects can set `min_width_mm`.
 - **Textures, symbols, Braille labels, heights, colours:** `texture`, `shape`/`size_mm`,
@@ -232,6 +234,42 @@ textures and shapes on a 3D view (or in a plain form) and saves `settings.toml`;
 - **Change the check:** `validate.py`. Keep `tests/test_sample_pipeline.py` passing: it
   checks the STL is watertight, the agreement is at least 99.5 %, and two runs give
   byte-identical files.
+
+## Maps from other programs: limits and work to do
+
+Recognition goes by exact colour (and line width, dot size). Each program that draws
+orienteering maps writes the colours of the same symbol its own way, so the rules are
+written per program: rules without `maker` were made on maps exported by OCAD (the
+Night-BO maps of Bologna), rules with `maker = "OpenOrienteering Mapper"` on three
+Bologna town maps drawn with OpenOrienteering Mapper (6 December 2026). `scene.load_scene`
+reads the PDF's Creator and Producer into `Scene.maker`; `compose.classify` sets
+`Config.maker_used`; `Config.rules_in_use` drops the rules of other programs, so they do
+not exist for that map, not even as nearest colours (`validate.py` uses the same list).
+Every symbol of seven OCAD maps was classified as before the Mapper rules, and every symbol
+of the three Mapper maps as with the hand-told colours they were first built with.
+
+What this cannot do yet, in order of what would help most:
+
+1. **Two palettes only.** OCAD's and Mapper's with the ISSprOM 2019 set (sprint, town). A
+   forest map (ISOM 2017), a map drawn with another program, or a club's own symbol set
+   can still have unknown colours.
+   Then the app refuses the plate and page 2 asks what each colour is: the answers are
+   `recognition.known` of that map. Copy them into `[[symbol]]` rules with that program's
+   `maker` so the next map of it needs nothing (SETTINGS.md, "Maps from other programs").
+2. **Meanings learnt on three maps.** Mapper rules whose `isom` starts with `?` are guesses
+   from those maps (red, dark blue, the darker yellow-brown, grey dots, the white 0.5 mm
+   lines); others are choices made for the event of 13 December 2026: half-strength purple
+   (out of bounds) is forbidden ground, thick black lines (0.4 and 0.5 mm) are walls, the
+   darker light brown (busy places) is paved, the dark green line is a wall, not a hedge of
+   beads. Check them on other Mapper maps.
+3. **The maker must be in the PDF.** A Mapper map saved again by another program (printed
+   to PDF, edited in a PDF editor) may lose the name "OpenOrienteering Mapper": its
+   colours are then unknown. The same black means walls on Mapper maps and other small
+   symbols on OCAD maps, so a rule for every PDF is not a way out.
+4. **The next step.** Recognise colours by what they are in the standard (the CMYK of each
+   ISOM / ISSprOM colour, which every program starts from, and the names of spot colours
+   where a PDF keeps them) instead of exact RGB per program. Then the rules would be
+   written once per symbol, not once per program.
 
 ## Tests
 

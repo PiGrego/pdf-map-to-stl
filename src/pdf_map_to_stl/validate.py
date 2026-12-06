@@ -25,9 +25,10 @@ WHITE = (255, 255, 255)
 
 
 def class_colours(cfg: Config, background: str) -> dict[str, tuple[int, int, int]]:
-    """Display colour per class: ``colour`` from the config, else its first rule's colour."""
+    """Display colour per class: ``colour`` from the config, else its first rule's colour (a rule
+    for every PDF before a rule of one maker, so pictures look the same whoever made the map)."""
     out: dict[str, tuple[int, int, int]] = {}
-    for r in cfg.rules:
+    for r in sorted(cfg.rules_in_use, key=lambda r: bool(r.maker)):
         out.setdefault(r.cls, r.rgb)
     out.setdefault(background, WHITE)
     for name, tc in cfg.classes.items():
@@ -40,7 +41,7 @@ def rule_colours(cfg: Config) -> dict[str, set[tuple[int, int, int]]]:
     """Every PDF colour that a class on the model can come from (for comparing with the
     rendered PDF); a class switched off counts as the class it is shown as."""
     out: dict[str, set[tuple[int, int, int]]] = {}
-    for r in cfg.rules:
+    for r in cfg.rules_in_use:
         out.setdefault(cfg.shown_as(r.cls) or r.cls, set()).add(r.rgb)
     return out
 

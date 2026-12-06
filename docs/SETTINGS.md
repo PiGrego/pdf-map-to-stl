@@ -469,7 +469,8 @@ reports them as a problem.
 
 ### `[recognition]`: other exports of a map
 
-The `[[symbol]]` rules match the exact colours and sizes of the map they were made on.
+The `[[symbol]]` rules match the exact colours and sizes of the map they were made on
+(maps of another program have rules of their own: `maker`, in "`[[symbol]]` rules" below).
 The same map exported by another program, or printed at another scale, has slightly other
 colours and proportionally thicker or thinner lines. These settings let the rules still
 work. Every symbol they affect is marked in `symbols.csv` and `build_notes.txt`, and the
@@ -629,3 +630,35 @@ colours (see the README, step 3). Two decisions in the rules are worth knowing:
   line (long, thin, straight, upright) from a stream or a canal;
 - white shapes painted after the whole map, when a course overprint is drawn on top
   of it, are halos of the overprint (around control numbers), not white forest.
+
+**Maps from other programs.** Each program that draws orienteering maps writes its colours
+its own way: the same building is grey `#8a8c8e` in a map exported by OCAD and `#666666` in
+one exported by OpenOrienteering Mapper. A rule with `maker = "OpenOrienteering Mapper"` is
+used only on PDFs made by that program: its name is in the PDF's Creator or Producer (case
+ignored). On every other PDF the rule does not exist, not even as a nearest colour, so it
+cannot change those maps. `build_notes.txt` says when such rules were used, and `report.json`
+has the PDF's maker (`recognition.maker`).
+
+The rules for OpenOrienteering Mapper (its ISSprOM 2019 symbol set: sprint and town maps)
+come first in `config/default.toml` (6 December 2026). They were learnt on three town maps of
+Bologna; rules whose `isom` starts with `?` are guesses to check on other Mapper maps. To
+teach the program another program's colours: open one of its maps in the app, tell page 2
+what each unknown colour is, then copy the answers (`[recognition] known` in the map's
+settings) into `[[symbol]]` rules with that program's `maker`. What these rules cannot do yet,
+and what to work on next: [ARCHITECTURE.md](ARCHITECTURE.md), "Maps from other programs".
+
+| Key | Default | What it does |
+|---|---|---|
+| `class` | (needed) | the class the symbol becomes |
+| `isom` | `"?"` | which map symbol the rule stands for (`?` = to be checked); shown in `symbols.csv` |
+| `kind` | `"any"` | `"fill"`, `"stroke"`, `"dots"` (a dot screen) or `"any"` |
+| `rgb` | (needed) | the colour, `[r, g, b]` |
+| `rgb_tol` | `3` | how far each of r, g and b may be from `rgb` |
+| `min_width_mm`, `max_width_mm` | none | strokes only this wide (mm on the PDF page, times `recognition.size_scale`) |
+| `min_extent_mm`, `max_extent_mm` | none | only paths whose bounding box is this large |
+| `dot_mm`, `pitch_mm` | none | dot screens with dots this large and this far apart (within 15 %) |
+| `vertical` | `false` | only straight lines within 3 degrees of the page's vertical (north lines) |
+| `maker` | `""` | only on PDFs made by this program (Creator or Producer); `""` = every PDF |
+
+A misspelt key is an error, as in every other section.
+

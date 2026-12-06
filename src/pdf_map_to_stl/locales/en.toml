@@ -102,6 +102,7 @@ qr_link = "The QR code holds: {link}"
 settings_used = "Settings used: {sources}. All values are in settings_used.toml."
 then = ", then "
 size_scale = "Symbol sizes in the rules (line widths, dot screens) multiplied by {factor} for this PDF ({note}; recognition.size_scale)."
+maker = "PDF made with {maker}: its {n} colour rules are used too (the [[symbol]] rules with maker = \"{maker}\"; their limits are in docs/ARCHITECTURE.md)."
 nearest_one = "1 kind of symbol recognised by the nearest rule colour, not an exact one (recognition.colour_match_de): check it in symbols.csv."
 nearest = "{n} kinds of symbol recognised by the nearest rule colour, not an exact one (recognition.colour_match_de): check them in symbols.csv."
 not_walls = { one = "{n} black line as thin as those around buildings (or a dash of a path) is not a wall (recognition.outline_width_mm, dashed_gap_mm).", other = "{n} black lines as thin as those around buildings (or dashes of a path) are not walls (recognition.outline_width_mm, dashed_gap_mm)." }

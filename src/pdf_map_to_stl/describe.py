@@ -60,6 +60,9 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
         symbols[target] |= symbols.pop(c)
     if cfg.size_scale_used != 1.0:
         lines.append(t("describe.size_scale", factor=num(cfg.size_scale_used), note=cfg.size_scale_note))
+    makers = sorted({r.maker for r in cfg.rules_in_use if r.maker})
+    if makers:  # rules of the program that made the PDF ([[symbol]] maker)
+        lines.append(t("describe.maker", maker=", ".join(makers), n=sum(1 for r in cfg.rules_in_use if r.maker)))
     nearest = sorted({c.isom for c in items if "[nearest colour" in c.isom})
     if nearest:
         lines.append(t("describe.nearest_one") if len(nearest) == 1 else t("describe.nearest", n=len(nearest)))
