@@ -58,6 +58,7 @@ MM = 1 / PT_TO_MM  # PDF points per mm on the page
 TICK_MAX_MM = 2.0  # a contour piece shorter than this is a slope tick
 SNAP_PT = 0.02  # contour pieces closer than this join into one line
 EDGE_JOIN_MM = 0.5  # a line end this close to the window's edge is joined to it
+JOIN_PAST_MM = 0.02  # every join goes this far past the line or edge it meets, so that the two always cross
 MIN_BAND_MM2 = 1.0  # bands smaller than this (page mm²) are slivers between lines
 MIN_WATER_MM2 = 4.0  # water smaller than this (fountains, wells) does not mark low ground
 SURFACE_CELL_MM = 0.5  # smooth slopes: grid of the surface on the model (coarser on large plates)
@@ -243,8 +244,8 @@ def _close_gaps(lines: list[LineString], window: BaseGeometry, limit: float) -> 
             p = Point(end)
             if p.distance(edge) < EDGE_JOIN_MM * MM:
                 q = edge.interpolate(edge.project(p))
-                if p.distance(q) > 1e-9:
-                    out.append(LineString([end, q.coords[0]]))
+                d = np.subtract(q.coords[0], end) if p.distance(q) > 1e-9 else np.subtract(end, prev)
+                out += _past(end, q.coords[0], d)
                 continue
             d = np.subtract(end, prev)
             n = float(np.hypot(*d))
@@ -257,8 +258,20 @@ def _close_gaps(lines: list[LineString], window: BaseGeometry, limit: float) -> 
                 continue  # nothing within reach: the gap stays open
             points = [g for g in getattr(hit, "geoms", [hit]) if g.geom_type == "Point"] or [hit.representative_point()]
             q = min(points, key=p.distance)
-            out.append(LineString([end, q.coords[0]]))
+            out += _past(end, q.coords[0], d)
     return out
+
+
+def _past(end, q, d) -> list[LineString]:
+    """A join from ``end`` to the point ``q`` of a line or of the window's edge, going ``JOIN_PAST_MM`` past it
+    in the direction ``d``. A join that stops on the line can miss it by a rounding error: then the two do not
+    meet, the contour does not split the window and two bands become one (the Giardini Margherita, 6 December
+    2026: one step instead of three). Crossing it, they always meet; the bit past it is a loose end, left out
+    of the bands like the others."""
+    n = float(np.hypot(*d))
+    if n == 0:
+        return []
+    return [LineString([end, tuple(np.add(q, np.divide(d, n) * JOIN_PAST_MM * MM))])]
 
 
 def find_relief(m: MapModel, cfg: Config) -> Relief:

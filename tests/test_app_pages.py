@@ -196,6 +196,27 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
         assert p.locator(f"#{i}").is_visible(), i
 
 
+@pytest.mark.slow  # a page in the browser (the marker comes with feature/tests-and-notes)
+def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url):
+    p = _open(context, app_url)  # "mettiamo una casella che fa scegliere subito quanto deve essere il dislivello" (6 December 2026)
+    p.click("#more > summary")
+    step = p.get_by_label("Dislivello tra una curva di livello e l'altra")
+    assert step.is_hidden() and p.evaluate("() => buildOptions().slope_step") is None
+    p.get_by_label("Mostra le pendenze", exact=False).check()
+    assert step.is_visible() and step.input_value() == "4,8"  # relief.step_mm, written the Italian way
+    assert p.evaluate("() => buildOptions().slope_step") == 4.8
+    step.fill("")
+    step.type("2,4")  # typed with a comma: 2.4, not 24
+    assert p.evaluate("() => buildOptions().slope_step") == 2.4 and p.evaluate("() => pageState().slopeStep") == "2,4"
+    assert "--set relief.step_mm=2.4" in p.evaluate("() => command()") and p.locator("#slopeStepNote").text_content() == ""
+    for wrong in ("24", "boh", "0"):  # not used, and said
+        step.fill(wrong)
+        assert p.evaluate("() => buildOptions().slope_step") == 4.8 and step.get_attribute("aria-invalid") == "true"
+        assert p.locator("#slopeStepNote").text_content() == "Scrivi un numero tra 0,1 e 20 mm: per ora uso 4,8 mm."
+    p.evaluate("() => restoreState({...pageState(), slopes: false, slopeStep: '1,2'})")  # a map remembers it
+    assert step.is_hidden() and step.input_value() == "1,2"
+
+
 def test_the_plate_can_be_written_in_letters(context, app_url):
     p = _open(context, app_url)
     p.get_by_label("Semplice").check()  # the detailed plate's 30 mm margins hold the letters too

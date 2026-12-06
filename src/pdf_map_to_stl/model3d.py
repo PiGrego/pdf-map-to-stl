@@ -1718,9 +1718,15 @@ def solid_within(t: TactileModel, max_triangles: int) -> tuple[Manifold, dict]:
     which definition it got."""
     for level, (step, times, simplify) in enumerate(DEFINITIONS):
         coarse = t if times == 1 or t.surface is None else replace(t, surface=replace(t.surface, mesh_mm=t.surface.mesh_mm * times))
-        solid = printable_mesh(build_solid(coarse, step, simplify))[0]
+        last = level == len(DEFINITIONS) - 1
+        flat = flat_solid(coarse, step, simplify)
+        if coarse.surface is not None and max_triangles and not last and flat.simplify(MERGE_MM).num_tri() > max_triangles:
+            # Smooth slopes only add triangles, so this definition cannot fit; and draping a model this large can need
+            # more memory than the computer has (the whole Giardini Margherita, 6 December 2026: 22 million triangles).
+            continue
+        solid = printable_mesh(on_the_ground(flat, coarse))[0]
         n = solid.num_tri()
-        if not max_triangles or n <= max_triangles or level == len(DEFINITIONS) - 1:
+        if not max_triangles or n <= max_triangles or last:
             return solid, {"level": level, "round_step_mm": step, "relief_mesh_mm": coarse.surface.mesh_mm if coarse.surface else None,
                            "pattern_outline_mm": simplify, "triangles": n, "max_triangles": max_triangles}
     raise AssertionError("unreachable")
@@ -1741,7 +1747,12 @@ def build_solid(t: TactileModel, round_step_mm: float = ROUND_STEP_MM, simplify_
     """Plate + raised layers - recesses, then textures, north symbols and Braille on top.
     Textures come after the recesses, so a texture on a recess floor (water waves) stays.
     Where a raised layer (a wall along a lake) crosses a recess, it stands on the recess
-    floor, like the position pins: no tunnel under it."""
+    floor, like the position pins: no tunnel under it. Then the slopes, if any."""
+    return on_the_ground(flat_solid(t, round_step_mm, simplify_mm), t)
+
+
+def flat_solid(t: TactileModel, round_step_mm: float = ROUND_STEP_MM, simplify_mm: float = 0.0) -> Manifold:
+    """The solid of ``build_solid`` before the slopes: on a flat plate."""
     raised = [_cross_section(t.plate).extrude(t.base_mm)]
     recessed, on_top, grooves = [], _recess_fills(t), []
     for layer in t.layers:
@@ -1784,6 +1795,11 @@ def build_solid(t: TactileModel, round_step_mm: float = ROUND_STEP_MM, simplify_
     on_top += [braille_dot(x, y, t.base_mm, t.braille_spec, t.printer) for x, y in t.braille_dots]
     if on_top:
         solid = Manifold.batch_boolean([solid, *on_top], OpType.Add)
+    return solid
+
+
+def on_the_ground(solid: Manifold, t: TactileModel) -> Manifold:
+    """The flat solid following the ground: draped on the smooth slopes or lifted on the terraces (none: as it is)."""
     solid = drape(solid, t.surface) if t.surface is not None else lift(solid, t.relief, fill=True)
     # Safety net: keep only bodies with real volume (one plate with everything on it).
     parts = solid.decompose()

@@ -190,12 +190,17 @@ a hillside that slopes one way, with hills inside closed contours; a valley betw
 hills without slope ticks can come out upside down. Check `relief_levels.png` (darker =
 higher) and the SLOPES section of `description.txt`.
 
+Contour lines that are interrupted, or end at the window's edge, are joined across the
+gap or to the edge; every join goes 0.02 mm past the line or edge it meets, so that the
+two always cross (until 6 December 2026 a join could miss the edge of a window drawn as a
+polygon by a rounding error, and two bands became one).
+
 When the plate shows only a piece of a larger map, the piece may hold too few contour
 lines and slope ticks to tell up from down. `context_mm` gives a larger area of the page
 (usually the whole map): the contour lines are read there, and the bands keep the levels
 found on the whole map when they are cut to the plate's window.
 
-With `shape = "smooth"`, the ground is not a stair of flat terraces but a surface that
+With `shape = "smooth"` (the default), the ground is not a stair of flat terraces but a surface that
 passes through the contour lines: each line stands at the height of the step it marks,
 water is flat, and between two lines the ground rises evenly, like a soap film stretched
 between them. The bend where the surface crosses a line is then rounded over about
@@ -207,8 +212,8 @@ more triangles, so the files are larger (`mesh_mm`).
 | Setting | Default | What it does |
 |---|---|---|
 | `enabled` | `false` | slopes |
-| `shape` | `"steps"` | `"steps"`: flat terraces, one step at every contour line; `"smooth"`: a surface through the contour lines |
-| `step_mm` | `0.4` | height of one contour step on the model |
+| `shape` | `"smooth"` | `"smooth"`: a surface through the contour lines (the Giardini plates the readers liked, 5-6 December 2026); `"steps"`: flat terraces, one step at every contour line (the default until then) |
+| `step_mm` | `4.8` | height of one contour step on the model (`0.4` until 6 December 2026). A map with many contour lines makes a tall plate: 12 lines x 4.8 = 57.6 mm. The app's page asks for it ("Height between one contour line and the next") once slopes are ticked |
 | `max_levels` | `12` | at most this many steps |
 | `classes` | `["contour"]` | classes whose lines are contours |
 | `min_width_mm` | `0.2` | thinner lines (dashed form lines) are left out (mm on the page) |
@@ -532,7 +537,7 @@ A low result means something is wrong with the input, not with the map.
 | `scale_from_name` | `true` | ...but first from the file name: `1-4000` is 1:4000 (a colon cannot be in a Windows file name), as in `Santa Viola 1-4000 44.504955, 11.298010.pdf`. The title and the list of maps leave it out. `false` = only `map_scale` and the page |
 | `legend_max_height_mm` | `200` | the legend plate wraps into columns above this height |
 | `legend_min_area_mm2` | `9` | a ground class is in the legend only if a piece of it this large (3 x 3 mm) is on the plate: nothing in the legend that the reader cannot find |
-| `max_triangles` | `1000000` | the plate's STL has at most this many triangles, so the slicer opens it easily (5 December 2026). Above, the program tries coarser definitions, one after the other: the rounded edges of the patterns in steps of 0.2 mm (two for a 0.4 mm dot: what 0.2 mm layers print anyway) instead of 0.08; then the outlines of dots and ridges drawn with fewer corners (moving by at most 0.03 mm, then 0.06); then the smooth relief in larger triangles; then one step. `report.json` (`stl.definition`) says which one the plate got. `0` = no limit |
+| `max_triangles` | `1000000` | the plate's STL has at most this many triangles, so the slicer opens it easily (5 December 2026). Above, the program tries coarser definitions, one after the other: the rounded edges of the patterns in steps of 0.2 mm (two for a 0.4 mm dot: what 0.2 mm layers print anyway) instead of 0.08; then the outlines of dots and ridges drawn with fewer corners (moving by at most 0.03 mm, then 0.06); then the smooth relief in larger triangles; then one step. With smooth slopes, a definition that has too many triangles already on a flat plate is skipped without bending it on the slopes (bending only adds triangles; on the whole Giardini Margherita it needed more memory than the computer had, 6 December 2026). `report.json` (`stl.definition`) says which one the plate got. `0` = no limit |
 | `split_over_max` | `true` | if even the coarsest definition has more triangles, the plate is cut in two halves across its longer side, `model_1.stl` and `model_2.stl` (left or bottom first), each closed; `false` = one file anyway |
 
 Fixed layout, not settings: 5 mm margins, north symbols 7 × 20 mm, legend samples
