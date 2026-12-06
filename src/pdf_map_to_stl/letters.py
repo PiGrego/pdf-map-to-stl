@@ -23,6 +23,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 SHOW = ("braille", "both", "letters")
+STYLES = ("plain", "lve")  # "plain": no serifs (an I is one stroke); "lve": the I with a bar at its foot and top, as in Verdana
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class LetterSpec:
     """Physical size of the raised letters; never scaled with the map (docs/FONTI.md)."""
 
     show: str = "braille"  # what the plates are written in: "braille", "both" or "letters"
+    style: str = "plain"  # "plain": no serifs, an I is one stroke (blind readers, 5 December 2026); "lve": the I of Verdana
     height_mm: float = 10.0  # of a capital
     stroke_mm: float = 1.2
     relief_mm: float = 1.2  # how high they stand
@@ -104,6 +106,7 @@ STROKES: dict[str, list[list[tuple[float, float]]]] = {
     "'": [[(0, 1), (0, 0.74)]],
     "/": [[(0, 0), (0.42, 1)]],
 }
+PLAIN = {"I": [[(0, 0), (0, 1)]]}  # letters.style = "plain": the I without its bars ("il serif ... sulla I non è stato apprezzato")
 STEM_LEFT = frozenset("BDEFHKLMNPR")  # letters that begin with a stem: they keep away from an I before them
 STEM_RIGHT = frozenset("HMN")  # ...and those that end with one, from an I after them
 
@@ -120,10 +123,11 @@ def to_letters(text: str) -> str:
 
 
 @cache
-def _glyph(ch: str, height: float, stroke: float) -> BaseGeometry:
+def _glyph(ch: str, height: float, stroke: float, style: str = "plain") -> BaseGeometry:
     """One character, its left edge at x = 0 and its foot at y = 0."""
     h = height - stroke
-    lines = [LineString([(x * h, y * h) for x, y in s]) for s in STROKES[ch]]
+    strokes = PLAIN.get(ch, STROKES[ch]) if style == "plain" else STROKES[ch]
+    lines = [LineString([(x * h, y * h) for x, y in s]) for s in strokes]
     shape = unary_union([ln.buffer(stroke / 2, 8) for ln in lines])
     return affinity.translate(shape, -shape.bounds[0], stroke / 2)
 
@@ -142,7 +146,7 @@ def _placed(text: str, spec: LetterSpec) -> tuple[list[BaseGeometry], float]:
             continue
         if before:
             x += _gap(before, ch, spec)
-        glyph = _glyph(ch, spec.height_mm, spec.stroke_mm)
+        glyph = _glyph(ch, spec.height_mm, spec.stroke_mm, spec.style)
         shapes.append(affinity.translate(glyph, x, 0))
         x, before = x + glyph.bounds[2], ch
     return shapes, x

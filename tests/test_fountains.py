@@ -55,11 +55,11 @@ def test_the_basin_is_in_the_legend_and_the_short_text_and_water_only_there_is_n
     t = _layers(_around(), "description.style=short")
     cfg = load_config(settings=("simple",))
     assert "fountain" in classes_in_model(t, cfg) and "water" not in classes_in_model(t, cfg)
-    assert "Anello con il centro incavato: fontanella." in short_legend(t, cfg)
-    assert feel(cfg, "fountain") == "un anello di 6 mm, alto 1,2 mm, intorno a un incavo profondo 0,6 mm"
+    assert "Anello a tacche con il centro incavato: fontanella." in short_legend(t, cfg)  # notches: 5 December 2026
+    assert feel(cfg, "fountain") == "un anello di 5 mm, alto 1,2 mm, intorno a un incavo profondo 0,6 mm, con 8 tacche di traverso"
     legend = build_legend(["fountain"], cfg)
     hollow = next(lyr for lyr in legend.layers if lyr.cls == "water")  # the sample has its hollow
-    assert hollow.height_mm == -0.6 and hollow.geom.area == pytest.approx(3.14159 * 1.8**2, rel=0.03)
+    assert hollow.height_mm == -0.6 and hollow.geom.area == pytest.approx(3.14159 * 1.3**2, rel=0.03)  # 5 mm, rim 1.2
 
 
 def test_a_larger_ring_keeps_its_size():

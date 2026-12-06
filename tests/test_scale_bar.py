@@ -8,9 +8,9 @@ from pdf_map_to_stl.geo import parse_geo
 from pdf_map_to_stl.model3d import EDGE_PAD_MM, NORTH_H_MM, margins, scale_bar, scale_bar_shapes
 
 
-@pytest.mark.parametrize(("metres_per_mm", "metres", "divisions"), [
-    (1.0, 50, 5),  # 1:1000: 50 m is 50 mm, a tick every 10 m
-    (1.5, 100, 5),  # 1:1500: 100 m is 66.7 mm, a tick every 20 m
+@pytest.mark.parametrize(("metres_per_mm", "metres", "divisions"), [  # at most 4 cm, in 4 parts (5 December 2026)
+    (1.0, 40, 4),  # 1:1000: 40 m is 40 mm, a tick every 10 m
+    (1.5, 40, 4),  # 1:1500: 40 m is 26.7 mm, a tick every 10 m
     (0.5, 20, 4),  # 1:500: 20 m is 40 mm, a tick every 5 m
     (5.0, 200, 4),  # 1:5000: 200 m is 40 mm, a tick every 50 m
 ])
@@ -36,13 +36,15 @@ def test_the_bar_fits_beside_the_north_symbol_without_a_taller_plate():
     assert with_bar.top == without.top == 2 * EDGE_PAD_MM + NORTH_H_MM
 
 
-def test_under_a_long_title_the_bar_moves_to_the_bottom_margin():
+def test_under_a_long_title_the_bar_goes_under_it():
     cfg = load_config()
     title = "giardini margherita 1:1500"  # two lines of Braille on a 170 mm plate
     longer = margins(cfg, 170.0, title, metres_per_mm=1.5)
     no_bar = margins(cfg, 170.0, title)
-    assert len(longer.title_lines) == 2 and longer.bar_where == "bottom"
-    assert (longer.top, longer.bottom) == (no_bar.top, no_bar.bottom)  # the bar does not make the plate taller
+    # No margin at the bottom since 5 December 2026 (no second north symbol): the bar goes under the title,
+    # one line more at the top, and there is always a scale ("di default sempre mettere la scala").
+    assert len(longer.title_lines) == 2 and longer.bar_where == "top"
+    assert longer.bottom == no_bar.bottom == 0 and 0 < longer.top - no_bar.top <= 6
     # With position points the bottom margin holds their coordinates: the bar stays under the title.
     point = (parse_geo("100,200,44.49,11.35"),)
     with_point = margins(cfg, 170.0, title, point, metres_per_mm=1.5)

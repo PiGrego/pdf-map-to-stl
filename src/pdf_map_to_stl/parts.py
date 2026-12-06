@@ -36,6 +36,7 @@ from .model3d import (
     object_solid,
     recess_depth,
     recess_floors,
+    texture_solid,
     write_stl,
 )
 
@@ -55,10 +56,12 @@ def _union(solids: list[Manifold]) -> Manifold | None:
     return Manifold.batch_boolean(solids, OpType.Add) if solids else None
 
 
-def _column(geom, z0: float, z1: float) -> Manifold:
+def _column(geom, z0: float, z1: float, round_mm: float = 0.0) -> Manifold:
     cs = _cross_section(geom)
     if cs.is_empty() or z1 <= z0:
         return Manifold()
+    if round_mm > 0:  # the top edge rounded, as in model.stl
+        return texture_solid(cs, z0, z1, round_mm)
     return cs.extrude(z1 - z0).translate((0, 0, z0))
 
 
@@ -69,9 +72,11 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
     removed_from_base: list[Manifold] = []
     terrain_cols: list[Manifold] = []
 
+    grooves = _union([_column(lyr.geom, base_z + lyr.z0_mm, base_z + lyr.height_mm + 0.05)
+                      for lyr in tm.layers if lyr.role == "groove"])  # cut into the top of the parts under them
     for layer in (lyr for lyr in tm.layers if lyr.role == "terrain"):
         if layer.height_mm >= 0:
-            col = _column(layer.geom, base_z - skin, base_z + layer.height_mm)
+            col = _column(layer.geom, base_z - skin, base_z + layer.height_mm, layer.round_mm)
             removed_from_base.append(col)
             note = t("parts.flat_skin") if layer.height_mm == 0 else t("parts.raised", height=num(layer.height_mm))
             top = base_z + layer.height_mm
@@ -93,10 +98,12 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
     ground = _union(terrain_cols)
     placed: list[Manifold] = []
     floors = recess_floors(tm)
-    objects = sorted((lyr for lyr in tm.layers if lyr.role in ("object", "pin")), key=lambda lyr: -lyr.height_mm)
+    objects = sorted((lyr for lyr in tm.layers if lyr.role in ("object", "pin", "domes")), key=lambda lyr: -lyr.height_mm)
     for layer in objects:
         # Over a recess (water) an object stands on its floor, as in model.stl: no tunnel.
-        solid = _union([object_solid(layer.geom, base_z, base_z + layer.height_mm, layer.profile, layer.top_mm)]
+        solid = _union([object_solid(layer.geom, base_z, base_z + layer.height_mm, layer.profile, layer.top_mm,
+                                     tip_mm=layer.tip_mm, points=layer.points, size_mm=layer.size_mm, round_mm=layer.round_mm,
+                                     printer=tm.printer)]
                        + [_column(layer.geom.intersection(g), floor, base_z) for g, floor in floors]) or Manifold()
         if ground is not None:
             solid = solid - ground
@@ -105,7 +112,7 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
         if solid.is_empty() or solid.volume() < 1e-3:
             continue
         placed.append(solid)
-        note = t("parts.object", height=num(layer.height_mm)) if layer.role == "object" else t("parts.pins")
+        note = t("parts.object", height=num(layer.height_mm)) if layer.role in ("object", "domes") else t("parts.pins")
         parts.append(Part(layer.cls.replace(" ", "_"), layer.role, solid, base_z + layer.height_mm, note))
 
     object_area = unary_union([lyr.geom for lyr in tm.layers if lyr.role == "object"])
@@ -124,13 +131,17 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
              "scale_bar": t("parts.scale_bar", label=tm.scale_bar.get("label", "")),
              "qr": t("parts.qr"), "qr_frame": t("parts.qr_frame")}
     for layer in (lyr for lyr in tm.layers if lyr.role in notes):
-        parts.append(Part(layer.role, layer.role, _column(layer.geom, base_z, base_z + layer.height_mm),
+        parts.append(Part(layer.role, layer.role, _column(layer.geom, base_z, base_z + layer.height_mm, layer.round_mm),
                           base_z + layer.height_mm, notes[layer.role]))
 
     if tm.braille_dots:
         spec = tm.braille_spec
-        dots = [braille_dot(x, y, base_z, spec) for x, y in tm.braille_dots]
+        dots = [braille_dot(x, y, base_z, spec, tm.printer) for x, y in tm.braille_dots]
         parts.append(Part("braille", "braille", _union(dots), base_z + spec.dot_height_mm, t("parts.braille")))
+    if grooves is not None:
+        for p in parts:
+            if p.kind in ("terrain", "object"):
+                p.solid = p.solid - grooves
     if tm.relief or tm.surface is not None:  # slopes: every part rises with the ground; the plate fills the gap
         for p in parts:
             p.solid = drape(p.solid, tm.surface) if tm.surface is not None else lift(p.solid, tm.relief, fill=p.kind == "base")

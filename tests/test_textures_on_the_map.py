@@ -98,7 +98,7 @@ def test_no_forest_piece_is_left_smooth_and_lowered(navile):
     cfg, t = navile
     use = t.textures["forest"]
     assert use.pieces == use.normal + use.fitted + use.smooth
-    assert use.fitted > 0  # the Navile window has narrow forest pieces
+    assert use.normal > 0  # patterns go on up to the edge (5 December 2026): narrow pieces are cut, not fitted
     forest = next(lyr for lyr in t.layers if lyr.cls == "forest")
     rings = next(lyr for lyr in t.layers if lyr.cls == "forest texture")
     # Every piece has rings, or is covered from the area height to the full class height.
@@ -143,8 +143,8 @@ def test_description_says_where_the_pattern_is_smaller(navile_build):
     text = (out / "description.txt").read_text(encoding="utf-8")
     assert "generalize.narrow_texture" in (out / "build_notes.txt").read_text(encoding="utf-8")
     forest_line = next(ln for ln in text.splitlines() if ln.startswith("- bosco,"))
-    assert "nei pezzi più stretti il motivo è più piccolo" in forest_line
-    assert r["textures"]["forest"]["fitted"] > 0  # report.json has the counts
+    assert "alcuni pezzi molto stretti sono lisci" in forest_line  # the pattern runs to the edge: none is smaller
+    assert r["textures"]["forest"]["smooth"] > 0  # report.json has the counts
 
 
 def test_detailed_config_keeps_its_level_0_textures():

@@ -39,8 +39,9 @@ def test_check_flags_a_narrow_passage_between_buildings(cfg):
     assert check_model(t, cfg).summary["narrow_gaps"]["count"] == 1
 
 
-def test_check_flags_touching_areas_that_feel_the_same(cfg):
+def test_check_flags_touching_areas_that_feel_the_same():
     # paved and building are both smooth; at 0 and 0.3 mm they would feel the same.
+    cfg = load_config(overrides=("class.building.texture=none",))  # a groove on them since 5 December 2026
     t = model([Layer("paved", "terrain", 0.0, box(0, 0, 30, 40)),
                Layer("building", "terrain", 0.3, box(30, 0, 60, 40))])
     pairs = check_model(t, cfg).summary["low_steps"]["pairs"]
@@ -64,7 +65,7 @@ def test_a_line_left_by_the_cut_to_the_plate_does_not_stop_the_build():
 
 
 def test_a_texture_makes_equal_heights_distinguishable(cfg):
-    # open land (dots) and forest (rings) at the same height still feel different.
+    # open land (dots) and forest (the same dots, with domes like trees on them) at the same height still feel different.
     t = model([Layer("open_land", "terrain", 0.5, box(0, 0, 30, 40)),
                Layer("forest", "terrain", 0.5, box(30, 0, 60, 40))])
     assert check_model(t, cfg).summary["low_steps"]["count"] == 0
@@ -144,19 +145,19 @@ def built(tmp_path_factory):
     return out, build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=out, validate=False))
 
 
-def test_model_has_north_symbols_and_braille_title(built):
+def test_model_has_a_compass_rose_and_braille_title(built):
     _, r = built
-    assert any(lyr["class"] == "north" and lyr["parts"] == 6 for lyr in r["layers"])  # 2 symbols x (2 dots + ring)
-    assert r["model"]["braille_title"].startswith("Navile 1:")  # the file name, short
+    assert any(lyr["class"] == "north" and lyr["parts"] == 1 for lyr in r["layers"])  # one rose (5 December 2026)
+    assert r["model"]["braille_title"].replace(" / ", " ").startswith("Navile 1:")  # the file name, short
     _, y0, _, y1 = r["model"]["map_box_mm"]
-    assert 0 < y0 and y1 < r["model"]["height_mm"]  # margins below and above the map
+    assert 0 == y0 and y1 < r["model"]["height_mm"]  # a margin above the map; none below without coordinates (5 December 2026)
     assert r["legend_stl"]["genus"] == 0
 
 
 def test_description_tells_how_to_hold_the_model(built):
     out, _ = built
     text = (out / "description.txt").read_text(encoding="utf-8")
-    assert "I simboli del nord sono negli angoli in alto a destra e in basso a sinistra" in text
+    assert "In alto a destra c'è una croce: il braccio in alto, con la punta di freccia e una n" in text
     assert "LEGENDA" in text and "CONTROLLO TATTILE" in (out / "build_notes.txt").read_text(encoding="utf-8")
 
 

@@ -66,7 +66,7 @@ def test_heights_file_overrides_config(tmp_path):
     h.write_text("[output]\nbase_mm = 3.0\n[class.building]\nheight_mm = 1.5\n", encoding="utf-8")
     cfg = load_config(heights=h)
     assert cfg.base_mm == 3.0
-    assert cfg.classes["building"].height_mm == 1.5
+    assert cfg.classes["building"].height_mm == pytest.approx(1.56)  # 1.5 as 13 whole layers of 0.12 mm ([print])
     assert cfg.classes["barrier"].height_mm == load_config().classes["barrier"].height_mm
 
 

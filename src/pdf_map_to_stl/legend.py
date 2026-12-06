@@ -23,7 +23,7 @@ from shapely.ops import unary_union
 
 from . import braille, letters
 from .compose import Classified
-from .config import Config, Texture
+from .config import GROOVES, Config, Texture
 from .geo import pins
 from .geometry import polygons
 from .i18n import num, t
@@ -32,7 +32,10 @@ from .model3d import (
     Layer,
     TactileModel,
     border_layer,
+    maze_geometry,
+    notches,
     recess_depth,
+    round_edges,
     standard_symbol,
     texture_border,
     texture_geometry,
@@ -67,6 +70,9 @@ def classes_in_model(t: TactileModel, cfg: Config) -> list[str]:
         hollows = unary_union([Polygon(ring) for p in rims for ring in p.interiors]).buffer(0.05)
         layers = [lyr for lyr in layers if lyr.cls != hollow_cls or lyr.role != "terrain"
                   or lyr.geom.difference(hollows).area >= cfg.generalize.min_area_mm2]
+    if cfg.legend_min_area_mm2 > 0:  # only what can be found: "non mettere mai nella legenda cose che non sono presenti"
+        layers = [lyr for lyr in layers if lyr.role != "terrain"
+                  or max((p.area for p in polygons(lyr.geom)), default=0.0) >= cfg.legend_min_area_mm2]
     return order_classes([lyr.cls for lyr in layers], cfg)
 
 
@@ -91,12 +97,20 @@ def _sample(cls: str, cfg: Config, x0: float, cy: float):
     if tc.feel == "steps":  # a few short ridges side by side, like the steps of a stairway
         w = max(tc.min_width_mm, 1.0)
         return unary_union([box(x0 + x - w / 2, cy - 3.0, x0 + x + w / 2, cy + 3.0) for x in STEP_XS_MM]), None
+    if tc.feel == "beads":  # a short row of domes, like a hedge
+        return unary_union([Point(p).buffer(tc.size_mm / 2, 16) for p in bead_row(tc, x0, cy)]), None
     if tc.shape:
         # A point symbol; drawn as a plain dot when standard symbols are switched off.
         shape = cfg.shape(cls) or "dot"
         return standard_symbol(shape, x0 + SWATCH_W_MM / 2, cy, tc.size_mm, tc.min_width_mm), None
     width = max(tc.min_width_mm, 1.0)
     return box(x0, cy - width / 2, x0 + SWATCH_W_MM, cy + width / 2), None
+
+
+def bead_row(tc, x0: float, cy: float) -> list[tuple[float, float]]:
+    """The domes of a ``beads`` sample: a row across the swatch, one every ``pitch_mm``."""
+    r, n = tc.size_mm / 2, max(1, int((SWATCH_W_MM - tc.size_mm) // tc.pitch_mm))
+    return [(x0 + r + k * tc.pitch_mm, cy) for k in range(n + 1)]
 
 
 def basin_hollow(cfg: Config, cls: str) -> str:
@@ -136,6 +150,9 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         raised.append(letters.shape(line, let, lay.title_letters_x, h - EDGE_PAD_MM - lay.title_letters_down - i * let.line_spacing_mm))
 
     samples: dict[str, list] = defaultdict(list)
+    beads: dict[str, list] = defaultdict(list)  # the domes of a hedge sample
+    domes: dict[str, list] = defaultdict(list)  # domes like trees on a forest sample
+    cuts: dict[str, list] = defaultdict(list)  # the notches across a fountain's rim
     hollows: dict[str, list] = defaultdict(list)  # the hollow inside a fountain, of its own class
     frames = []
     for i, (cls, label) in enumerate(zip([None, *classes] if you else classes, labels)):
@@ -152,9 +169,14 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             continue
         geom, frame = _sample(cls, cfg, x0, cy)
         samples[cls].append(geom)
+        tc = cfg.classes[cls]
+        if tc.feel == "beads":
+            beads[cls] += bead_row(tc, x0, cy)
+        if tc.domes_mm > 0 and cfg.features.textures:  # two domes on the swatch, as on the forest
+            domes[cls] += [Point(x0 + SWATCH_W_MM * f, cy).buffer(tc.dome_size_mm / 2, 16) for f in (0.3, 0.7)]
         if basin_hollow(cfg, cls):
-            tc = cfg.classes[cls]
             hollows[basin_hollow(cfg, cls)].append(Point(x0 + SWATCH_W_MM / 2, cy).buffer(tc.size_mm / 2 - tc.min_width_mm, 16))
+            cuts[cls].append(notches(Point(x0 + SWATCH_W_MM / 2, cy).buffer(tc.size_mm / 2, 16), tc))
         if frame is not None:
             frames.append(frame)
 
@@ -162,20 +184,35 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     for cls in classes:
         tc = cfg.classes[cls]
         geom = unary_union(samples[cls])
-        area = Layer(cls, tc.role, tc.height_mm, geom, profile=tc.profile)
+        area = Layer(cls, tc.role, tc.height_mm, geom, profile="beads" if beads[cls] else tc.profile,
+                     points=tuple(beads[cls]), size_mm=tc.size_mm if beads[cls] else 0.0)
         layers.append(area)
+        if domes[cls]:
+            layers.append(Layer(f"{cls} domes", "domes", tc.dome_height_mm, unary_union(domes[cls]), profile="dome", on=cls))
+        notched = unary_union(cuts[cls]).intersection(geom) if cuts[cls] else Polygon()
+        if not notched.is_empty:
+            depth = min(3 * cfg.printer.layer_mm, tc.height_mm / 2)
+            layers.append(Layer(f"{cls} notches", "groove", tc.height_mm, notched, z0_mm=round(tc.height_mm - depth, 6), on=cls))
         pattern = shown_pattern(cfg, cls, textures)
-        if pattern is not None:
+        if pattern is not None and pattern.kind in GROOVES:  # cut into the sample's top, as on the map
+            groove = maze_geometry(geom, pattern, land_mm=cfg.printer.min_raised_mm)
+            if not groove.is_empty:
+                layers.append(Layer(f"{cls} texture", "groove", tc.height_mm, groove,
+                                    z0_mm=round(tc.height_mm - pattern.height_mm, 6), on=cls))
+        elif pattern is not None:
             border = tc.border_mm
             room = geom.buffer(-(border + cfg.generalize.border_gap_mm)) if border > 0 else geom
-            tex = texture_geometry(room, pattern, margin_mm=cfg.generalize.texture_margin_mm)
+            if domes[cls]:
+                room = room.difference(unary_union(domes[cls]).buffer(cfg.generalize.object_clear_mm))
+            tex = texture_geometry(room, pattern, margin_mm=cfg.generalize.texture_margin_mm,
+                                   to_edge=cfg.generalize.texture_to_edge, min_mm=cfg.printer.least(pattern.kind))
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
             if levels is not None:
                 area.height_mm, z0, top = levels
                 layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls,
-                                    round_mm=texture_round_mm(pattern, top - z0)))
+                                    round_mm=texture_round_mm(pattern, top - z0, cfg.printer)))
                 if border > 0:  # the sample has the border the map has, as low as on the map
-                    layers.append(border_layer(cls, texture_border(geom, border), z0, top, pattern, cfg))
+                    layers.append(border_layer(cls, texture_border(geom, border), z0, top, pattern, cfg, border))
     for cls, gs in hollows.items():
         mine = next((lyr for lyr in layers if lyr.cls == cls and lyr.role == "terrain"), None)
         if mine is None:
@@ -185,7 +222,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     if you:
         pr = cfg.position
         layers.append(Layer("position", "pin", pr.pin_height_mm, pins(1, *here, pr.pin_mm),
-                            profile="cone" if pr.pin_shape == "cone" else "flat", top_mm=pr.pin_top_mm))
+                            profile="cone" if pr.pin_shape == "cone" else "flat", top_mm=pr.pin_top_mm, tip_mm=pr.pin_tip_mm))
     if frames:
         layers.append(Layer("frame", "frame", FRAME_HEIGHT_MM, unary_union(frames)))
     r = spec.dot_diameter_mm / 2
@@ -194,8 +231,10 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     if raised:
         layers.append(Layer("letters", "letters", let.relief_mm, unary_union(raised)))
     plate = box(0, 0, w, h)
+    round_edges(layers, cfg)
     return TactileModel(w, h, cfg.base_mm, 1.0, layers, plate, (0.0, 0.0, w, h), dots, spec, " / ".join(lay.title_lines), 0.0,
-                        letters=[*lay.title_letters, *map(letters.to_letters, labels)] if let.letters else [])
+                        letters=[*lay.title_letters, *map(letters.to_letters, labels)] if let.letters else [],
+                        printer=cfg.printer)
 
 
 @dataclass
@@ -261,19 +300,24 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
     tc = cfg.classes[cls]
     pattern = shown_pattern(cfg, cls, textures)
     tex = t("legend.with", pattern=pattern.describe()) if pattern else t("legend.smooth")
+    if pattern and tc.domes_mm > 0 and cfg.features.textures:
+        tex += t("legend.domes", every=num(tc.domes_mm), size=num(tc.dome_size_mm), height=num(tc.dome_height_mm))
     if pattern and tc.border_mm > 0:
         tex += t("legend.border", mm=num(tc.border_mm))
     if tc.role == "object":
         if tc.feel == "steps":
             return t("legend.steps", width=num(max(tc.min_width_mm, 1.0)), height=num(tc.height_mm))
+        if tc.feel == "beads":
+            return t("legend.beads", size=num(tc.size_mm), height=num(tc.height_mm))
         hollow = basin_hollow(cfg, cls)
         if hollow:
             depth = recess_depth(cfg.classes[hollow].height_mm, cfg.base_mm) if cfg.classes[hollow].height_mm < 0 else 0.0
-            return t("legend.basin", size=num(tc.size_mm), height=num(tc.height_mm), depth=num(depth))
+            notched = t("legend.notched", n=tc.notches) if tc.notches else ""
+            return t("legend.basin", size=num(tc.size_mm), height=num(tc.height_mm), depth=num(depth)) + notched
         shape = cfg.shape(cls)
         if tc.shape and not shape:
             return t("legend.as_drawn", width=num(tc.min_width_mm), height=num(tc.height_mm))
-        kind = "dome" if shape == "dot" and tc.profile == "dome" else shape if shape in ("dot", "ring", "cross") else "ridge"
+        kind = "dome" if shape == "dot" and tc.profile == "dome" else shape if shape in ("dot", "ring", "cross", "pentagon") else "ridge"
         size = t("legend.across", size=num(tc.size_mm)) if shape else t("legend.min_wide", width=num(tc.min_width_mm))
         return t("legend.object", name=t(f"legend.{kind}"), size=size, height=num(tc.height_mm))
     if tc.height_mm < 0:

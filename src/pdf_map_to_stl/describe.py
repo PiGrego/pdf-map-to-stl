@@ -280,8 +280,8 @@ def _share(cfg: Config, tm: TactileModel, cls: str, area: float) -> str:
 def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
     """How to hold the plate and what is in its margins, one sentence per line."""
     hold = [t("describe.north_up")]
-    if any(lyr.role == "edge" for lyr in tm.layers):
-        hold.append(t("describe.edge"))
+    for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
+        hold.append(t("describe.edge" if edge == "edge" else "describe.edge_margins"))
     if any(lyr.role == "north" for lyr in tm.layers):
         style = cfg.features.north_style
         hold.append(t(f"describe.north_{style}", script=_script(cfg)) if style != "symbol" else
@@ -361,12 +361,12 @@ def short_text(tm: TactileModel, cfg: Config) -> str:
         if len(tm.positions) > 1:
             lines.append(t("short.second_point"))
         lines.append(t("short.coordinates_qr" if tm.qr else "short.coordinates"))
-    if any(lyr.role == "edge" for lyr in tm.layers):
-        lines.append(t("describe.edge"))
+    for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
+        lines.append(t("describe.edge" if edge == "edge" else "describe.edge_margins"))
     return "\n".join([*lines, "", *short_legend(tm, cfg)]) + "\n"
 
 
-BLOCKS = {"building", "forbidden", "barrier"}  # what nobody walks through
+BLOCKS = {"building", "forbidden", "forbidden_plants", "barrier", "hedge"}  # what nobody walks through
 LARGE_DOT_MM = 1.2  # dots at least this wide are "large" in the short text (the forest's, against the meadow's)
 
 
@@ -395,8 +395,12 @@ def short_legend(tm: TactileModel, cfg: Config) -> list[str]:
         slanted = "_slanted" if pattern and pattern.kind == "lines" and pattern.angle_deg % 90 else ""
         large = "_large" if pattern and pattern.kind == "dots" and pattern.size_mm >= LARGE_DOT_MM else ""
         surface = t(f"short.{pattern.kind}{slanted}{large}") if pattern else t("short.smooth")
+        if pattern and tc.domes_mm > 0 and cfg.features.textures:  # the forest: the meadow's dots, and domes like trees
+            surface = t("short.dots_domes")
+        elif pattern and pattern.kind == "crosshatch" and pattern.edge == "round":  # what grows and cannot be crossed
+            surface = t("short.crosshatch_round")
         if tc.role == "object" and tc.feel:
-            rest.append((t(f"short.{tc.feel}"), cls))
+            rest.append((t("short.basin_notched" if tc.feel == "basin" and tc.notches else f"short.{tc.feel}"), cls))
         elif tc.role == "object":
             shape = cfg.shape(cls) or ("dot" if tc.shape else "ridge")
             rest.append((t("short.dome" if shape == "dot" and tc.profile == "dome" else f"short.{shape}"), cls))
@@ -435,6 +439,9 @@ def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: l
                        metres=num(ts / 100, ".0f")))
     else:
         lines.append(t("describe.scale_unknown", enlarge=num(enlarge, ".2f")))
+    lines.append(t("describe.printer", nozzle=num(cfg.printer.nozzle_mm), layer=num(cfg.printer.layer_mm)))
+    if cfg.printer_notes:  # what was widened or rounded to whole layers (config.fit_to_printer)
+        lines += [t("describe.printer_changes")] + [f"- {n}" for n in cfg.printer_notes]
     if size_lines:
         lines += ["", t("describe.size_heading")] + size_lines
     position = position_notes(tm, geo_check)

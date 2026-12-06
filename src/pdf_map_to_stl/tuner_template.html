@@ -141,6 +141,15 @@
       <details id="symTold" hidden><summary></summary><div></div></details>
     </div>
 
+    <h2 id="printerTitle" data-t="printer_title"></h2>
+    <div class="fields" id="printerBox">
+      <label for="nozzle" data-t="nozzle"></label>
+      <input id="nozzle" type="number" min="0.2" max="1" step="0.05" aria-describedby="printerTip"><span></span>
+      <label for="layer" data-t="layer"></label>
+      <input id="layer" type="number" min="0.04" max="0.4" step="0.02" aria-describedby="printerTip"><span></span>
+      <span class="meta" id="printerTip" data-t="printer_help"></span>
+    </div>
+
     <h2 data-t="features"></h2>
     <div class="switches" role="group" data-t-aria="features_aria">
       <label><input type="checkbox" id="fTextures" aria-describedby="tipTextures"> <span data-t="f_textures"></span></label>
@@ -236,7 +245,8 @@ document.title = T("page_title");
 document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = T(el.dataset.t); });
 document.querySelectorAll("[data-t-aria]").forEach(el => el.setAttribute("aria-label", T(el.dataset.tAria)));
 const MIN_FLOOR = 0.4;          // a recess always leaves this much plate below it (as in model3d.py)
-const SHAPES = { as_drawn: T("shape_as_drawn"), dot: T("shape_dot"), ring: T("shape_ring"), cross: T("shape_cross") };
+const SHAPES = { as_drawn: T("shape_as_drawn"), dot: T("shape_dot"), ring: T("shape_ring"), cross: T("shape_cross"),
+  pentagon: T("shape_pentagon") };
 const $ = id => document.getElementById(id);
 const fmt = v => (Math.round(v * 100) / 100).toString();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -253,6 +263,7 @@ const keyOf = k => JSON.stringify(["kind", "rgb", "width_mm", "dot_mm", "pitch_m
 const initial = {
   base: MODEL.base_mm,
   join_small: MODEL.join_small_mm || 0,
+  printer: { nozzle: MODEL.printer.nozzle_mm, layer: MODEL.printer.layer_mm },
   features: { ...MODEL.features },
   known: Object.fromEntries(MODEL.known.map(({ class: c, ...k }) => [keyOf(k), c])),
   classes: Object.fromEntries(CLASSES.map(c => [c.class,
@@ -370,7 +381,10 @@ function classRow(c) {
     : c.merge_into ? esc(T("off_merge", { label: c.merge_label })) : T("off_under");
   let extra = "";
   if (c.role === "terrain") {
-    const opts = [["none", T("none_smooth")], ...MODEL.texture_library.map(t => [t.name, `${t.name}: ${t.text}`])];
+    // A short menu where the class has one (class.NAME.choices: "una selezione delle più interessanti"), with what it has now.
+    const names = c.choices.length ? [...new Set([c.texture, ...c.choices])] : ["none", ...MODEL.texture_library.map(t => t.name)];
+    const opts = names.filter(n => n === "none" || TEXTURE_TEXT[n] !== undefined)
+      .map(n => n === "none" ? ["none", T("none_smooth")] : [n, `${n}: ${TEXTURE_TEXT[n]}`]);
     if (c.texture === "custom") opts.push(["custom", T("as_config", { text: c.texture_text })]);
     extra = `<label for="tx-${key}">${T("texture")}</label>
       <select id="tx-${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>
@@ -504,6 +518,18 @@ function buildForm() {
     $(id).addEventListener("change", e => { state.features[k] = e.target.checked; changed(); });
   }
   baseRow();
+  // The printer ([print]): every least width, height and rounding follows these two numbers.
+  for (const [id, k, min, max] of [["nozzle", "nozzle", 0.2, 1], ["layer", "layer", 0.04, 0.4]]) {
+    const set = (v, quiet) => {
+      v = Math.round(Number(v) * 1000) / 1000;
+      if (!(v >= min && v <= max)) v = state.printer[k];
+      $(id).value = state.printer[k] = v;
+      if (!quiet) changed();
+    };
+    setters["__" + k] = set;
+    set(state.printer[k], true);
+    $(id).addEventListener("change", e => set(e.target.value));
+  }
   const setSmall = (v, quiet) => {
     v = Math.min(20, Math.max(0, Number(v) || 0));
     $("joinSmall").value = $("joinSmall-range").value = state.join_small = v;
@@ -575,6 +601,8 @@ function rebuildList() {
   const told = k => JSON.stringify(Object.entries(k).sort());
   if (told(state.known) !== told(initial.known)) out.push(T("change_known"));
   if (state.join_small !== initial.join_small) out.push(T("change_small", { v: fmt(state.join_small) }));
+  if (state.printer.nozzle !== initial.printer.nozzle || state.printer.layer !== initial.printer.layer)
+    out.push(T("change_printer", { nozzle: fmt(state.printer.nozzle), layer: fmt(state.printer.layer) }));
   for (const c of CLASSES) {
     const s = state.classes[c.class], i = initial.classes[c.class];
     if (s.enabled !== i.enabled && (c.role === "terrain" || !c.on_model)) out.push(`${c.label} ${s.enabled ? T("on") : T("off")}`);
@@ -613,7 +641,8 @@ function changed(quiet) {
 
 function toml() {
   const lines = [T("toml_header", { pdf: MODEL.pdf }), T("toml_apply", { command: MODEL.command }), "",
-    "[output]", `base_mm = ${state.base}`, "", "[features]",
+    "[output]", `base_mm = ${state.base}`, "", "[print]", `nozzle_mm = ${state.printer.nozzle}`,
+    `layer_mm = ${state.printer.layer}`, "", "[features]",
     `textures = ${state.features.textures}`, `standard_symbols = ${state.features.standard_symbols}`,
     "", "[generalize]", `join_small_mm = ${state.join_small}`];
   for (const c of CLASSES) {
@@ -652,6 +681,8 @@ $("reset").addEventListener("click", () => {
   symbolRows.forEach(sync => sync());
   setters.__base(initial.base, true);
   setters.__small(initial.join_small, true);
+  setters.__nozzle(initial.printer.nozzle, true);
+  setters.__layer(initial.printer.layer, true);
   $("fTextures").checked = state.features.textures; $("fSymbols").checked = state.features.standard_symbols;
   for (const c of CLASSES) {
     setters[c.class](initial.classes[c.class].height, true);
@@ -783,6 +814,7 @@ if (APP) {
 
 function quickForm() {  // the app: only height and texture of what is on the plate; the same fields, moved
   document.body.classList.add("app");
+  $("quickRows").before($("printerTitle"), $("printerBox"));  // nozzle and layer at the top (5 December 2026)
   const main = $("controls"), rest = [...main.children].filter(e => e.tagName !== "H1" && !["quick", "other"].includes(e.id));
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
   $("quickRows").innerHTML = ["app_layer", "app_mm", "texture"].map(k => `<span class="head" aria-hidden="true">${esc(T(k))}</span>`).join("");

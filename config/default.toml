@@ -37,6 +37,8 @@ map_scale = 0             # scale of the printed map (e.g. 5000); 0 = unknown
 read_map_scale = true     # if map_scale is 0, read it from the page ("Scala 1:5000", "1:4000")
 scale_from_name = true    # ...but first from the file name: "1-4000" for 1:4000 ("Santa Viola 1-4000.pdf")
 legend_max_height_mm = 200 # the legend plate wraps into columns above this height
+legend_min_area_mm2 = 9.0 # a ground class is in the legend only if a piece of it this large (3 x 3 mm) is on the plate:
+                          # "non mettere mai nella legenda cose che non sono presenti nel rettangolo scelto" (5 December 2026)
 max_triangles = 1000000   # the plate's STL has at most this many triangles (5 December 2026): above, the rounded edges of
                           # the patterns get fewer, taller steps and a smooth relief larger triangles; 0 = no limit
 split_over_max = true     # ...and if even the coarsest has more, the plate is cut in two halves (model_1.stl, model_2.stl)
@@ -59,8 +61,9 @@ bed_mm = 256              # printer bed: a larger plate is flagged (print it in 
 [position]
 pin_shape = "cone"        # point 1 ("you are here"): "cone", or "pin" with straight sides
 pin_mm = 6.0              # its diameter at the foot (docs/FONTI.md: 6 mm is recognised, 3 mm is not)
-pin_top_mm = 1.5          # the flat top of the cone: no sharp tip
-pin_height_mm = 3.6       # above the plate: 1.8 mm above the buildings, the highest thing there (5 December 2026)
+pin_top_mm = 1.5          # the flat top of the cone, when pin_tip_mm = 0
+pin_tip_mm = 2.0          # the cone ends in a round tip this wide ("sarebbe meglio più smussato", 5 December 2026); 0 = flat top
+pin_height_mm = 3.6       # above the plate: the highest thing there, 2.4 mm above the buildings (5 December 2026)
 clear_mm = 3.0            # no texture or border this near to it
 second_pin_mm = 3.0       # point 2: two pins side by side, of this diameter
 second_pin_height_mm = 2.4 # ...and this height
@@ -136,10 +139,14 @@ textures = true           # raised patterns on areas; false = every area smooth 
 standard_symbols = true   # trees, boulders, crosses as standard tactile symbols; false = as drawn on the map
 north_symbol = true       # raised north symbols at the top-right and bottom-left corners
 second_north_symbol = true # false = only the one at the top right
-north_style = "symbol"    # "symbol" (dots, ring and stem), "line" (along the north edge) or "arrow" (with a Braille n)
+north_style = "rose"      # "rose": a cross, its north arm ending in an open arrowhead, with a Braille n (blind readers,
+                          # 5 December 2026: "nelle mappe tattili di solito mettono una rosa dei venti con una freccia");
+                          # "symbol" (dots, ring and stem: the guidebook's), "line" (along the north edge), "arrow"
 scale_bar = true          # a raised scale bar under the Braille title, with its distance in Braille
 legend_frames = true      # raised frame around flat samples (paved) on the legend
 window_edge = true        # polygon windows: a raised line along the map's edge (outside it the plate is flat)
+map_edge = "margins"      # a low line where the map meets the margins with the title and the coordinates, so the
+                          # margin is not taken for a street ("evidenziare dove la mappa finisce", 5 December 2026); "none"
 
 # ---------------------------------------------------------------- scale bar
 # Under the Braille title (features.scale_bar): a raised bar as long as a round distance
@@ -147,11 +154,13 @@ window_edge = true        # polygon windows: a raised line along the map's edge 
 # the distance in Braille at its right. It needs the map's scale (read from the page,
 # or --map-scale). Sizes in mm on the model.
 [scale_bar]
-max_length_mm = 80        # the longest round distance up to this long
+max_length_mm = 40        # the longest bar of four round parts up to this long (at 1:1000, 40 m in 4 cm)
 min_length_mm = 10        # no bar if not even this much fits beside the north symbol
 height_mm = 1.2           # how high the bar and its ticks stand above the plate
 width_mm = 1.5            # width of the bar and of the ticks
-tick_mm = 5.0             # length of the end ticks; the ticks between them are 3/5 as long
+tick_mm = 5.0             # length of the long ticks (the ends and the middle); the short ones are 3/5 as long
+parts = 4                 # four equal parts of a round distance: long ticks at the ends and in the middle, short ones
+                          # between ("magari 4 stanghette", 5 December 2026); 0 = a tick every 1/5 or 1/4 of it
 min_tick_spacing_mm = 6.0 # ticks between the ends only if they are at least this far apart
 
 # ---------------------------------------------------------------- smoothing
@@ -168,6 +177,7 @@ round_corners_mm = 0.0    # round sharp corners of areas and objects with this r
 # Automatic changes that make the map readable by touch (see generalize.py). Switch a
 # step off to keep the shapes exactly as drawn; the tactile check then reports more.
 [generalize]
+trees_in_forest = false   # false: no tree symbol inside a forest with domes like trees (class.forest.domes_mm): it would feel like one of them
 clean_slivers = true      # strips narrower than sliver_mm are drawing artefacts: give them to the neighbour
 sliver_mm = 0.4
 open_passages = true      # widen passages between raised areas to tactile.min_gap_mm
@@ -196,10 +206,14 @@ narrow_texture = "smaller"
 narrow_texture_min_scale = 0.6    # the smallest pattern: this share of its pitch and size
 min_texture_elements = 3  # a piece with fewer dots or lines than this is smooth: a lone line confuses
 join_gap_mm = 1.0         # joined ground layers also take the lower cracks between them, up to this wide
-border_gap_mm = 0.3       # between a raised border (class.NAME.border_mm) and the texture inside it
+border_gap_mm = 0.0       # between a raised border (class.NAME.border_mm) and the texture inside it: none, the texture
+                          # reaches the border (0.3 until 5 December 2026)
 border_height = 0.5       # a raised border stands this share of its texture's height (1 = as high as the texture):
                           # low, so the edge of a green area is found without feeling like a wall (3 December 2026)
-texture_margin_mm = 0.15  # a pattern keeps this clear of the edge of its area: small, so the area feels full
+texture_margin_mm = 0.0   # a pattern keeps this clear of the edge of its area (0.15 until 5 December 2026)
+texture_to_edge = true    # the pattern goes on up to the edge of its area, cut by it, with or without a raised border ("le
+                          # texture devono arrivare fino al bordo di default", 5 December 2026); bits narrower than two
+                          # nozzles ([print]) are left out. false = only whole dots and ridges, inside the area
 narrow_texture_min_size_mm = 0.8  # dots, rings, ridges and the gaps between them stay at least this wide
 fill_narrow_parts = true  # a part of a patterned piece narrower than the pitch (a tail, a corner) is smooth at full height; false = lower
 
@@ -256,7 +270,26 @@ dot_height_mm = 0.6
 dot_spacing_mm = 2.5
 cell_spacing_mm = 6.0
 line_spacing_mm = 10.0
-dot_shape = "dome"        # "dome": rounded, no sharp tip when printed; "cone": a cut cone (the older shape)
+dot_shape = "dome"        # "dome": rounded, cut flat where it is [print] min_raised wide (about 0.48 mm high with the
+                          # defaults: "la cupola attuale tagliata", 5 December 2026); "cone": a cut cone (the older shape)
+
+# ---------------------------------------------------------------- the printer
+# The plate is made for this nozzle and this layer height (5 December 2026: "questo dovrebbe essere parametrico, in modo
+# che se cambia il nozzle e lo spessore degli strati ... possa essere customizzato"). Every size and height follows them:
+# what is narrower or not a whole number of layers is widened or rounded, and build_notes.txt says what.
+[print]
+nozzle_mm = 0.4           # "Nozzle" in the app
+layer_mm = 0.12           # "Layer" in the app: thin layers make round tops smooth ("si riduce l'effetto se uso layer sottili (0.12 mm)")
+min_raised_nozzles = 2.0  # dots, borders and the gaps around them at least this many nozzles wide (0.8 mm)
+min_ridge_nozzles = 1.125 # ridges and the gaps between them at least this many: one line as the slicer lays it (0.45 mm with a
+                          # 0.4 nozzle: "per il vietato va bene scendere a 0.45, la larghezza di una traccia di default per lo
+                          # 0.4", 5 December 2026); a ridge that thin is held by a node where ridges cross (texture.*.node_mm)
+min_groove_nozzles = 1.0  # a groove cut into a surface at least this many (0.4 mm): "è negativo, non positivo"
+whole_layers = true       # every height a whole number of layers
+cut_domes = true          # domes (Braille, trees, the forest's) cut flat where they are min_raised wide: their last layer
+                          # would otherwise be a point, and points are "la cosa peggiore" under a finger that slides
+edge_layers = 2.0         # the top edges of buildings, walls, obstacles and of the margins' signs rounded by this many layers
+                          # ("basta veramente poco, un paio di volte l'altezza del layer"); 0 = sharp
 
 # ---------------------------------------------------------------- raised letters
 # Most blind people do not read Braille. The plates can be written in raised capitals too, or
@@ -264,6 +297,7 @@ dot_shape = "dome"        # "dome": rounded, no sharp tip when printed; "cone": 
 # the American signs 16 (docs/FONTI.md). Never scaled with the map.
 [letters]
 show = "braille"          # "braille", "both" or "letters" (the choice "Writing" in the app)
+style = "plain"           # "plain": no serifs, an I is one stroke (blind readers, 5 December 2026); "lve": the I of Verdana
 height_mm = 10.0          # of a capital
 stroke_mm = 1.2
 relief_mm = 1.2           # how high they stand
@@ -282,54 +316,68 @@ legend_max_width_mm = 170 # "both": where the legend would be wider, the letters
 #   grows: green, forest, water); "sharp" = straight sides, a crisp edge (what is built).
 #   They feel different (docs/FONTI.md); "Edge of the pattern" in the app's Adjust page.
 [texture.dots]                      # guidebook: open land. Small and close: the area is felt as a surface, not as dots (3 December 2026);
-kind = "dots"                       # closer on 5 December ("il prato con pallini più fitti"; 0.8 every 1.4 before): a 0.6 mm dot
-pitch_mm = 1.0                      # and a 0.4 mm gap, one line of a 0.4 mm nozzle
-size_mm = 0.6
-height_mm = 0.4
+kind = "dots"                       # as close as a 0.4 mm nozzle prints them: dots and gaps two nozzles wide ("con un nozzle 0.4
+pitch_mm = 1.6                      # meglio non scendere sotto features 0.8", 5 December 2026). The forest has the same dots, with
+size_mm = 0.8                       # domes like trees on them (class.forest.domes_mm)
+height_mm = 0.36
 edge = "round"
-[texture.big_dots]                  # forest since 5 December 2026: "le zone di bosco si distinguessero dal prato, magari
-kind = "dots"                       # con pallini più larghi". Large and spaced, against the fine close dots of the meadow
-pitch_mm = 3.0
-size_mm = 1.6
-height_mm = 0.4
+[texture.big_dots]                  # forest on 5 December 2026 ("magari con pallini più larghi"); confused with the meadow's dots
+kind = "dots"                       # (a 2 mm difference: blind readers need more than 4, Matsumori 2014, docs/FONTI.md)
+pitch_mm = 4.0
+size_mm = 2.2
+height_mm = 0.36
 edge = "round"
 [texture.rings]                     # guidebook: forest (curls); forest until 4 December 2026
 kind = "rings"
-pitch_mm = 4.0
-size_mm = 2.4
-height_mm = 0.4
+pitch_mm = 5.0
+size_mm = 3.0
+line_mm = 0.8
+height_mm = 0.36
 edge = "round"
 [texture.hatching]                  # guidebook: forbidden area
 kind = "lines"
 pitch_mm = 2.0
 size_mm = 0.8
-height_mm = 0.4
+height_mm = 0.36
 edge = "sharp"
 angle_deg = 45
 [texture.waves]                     # guidebook: water
 kind = "waves"
 pitch_mm = 3.0
 size_mm = 0.8
-height_mm = 0.4
+height_mm = 0.36
 edge = "round"
 [texture.squares]                   # small square bumps
 kind = "squares"
 pitch_mm = 3.5
 size_mm = 1.6
-height_mm = 0.4
+height_mm = 0.36
 edge = "sharp"
-[texture.crosshatch]                # ridges crossed at right angles (obstacles, since 2 December 2026). Thin and
-kind = "crosshatch"                 # close, a feel more than ridges to count (4 December 2026; 0.8 every 2.5 before)
-pitch_mm = 1.5
-size_mm = 0.5
-height_mm = 0.4
+[texture.crosshatch]                # ridges crossed at right angles (obstacles, since 2 December 2026): thin, close and sharp, what
+kind = "crosshatch"                 # people built ("linee incrociate comunque abbastanza apprezzate", 5 December 2026); one line
+pitch_mm = 2.0                      # wide ("le righe degli ostacoli le farei anche più sottili"; "per il vietato va bene scendere
+size_mm = 0.45                      # a 0.45 ... rafforziamo solo dove si incrociano le linee, aggiungendo un nodo", 5 December 2026),
+node_mm = 1.0                       # with a round node 1 mm across at every crossing; node_mm = 0: no nodes
+height_mm = 0.36
 edge = "sharp"
 angle_deg = 45
+[texture.crosshatch_round]          # the same crossed ridges, wider and rounded on top: what grows and cannot be crossed (thick
+kind = "crosshatch"                 # vegetation, class.forbidden_plants): "Make obstacles of nature ... different in texture from
+pitch_mm = 2.4                      # that of humans. Maybe smooth crossed lines?" (5 December 2026)
+size_mm = 1.2
+height_mm = 0.36
+edge = "round"
+angle_deg = 45
+[texture.maze]                      # buildings (5 December 2026: "un pattern simile a hilbert curve (un solco)"): one groove cut
+kind = "maze"                       # into the top, winding like a labyrinth; one nozzle wide (a groove can be narrower than what
+pitch_mm = 1.6                      # stands up: "è negativo, non positivo"), with 1.2 mm of top between two turns
+size_mm = 0.4
+height_mm = 0.36                    # how deep
 [texture.stripes]                   # fine straight ridges, east-west (canopy until 2 December 2026)
 kind = "lines"
 pitch_mm = 1.6
-size_mm = 0.7
-height_mm = 0.4
+size_mm = 0.8
+height_mm = 0.36
 edge = "sharp"
 angle_deg = 0
 
@@ -348,11 +396,11 @@ angle_deg = 0
 # colour: [r, g, b] for previews, and the suggested filament colour of the part.
 
 [texture.concentric]                # portici: fine ridges along the edge, one inside the other, low: the same feel
-kind = "concentric"                 # whatever the direction of the strip (3 December 2026). Closer on 5 December
-pitch_mm = 0.8                      # (0.5 every 1 before): one line of a 0.4 mm nozzle, and a gap as wide
-size_mm = 0.4
-height_mm = 0.3
-edge = "sharp"
+kind = "concentric"                 # whatever the direction of the strip (3 December 2026), rounded ("nel portico forse meglio linee
+pitch_mm = 1.6                      # smussate, l'idea del concentrico è stata apprezzata"): ridges 0.8 wide, 0.8 apart, at least 0.4
+size_mm = 0.8                       # high ("per i portici va bene anche 0.8 distanti 0.8, in modo che più che una texture è un
+height_mm = 0.48                    # feeling ... profonde 0.4 almeno", 5 December 2026): 4 layers of 0.12
+edge = "round"
 [class.paved]                       # guidebook: paved area (smooth)
 role = "terrain"
 colour = [245, 220, 196]
@@ -363,43 +411,59 @@ label = { it = "strada", en = "street" }
 role = "terrain"
 colour = [254, 191, 80]
 height_mm = 0.6
-border_mm = 0.6                  # a raised edge, narrow and low (generalize.border_height), to feel where the area ends
+border_mm = 0.8                  # a raised edge, narrow and low (generalize.border_height), to feel where the area ends
 texture = "dots"
 label = { it = "prato", en = "open land" }
+choices = ["dots", "none"]
 [class.forest]                      # guidebook: forest (curls -> small rings)
 role = "terrain"
 colour = [255, 255, 255]
 height_mm = 0.6
-border_mm = 0.6                     # the same low border as the meadow: meadow and wood together have one frame all
+border_mm = 0.8                     # the same low border as the meadow: meadow and wood together have one frame all
                                     # round, with none between them (generalize.blend_classes): "devono avere una
                                     # cornice comune senno si crea confusione se c'è un bordo aperto" (5 December 2026)
-texture = "big_dots"                # large dots, told apart from the meadow's fine ones (5 December 2026; "rings" before)
+texture = "dots"                    # the meadow's dots, all over it, and on them domes like trees, one every 6 mm: "non ha senso
+domes_mm = 6.0                      # usare lo stesso simbolo che usiamo per gli alberi? un elemento semisferico? è piaciuto. e
+dome_size_mm = 2.5                  # lasciare sotto i puntini del prato così siamo sicuri tutto è coperto?" (5 December 2026;
+dome_height_mm = 1.2                # large dots before, "rings" until 4 December)
 label = { it = "bosco", en = "forest" }
-[class.forbidden]                   # guidebook: forbidden area (hatching); crossed: it fills narrow pieces (docs/FONTI.md)
-role = "terrain"
-colour = [180, 179, 22]
+choices = ["dots", "big_dots", "rings"]
+[class.forbidden]                   # guidebook: forbidden area (hatching); crossed: it fills narrow pieces (docs/FONTI.md). As high
+role = "terrain"                    # as the buildings, pattern included ("per le zone forbidden suggeriscono di farle (compresa la
+colour = [180, 179, 22]             # texture) stessa altezza dei palazzi", 5 December 2026)
 height_mm = 1.2
 texture = "crosshatch"
 label = { it = "vietato", en = "forbidden" }
-[class.building]                    # guidebook: building (solid). Smooth and the highest ground: 0.6 above walls
-role = "terrain"                    # and obstacles, so they are told apart (a 2022 review: at least 0.5 mm between
-colour = [138, 140, 142]            # two levels; 1.2 until 4 December 2026)
-height_mm = 1.8
-texture = "none"
+choices = ["crosshatch", "hatching"]
+[class.forbidden_plants]            # ISOM 410 impassable vegetation: what grows and cannot be crossed, crossed ridges like the
+role = "terrain"                    # other obstacles but wider and rounded (5 December 2026)
+colour = [45, 180, 87]
+height_mm = 1.2
+texture = "crosshatch_round"
+label = { it = "vegetazione impenetrabile", en = "impassable vegetation" }
+choices = ["crosshatch_round", "crosshatch"]
+[class.building]                    # guidebook: building (solid). As high as walls and obstacles ("1.2 forse andava bene, troppo
+role = "terrain"                    # alto e si perde poi il portico", 5 December 2026; 1.8 on 4-5 December), told apart from
+colour = [138, 140, 142]            # them by a groove winding over the top (texture.maze), "anche visualmente bello per i vedenti"
+height_mm = 1.2
+texture = "maze"
 label = { it = "edificio", en = "building" }
+choices = ["maze", "none"]
 [class.water]                       # guidebook: body of water (waves), recessed
 role = "terrain"
 colour = [0, 157, 221]
 height_mm = -0.6
 texture = "waves"
 label = { it = "acqua", en = "water" }
+choices = ["waves", "none"]
 [class.canopy]                      # ISSprOM 522 canopy (portici, galleries): one walks there, so at street
 role = "terrain"                    # level, with fine low ridges along the edge, one inside the other: a feel,
 enabled = true                      # not a pattern to count, the same whatever the direction of the strip
 merge_into = "paved"                # (3 December 2026; smooth and 0.6 mm high before: height_mm = 0.6,
 colour = [209, 211, 212]            # texture = "none")
-height_mm = 0.3
+height_mm = 0.48                    # the top of its ridges (texture.concentric): "profonde 0.4 almeno" (5 December 2026)
 texture = "concentric"
+choices = ["concentric", "none"]
 label = { it = "portici", en = "canopy" }
 
 [class.barrier]                     # guidebook: uncrossable barrier (fence, wall)
@@ -409,6 +473,17 @@ height_mm = 1.2
 min_width_mm = 1.0
 shape = "as_drawn"
 label = { it = "muro", en = "barrier" }
+[class.hedge]                       # ISOM 421 impassable hedge: as high as a wall, but a row of small domes that touch, so it feels
+role = "object"                     # "grainy" where a wall is smooth: what grows is round, what is built is sharp (5 December 2026:
+colour = [8, 108, 49]               # "stessa cosa per siepe e muri"; a wall before)
+height_mm = 1.2
+min_width_mm = 1.6
+shape = "as_drawn"
+feel = "beads"
+size_mm = 1.6                       # each dome, across
+pitch_mm = 1.2                      # one every this many mm along the line: they touch, no gap to take for a way through
+merge_gaps = false
+label = { it = "siepe", en = "hedge" }
 [class.stairs]                      # ISSprOM 532 stairway: its steps as low ridges, a ruled rectangle (LVE). Found by
 role = "object"                     # recognition.stairs_*; without it they were flat street (thin lines) or walls
 colour = [120, 120, 120]
@@ -441,17 +516,19 @@ colour = [0, 157, 221]              # ring makes the hollow easy to find (TactIc
 height_mm = 1.2                     # hollow, unlike the 3 mm boulder ring (5 December 2026; a hollow disc before)
 min_width_mm = 1.2                  # width of the rim
 shape = "ring"
-size_mm = 6.0                       # across; a larger ring on the map keeps its size
+size_mm = 5.0                       # across ("magari leggermente più piccola", 5 December 2026; 6 before); a larger ring keeps its size
 merge_gaps = false
 feel = "basin"
+notches = 8                         # notches across the rim, like the ribbed edge of a basin ("suggeriscono di texturizzare il
+notch_mm = 0.8                      # cerchio per la fonte di acqua (il cerchio è stato apprezzato)", 5 December 2026); 0 = smooth
 label = { it = "fontanella", en = "fountain" }
-[class.boulder]                     # guidebook: boulder (ring); no rule matches it yet
-role = "object"
+[class.boulder]                     # guidebook: boulder (ring); no rule matches it yet. A pentagon, like a stone ("il masso farei un
+role = "object"                     # poligono, intuitivo ed evocativo", 5 December 2026; a 3 mm ring before)
 colour = [35, 31, 32]
 height_mm = 1.2
 min_width_mm = 0.8
-shape = "ring"
-size_mm = 3.0
+shape = "pentagon"
+size_mm = 4.0
 merge_gaps = false
 label = { it = "masso", en = "boulder" }
 [class.man_made_object]             # guidebook: man-made object (cross)
@@ -590,7 +667,7 @@ kind = "stroke"
 rgb = [45, 180, 87]
 max_extent_mm = 2.5
 [[symbol]]
-class = "forbidden"
+class = "forbidden_plants"
 isom = "410 impassable vegetation?"
 kind = "fill"
 rgb = [45, 180, 87]
@@ -602,7 +679,7 @@ rgb = [45, 180, 87]
 
 # -- barriers and forbidden areas
 [[symbol]]
-class = "barrier"
+class = "hedge"
 isom = "421 impassable hedge?"
 kind = "any"
 rgb = [8, 108, 49]

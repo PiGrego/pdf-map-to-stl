@@ -56,7 +56,7 @@ def test_you_are_here_is_a_cone_and_the_highest_thing(simple):
     assert cone.height_mm - others >= 1.8  # 1.8 mm above the buildings is enough (5 December 2026; 3 mm before)
     solid = build_solid(t)
     x, y = cone.geom.centroid.x, cone.geom.centroid.y
-    for z, r in ((1.85, 2.97), (3.6, 3.0 - 2.25 * 1.8 / 3.6), (5.3, 3.0 - 2.25 * 3.5 / 3.6)):  # narrower, up to a flat top
+    for z, r in ((1.85, 2.97), (3.6, 3.0 - 2.25 * 1.8 / 3.6), (5.3, (1 - 0.9**2) ** 0.5)):  # narrower, up to a round tip 2 mm across
         cut = solid.trim_by_plane((0, 0, 1), z).trim_by_plane((0, 0, -1), -(z + 0.02))
         part = cut ^ object_solid(Point(x, y).buffer(4), 0, 10)
         assert max(part.bounding_box()[3] - x, 0) == pytest.approx(r, abs=0.12), z
@@ -158,8 +158,8 @@ def test_the_arrow_points_up_and_has_a_braille_n():
     assert "freccia" in short_text(t, cfg)
 
 
-def test_the_line_is_whole_and_above_the_title(simple):
-    t, cfg = simple
+def test_the_line_is_whole_and_above_the_title():
+    t, cfg = plate("features.north_style=line")  # a choice: the rose since 5 December 2026
     line = next(lyr for lyr in t.layers if lyr.role == "north")
     title = [d for d in t.braille_dots if d[1] > t.height_mm - 25]
     assert len(list(polygons(line.geom))) == 1 and line.height_mm == cfg.north_height_mm
@@ -167,7 +167,7 @@ def test_the_line_is_whole_and_above_the_title(simple):
 
 
 def test_the_detailed_plate_keeps_the_symbol_of_the_guidebook():
-    t, _ = plate(settings=())
+    t, _ = plate("features.north_style=symbol", settings=())  # a choice: the rose since 5 December 2026
     assert len(list(polygons(next(lyr for lyr in t.layers if lyr.role == "north").geom))) == 6
 
 
@@ -247,7 +247,7 @@ def test_the_portici_are_on_the_street_with_ridges_along_the_edge(simple):
     canopy = next(lyr for lyr in t.layers if lyr.cls == "canopy")
     ridges = next(lyr for lyr in t.layers if lyr.on == "canopy" and lyr.role == "texture")
     assert canopy.height_mm == 0.0 and canopy.geom.area > 50 and t.textures["canopy"].pattern.kind == "concentric"
-    assert ridges.height_mm == pytest.approx(0.3)
+    assert ridges.height_mm == pytest.approx(0.48)  # "profonde 0.4 almeno" (5 December 2026): 4 layers
     smooth, _ = plate("class.canopy.texture=none", "class.canopy.height_mm=0.6")  # raised and smooth, as before
     assert not any(lyr.on == "canopy" for lyr in smooth.layers)
 
@@ -256,23 +256,23 @@ def test_water_is_no_deeper_than_its_height():
     t, cfg = plate("recognition.fill_rings_symbol=", settings=())  # with waves, as in the guidebook: the fountain as a disc
     water = next(lyr for lyr in t.layers if lyr.cls == "water")
     waves = next(lyr for lyr in t.layers if lyr.on == "water")
-    assert water.height_mm == -0.6 and (waves.z0_mm, waves.height_mm) == (-0.6, pytest.approx(-0.2))
+    assert water.height_mm == -0.6 and (waves.z0_mm, waves.height_mm) == (-0.6, pytest.approx(-0.24))  # 3 layers
     solid = build_solid(t)
     c = water.geom.centroid
     floor = (object_solid(c.buffer(0.2), 0, 3) ^ solid).bounding_box()
-    assert cfg.base_mm - 0.6 - 0.02 <= floor[5] <= cfg.base_mm - 0.2 + 0.02  # the floor, a wave, or its rounded side
+    assert cfg.base_mm - 0.6 - 0.02 <= floor[5] <= cfg.base_mm - 0.24 + 0.02  # the floor, a wave, or its rounded side
 
 
 def test_what_is_high_is_no_way_through(simple):
     t, cfg = simple
     high = {lyr.cls for lyr in t.layers if lyr.role == "terrain" and cfg.classes[lyr.cls].height_mm >= 1.2}
-    assert high == {"building", "forbidden"}  # walls are obstacles on the simple plate
-    assert short_text(t, cfg).splitlines()[-1] == "Dove è di mezzo o alto non si passa."
+    assert high == {"building", "forbidden", "forbidden_plants"}  # walls are obstacles on the simple plate
+    assert short_text(t, cfg).splitlines()[-1] == "Dove è alto non si passa."  # low and high (5 December 2026)
 
 
 @pytest.mark.parametrize("setting, match", [
     ("position.pin_shape=star", "pin_shape"), ("position.pin_mm=0", "pins"), ("position.pin_top_mm=7", "pin_top_mm"),
-    ("position.clear_mm=-1", "clear_mm"), ("features.north_style=rose", "north_style")])
+    ("position.clear_mm=-1", "clear_mm"), ("features.north_style=star", "north_style")])
 def test_the_settings_are_checked(setting, match):
     with pytest.raises(ValueError, match=match):
         load_config(overrides=(setting,))

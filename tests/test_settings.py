@@ -48,7 +48,7 @@ def test_set_reads_values_as_toml(text, path, value):
 
 def test_set_overrides_one_value():
     cfg = load_config(overrides=["class.building.height_mm=2", "features.standard_symbols=false"])
-    assert cfg.classes["building"].height_mm == 2
+    assert cfg.classes["building"].height_mm == pytest.approx(2.04)  # 2 as 17 whole layers of 0.12 mm ([print])
     assert cfg.shape("tree") == ""
     assert load_config().shape("tree") == "dot"
 

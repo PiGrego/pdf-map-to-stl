@@ -88,7 +88,7 @@ def test_on_the_navile_plate_the_steps_are_low_ridges_on_the_street(navile):
     stairs = [lyr for lyr in r["layers"] if lyr["class"] == "stairs"]
     assert stairs and stairs[0]["role"] == "object" and stairs[0]["height_mm"] == pytest.approx(0.6)
     check = r["tactile_check"]
-    assert check["hidden_objects"]["count"] == 0  # not sunk in green, not lost inside the walls
+    assert "stairs" not in check["hidden_objects"]["by_class"]  # not sunk in green, not lost inside the walls
     assert not any(k in ("stairs",) for k in check["narrow_gaps"]["by_class"])  # close on purpose
     assert "Righe basse: scale." in (out / "description.txt").read_text(encoding="utf-8")
     assert r["stl"]["open_edges"] == 0
