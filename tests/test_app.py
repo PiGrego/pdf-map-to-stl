@@ -171,5 +171,9 @@ def test_page_choices_become_build_options(tmp_path):
     assert o.title == "" and o.plate_mm == (120.0, 120.0) and o.scale == 1000 and o.width_mm is None
     assert set(o.overrides) == {"output.language=it", "features.north_symbol=false", "features.scale_bar=false",
                                 "position.qr=false", "features.window_edge=false", "relief.enabled=true"}
+    steep = build_options(ROOT / "x.pdf", {**OPTIONS, "slopes": True, "slope_step": 2.4}, tmp_path)  # typed on the page
+    assert {"relief.enabled=true", "relief.step_mm=2.4"} <= set(steep.overrides)
+    flat = build_options(ROOT / "x.pdf", {**OPTIONS, "slopes": False, "slope_step": 2.4}, tmp_path)
+    assert not any(s.startswith("relief.") for s in flat.overrides)  # no slopes: the height is not used
     rect = build_options(ROOT / "x.pdf", {"mode": "rect", "crop": [1, 2, 3, 4], "width": 150}, tmp_path)
     assert rect.plate_mm is None and rect.width_mm == 150 and rect.title is None and rect.crop_mm == (1, 2, 3, 4)

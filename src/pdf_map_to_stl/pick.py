@@ -74,6 +74,7 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "map_scale": (cfg.scale_from_name and name_parts(pdf.stem)[1]) or read_map_scale(pdf, page_number) or None,
         # for "Fixed size": from the file name ("1-4000"), else printed on the page, else typed
         "image_only": image_only(pdf, page_number),  # a picture of a map: the page says so at once
+        "relief_step_mm": cfg.relief.step_mm,  # slopes: the height at each contour line the page starts from
         "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)

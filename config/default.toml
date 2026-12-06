@@ -124,13 +124,15 @@ overview_only = 0.9       # thirds holding this share of an item or more are "al
 # flat terraces, a surface that passes through the contour lines and rises evenly between them.
 [relief]
 enabled = false
-step_mm = 0.4             # height of one contour step on the model
+step_mm = 4.8             # height of one contour step on the model: 4.8 on the Giardini plates the readers liked
+                          # (5-6 December 2026; until then 0.4). Many contours make a tall plate: 12 x 4.8 = 57.6 mm
 max_levels = 12           # at most this many steps
 classes = ["contour"]     # classes whose lines are contours
 min_width_mm = 0.2        # thinner lines (dashed form lines) are left out (mm on the page)
 close_gaps_mm = 10        # contours interrupted by paths are joined across gaps up to this (page mm)
 low = "water"             # the bands with lakes or canals are the lowest
-shape = "steps"           # "steps": flat terraces; "smooth": a surface that passes through the contour lines
+shape = "smooth"          # "smooth": a surface that passes through the contour lines (as on those plates);
+                          # "steps": flat terraces (until 6 December 2026)
 round_mm = 4.0            # smooth: the bend where it crosses a contour line is rounded over about this (mm on the model; 0 = not)
 mesh_mm = 1.0             # smooth: longest side of a triangle of the surface (smaller = smoother, larger file)
 context_mm = []           # where to read the contours to tell up from down (page mm: x0, y0, x1, y1 or a polygon);

@@ -433,13 +433,13 @@ class ReliefRules:
     """Slopes (relief.py), as terraces or a smooth surface: off by default, experimental."""
 
     enabled: bool = False  # true = the ground rises step_mm at every contour line
-    step_mm: float = 0.4  # height of one contour step on the model
+    step_mm: float = 4.8  # height of one contour step on the model (0.4 until 6 December 2026)
     max_levels: int = 12  # at most this many steps (a safety limit)
     classes: tuple = ("contour",)  # classes whose lines are contours
     min_width_mm: float = 0.2  # thinner lines (dashed form lines) are left out (mm on the page)
     close_gaps_mm: float = 10.0  # contours interrupted by paths are joined across gaps up to this (page mm)
     low: str = "water"  # how low ground is found: "water" = the bands with lakes or canals
-    shape: str = "steps"  # "steps": flat terraces; "smooth": a surface through the contour lines
+    shape: str = "smooth"  # "smooth": a surface through the contour lines; "steps": flat terraces (until 6 December 2026)
     round_mm: float = 4.0  # smooth: the bend where the surface crosses a contour line is rounded over about this (model mm)
     mesh_mm: float = 1.0  # smooth: the longest side of a triangle of the surface (smaller = smoother, larger file)
     context_mm: tuple = ()  # page mm (x0,y0,x1,y1 or a polygon) where contours are read to tell up from down; () = the window

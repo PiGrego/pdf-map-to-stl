@@ -36,7 +36,7 @@
   .hint { color: var(--muted); font-size: 12px; }
   label { display: block; margin: 6px 0; }
   fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0; padding: 6px 10px; }
-  input[type=number] { width: 90px; font: inherit; padding: 2px 4px; }
+  input[type=number], .app main #slopeStep { width: 90px; font: inherit; padding: 2px 4px; }
   textarea { width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace; padding: 4px; }
   @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } }
   .crop { display: grid; grid-template-columns: repeat(2, auto 90px); gap: 6px 8px; align-items: center; justify-content: start; }
@@ -178,6 +178,11 @@
     <h2 data-t="options_heading"></h2>
     <label><span data-t="language"></span> <select id="lang"></select></label>
     <label><input type="checkbox" id="slopes"> <span data-t="slopes"></span></label>
+    <div id="slopeStepBox" hidden>
+      <label><span data-t="slope_step"></span> <input id="slopeStep" type="text" inputmode="decimal" size="5"
+        aria-describedby="slopeStepNote"> mm</label>
+      <p id="slopeStepNote" class="hint" role="status" aria-live="polite"></p>
+    </div>
     <p class="hint" data-t="slopes_hint"></p>
 
     <div class="sub" id="source"></div>
@@ -232,6 +237,23 @@ $("source").textContent = T("source", { pdf: PAGE.pdf, page: PAGE.page + 1, page
 const HOWTO = { rect: T("howto_rect"), poly: T("howto_poly"), fixed: T("howto_fixed") };
 $("mscale").value = PAGE.map_scale || "";
 $("mscaleHint").textContent = PAGE.map_scale ? T("mscale_read") : T("mscale_missing");
+// Slopes: how much higher the ground is at each contour line (relief.step_mm), asked only when they are ticked.
+// Typed with a comma or a dot ("2,4" is 2.4, not 24); anything else, or not between 0.1 and 20 mm, is said and not used.
+const SLOPE_STEP_MAX = 20;
+const decimal = v => PAGE.lang === "it" ? String(v).replace(".", ",") : String(v);
+$("slopeStep").value = decimal(PAGE.relief_step_mm);
+function typedStep() {
+  const t = $("slopeStep").value.trim().replace(",", ".");
+  const v = /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? Number(t) : NaN;
+  return v >= 0.1 && v <= SLOPE_STEP_MAX ? v : null;
+}
+function slopeStep() { return typedStep() ?? PAGE.relief_step_mm; }
+function showSlopeStep() {
+  $("slopeStepBox").hidden = !$("slopes").checked;
+  const wrong = typedStep() === null;
+  $("slopeStep").setAttribute("aria-invalid", wrong ? "true" : "false");
+  $("slopeStepNote").textContent = wrong ? T("slope_step_wrong", { max: SLOPE_STEP_MAX, mm: decimal(PAGE.relief_step_mm) }) : "";
+}
 // A picture of a map cannot be converted: said at once, before anything is asked.
 if (PAGE.image_only) { $("imageOnly").textContent = T("image_only"); $("imageOnly").hidden = false; }
 // A scale the page does not state must be typed: then it is not hidden among the options.
@@ -404,6 +426,7 @@ function command() {
   if (!$("dQr").checked && geo.length) c += " --set position.qr=false";
   if (!$("dEdge").checked && mode === "poly") c += " --set features.window_edge=false";
   if ($("slopes").checked) c += " --set relief.enabled=true";
+  if ($("slopes").checked && slopeStep() !== PAGE.relief_step_mm) c += ` --set relief.step_mm=${slopeStep()}`;
   for (const g of geo) {
     const ll = parseLatLon(g.text);
     if (ll) c += ` --geo ${f(g.x)},${f(g.y)},${ll[0].toFixed(7)},${ll[1].toFixed(7)}`;
@@ -505,7 +528,8 @@ document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("c
   update();
 }));
 ["plateW", "plateH", "tscale", "mscale"].forEach(id => $(id).addEventListener("input", () => update()));
-$("slopes").addEventListener("change", () => update(false));
+$("slopes").addEventListener("change", () => { showSlopeStep(); update(false); });
+$("slopeStep").addEventListener("input", () => { showSlopeStep(); update(false); });
 $("lang").addEventListener("change", () => update(false));
 // What the plate holds besides the map: the title and north symbols change the margins,
 // so the window of a fixed-size plate too.
@@ -598,13 +622,15 @@ function setPreset(v) {
 function pageState() {
   return { mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), writing: writing(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
     tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
-    slopes: $("slopes").checked, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
+    slopes: $("slopes").checked, slopeStep: $("slopeStep").value, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
     geo: geo.map(g => ({ x: g.x, y: g.y, text: g.text, me: !!g.me })), simpleBar: true };
 }
 function restoreState(st) {
   for (const id of ["mapCentre", "plateName", "plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
   if (st.lang && PAGE.languages[st.lang]) $("lang").value = st.lang;
   $("slopes").checked = !!st.slopes;
+  if (st.slopeStep) $("slopeStep").value = st.slopeStep;
+  showSlopeStep();
   for (const [id, on] of Object.entries(st.details || {})) if ($(id)) $(id).checked = on;
   if (st.preset === "simple" && !st.simpleBar) $("scalebar").checked = true;  // saved before 5 December 2026, when the page took it off
   geo = (st.geo || []).map(g => ({ x: g.x, y: g.y, text: g.text || "", me: !!g.me }));
@@ -619,6 +645,7 @@ function restoreState(st) {
 function buildOptions() {
   const M = Number($("mscale").value);
   const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
+    slope_step: $("slopes").checked ? slopeStep() : null,
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
                qr: $("dQr").checked, edge: $("dEdge").checked }, geo: [] };
   if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; o.scale = s.N; } }

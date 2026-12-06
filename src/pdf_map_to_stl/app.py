@@ -257,6 +257,8 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
             overrides.append(f"{setting}=false")
     if o.get("slopes"):
         overrides.append("relief.enabled=true")
+        if o.get("slope_step"):  # the height between one contour line and the next, typed on the page
+            overrides.append(f"relief.step_mm={float(o['slope_step']):g}")
     if o.get("writing") in LETTERS_SHOW:
         overrides.append(f"letters.show={o['writing']}")
     plate = tuple(float(v) for v in o["plate"]) if o.get("mode") == "fixed" and o.get("plate") else None

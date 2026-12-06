@@ -6,11 +6,12 @@ import numpy as np
 import pytest
 from manifold3d import Manifold
 from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Polygon, box
 
+from pdf_map_to_stl import model3d
 from pdf_map_to_stl.compose import Classified, MapModel
 from pdf_map_to_stl.config import load_config
-from pdf_map_to_stl.model3d import LIFT_CUT_MM, drape, lift
+from pdf_map_to_stl.model3d import LIFT_CUT_MM, Layer, TactileModel, drape, lift
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.relief import clip_relief, find_relief, smooth_surface
 from pdf_map_to_stl.scene import PT_TO_MM, Primitive, Scene
@@ -52,6 +53,29 @@ def test_a_gap_in_a_contour_line_is_closed():
     m = _slope()
     m.items = [m.items[0], *gap]  # one contour line, broken where a path crosses it
     assert _levels(find_relief(m, load_config())) == [0, 1]
+
+
+def _on_edge(a, b, y):
+    """The point of the edge from a to b (page mm) at height y, in PDF points."""
+    t = (y - a[1]) / (b[1] - a[1])
+    return np.array([a[0] + t * (b[0] - a[0]), y]) * MM
+
+
+@pytest.mark.parametrize("hair_pt", [1e-3, -1e-3, 5e-3, -5e-3])
+def test_a_contour_a_hair_from_the_edge_still_splits_the_window(hair_pt):
+    # A window drawn as a polygon; the contour lines end a hair inside (+) or outside (-) its slanted edges, as
+    # they do after the cut: the Giardini Margherita lost two of their three steps that way (6 December 2026).
+    corners = [(0, 0), (100, 3), (97, 60), (2, 58)]
+    window = Polygon([(x * MM, y * MM) for x, y in corners])
+    lines = []
+    for y in (20, 40):
+        left, right = _on_edge(corners[0], corners[3], y), _on_edge(corners[1], corners[2], y)
+        u = (right - left) / np.hypot(*(right - left))
+        lines.append(_stroke(LineString([tuple(left + u * hair_pt), tuple(right - u * hair_pt)])))
+    water = Classified(Primitive(0, "fill", (0, 157, 221), box(10 * MM, 4 * MM, 90 * MM, 10 * MM), 100.0), "water", "301",
+                       "terrain", "water")
+    m = MapModel(Scene(Path("synthetic.pdf"), 0, window.bounds, [], {}, window), [water, *lines], {}, {}, "forest")
+    assert _levels(find_relief(m, load_config())) == [0, 1, 2]
 
 
 def test_without_water_there_is_no_relief():
@@ -126,6 +150,24 @@ def test_drape_makes_one_closed_body_that_follows_the_ground():
     assert d.volume() > (plate + tree + margin_dot - pond).volume()  # the space under the slope is filled
 
 
+def test_a_definition_that_cannot_fit_is_not_draped(monkeypatch):
+    # Draping only adds triangles; draping the whole Giardini Margherita at full definition (22 million triangles)
+    # needed more memory than the computer had (6 December 2026). Too large before it: the next definition.
+    t = TactileModel(100, 80, 2.0, 1.0, [Layer("open_land", "terrain", 0.6, box(0, 0, 100, 60))], box(0, 0, 100, 80),
+                     (0.0, 0.0, 100, 60))
+    t.surface = smooth_surface(BANDS, box(0, 0, 100, 60), WATER, round_mm=4)
+    draped = []
+    real = model3d.drape
+    monkeypatch.setattr(model3d, "drape", lambda solid, surface: draped.append(surface.mesh_mm) or real(solid, surface))
+    flat = model3d.flat_solid(t).num_tri()
+    _, how = model3d.solid_within(t, flat - 1)
+    assert how["level"] == len(model3d.DEFINITIONS) - 1  # the last definition is kept anyway...
+    assert draped == [t.surface.mesh_mm * model3d.DEFINITIONS[-1][1]]  # ...and it is the only one draped
+    draped.clear()
+    solid, how = model3d.solid_within(t, 0)  # no limit: as before, the full definition, draped
+    assert how["level"] == 0 and len(draped) == 1 and solid.bounding_box()[5] == pytest.approx(2 + 0.6 + 2.4, abs=0.05)
+
+
 def test_a_window_keeps_the_slope_direction_of_the_whole_map():
     tick = _stroke(LineString([(50 * MM, 40 * MM), (50 * MM, 41 * MM)]))  # above 40 mm the ground falls
     whole = find_relief(_slope(tick), load_config())
@@ -150,6 +192,7 @@ def test_wrong_slope_settings_are_refused(setting):
         load_config(overrides=("relief.enabled=true", setting))
 
 
-def test_slopes_stay_terraces_unless_asked():
-    r = load_config().relief
-    assert r.shape == "steps" and not r.enabled and r.context_mm == ()
+def test_slopes_are_off_and_when_asked_smooth_4_8_mm_a_contour():
+    r = load_config().relief  # as on the Giardini plates the readers liked ("è venuto bene ... 4.8", 6 December 2026)
+    assert not r.enabled and r.context_mm == ()
+    assert (r.shape, r.step_mm) == ("smooth", 4.8)

@@ -129,11 +129,11 @@ with the map (a typing mistake shows there).
 ## Slopes (experimental)
 
 Off unless you ask for it: tick **Show slopes** in `pick.html`, or add
-`--set relief.enabled=true` to the command. The contour lines then become terraces:
-every band between two contours is raised 0.4 mm above the one below, so a hill can be
-felt. The lowest ground is where the water is; check `relief_levels.png` (darker =
-higher). With `--set relief.shape=smooth` the ground is a smooth surface through the
-contour lines instead of terraces. Details in [docs/SETTINGS.md](docs/SETTINGS.md) (`[relief]`).
+`--set relief.enabled=true` to the command. The ground then rises smoothly, 4.8 mm at
+every contour line, so a hill can be felt; the page asks for that height once slopes are
+ticked (`relief.step_mm`). The lowest ground is where the water is; check
+`relief_levels.png` (darker = higher). With `--set relief.shape=steps` the bands between
+contours are flat terraces instead. Details in [docs/SETTINGS.md](docs/SETTINGS.md) (`[relief]`).
 
 ## Size and scale
 
