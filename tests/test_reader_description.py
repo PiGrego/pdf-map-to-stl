@@ -75,7 +75,7 @@ def test_the_title_is_read_without_a_slash(plate):
     heading = text.splitlines()[0]
     assert "/" not in heading.split(":", 1)[1]
     assert " / " in r["model"]["braille_title"]  # on the plate the title has two lines
-    assert {"it": "su 3 righe", "en": "on 3 lines"}[lang] in text  # the compass rose takes the top right (5 December 2026)
+    assert {"it": "su 2 righe", "en": "on 2 lines"}[lang] in text  # the compass rose takes the top right (narrower since 6 December)
     assert "/" not in (out / "parts" / "README.txt").read_text(encoding="utf-8").splitlines()[0]
 
 

@@ -23,7 +23,7 @@ AREA = unary_union([box(0, 0, 30, 20), TAIL])
 def test_obstacles_have_crossed_ridges():
     for settings in (("simple",), ()):
         tex = load_config(settings=settings).texture("forbidden")
-        assert (tex.kind, tex.pitch_mm, tex.size_mm, tex.height_mm) == ("crosshatch", 2.0, 0.45, 0.36)  # one line wide,
+        assert (tex.kind, tex.pitch_mm, tex.size_mm, tex.height_mm) == ("crosshatch", 2.0, 0.45, 0.6)  # one line wide, 0.6 high on a base 0.6 (6 December 2026),
         assert tex.node_mm == 1.0  # with a node where they cross (5 December 2026)
 
 

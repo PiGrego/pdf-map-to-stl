@@ -5,7 +5,14 @@ from shapely.geometry import LineString
 
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import parse_geo
-from pdf_map_to_stl.model3d import EDGE_PAD_MM, NORTH_H_MM, margins, scale_bar, scale_bar_shapes
+from pdf_map_to_stl.model3d import (
+    EDGE_PAD_MM,
+    ROSE_LETTER_GAP_MM,
+    ROSE_MM,
+    margins,
+    scale_bar,
+    scale_bar_shapes,
+)
 
 
 @pytest.mark.parametrize(("metres_per_mm", "metres", "divisions"), [  # at most 4 cm, in 4 parts (5 December 2026)
@@ -33,7 +40,7 @@ def test_the_bar_fits_beside_the_north_symbol_without_a_taller_plate():
     with_bar = margins(cfg, 170.0, "navile 1:1000", metres_per_mm=1.0)
     without = margins(cfg, 170.0, "navile 1:1000")
     assert with_bar.bar is not None and without.bar is None and with_bar.bar_where == "top"
-    assert with_bar.top == without.top == 2 * EDGE_PAD_MM + NORTH_H_MM
+    assert with_bar.top == without.top == 2 * EDGE_PAD_MM + ROSE_MM + ROSE_LETTER_GAP_MM + cfg.features.rose_letter_mm
 
 
 def test_under_a_long_title_the_bar_goes_under_it():
@@ -44,11 +51,11 @@ def test_under_a_long_title_the_bar_goes_under_it():
     # No margin at the bottom since 5 December 2026 (no second north symbol): the bar goes under the title,
     # one line more at the top, and there is always a scale ("di default sempre mettere la scala").
     assert len(longer.title_lines) == 2 and longer.bar_where == "top"
-    assert longer.bottom == no_bar.bottom == 0 and 0 < longer.top - no_bar.top <= 6
+    assert longer.bottom == no_bar.bottom == 0 and 0 <= longer.top - no_bar.top <= 6  # beside the taller rose it may fit
     # With position points the bottom margin holds their coordinates: the bar stays under the title.
     point = (parse_geo("100,200,44.49,11.35"),)
     with_point = margins(cfg, 170.0, title, point, metres_per_mm=1.5)
-    assert with_point.bar_where == "top" and with_point.top > margins(cfg, 170.0, title, point).top
+    assert with_point.bar_where == "top" and with_point.top >= margins(cfg, 170.0, title, point).top
 
 
 def test_the_ticks_mark_the_ends_and_the_divisions():

@@ -87,10 +87,11 @@ def test_every_least_width_and_height_comes_from_the_nozzle_and_the_layer():
 def test_another_nozzle_and_layer_widen_and_round_what_does_not_fit_and_say_it():
     cfg = load_config(overrides=("print.nozzle_mm=0.6", "print.layer_mm=0.2"))
     dots = cfg.texture("open_land")
-    assert dots.size_mm == 1.2 and dots.pitch_mm == 2.4  # dots and gaps two nozzles wide
-    assert cfg.classes["canopy"].height_mm == 0.4  # 0.48 is not a whole number of 0.2 mm layers
-    assert any(n.startswith("texture.dots:") and "size_mm 0.8 -> 1.2" in n for n in cfg.printer_notes)
-    assert any(n.startswith("class.canopy.height_mm:") for n in cfg.printer_notes)
+    assert dots.size_mm == 1.2 and dots.pitch_mm == 2.4  # domes: their tops and the gaps between them two nozzles wide
+    assert dots.height_mm == 0.4  # 0.36 is not a whole number of 0.2 mm layers
+    assert any(n.startswith("texture.dots:") and "pitch_mm 1.6 -> 2.4" in n and "height_mm 0.36 -> 0.4" in n
+               for n in cfg.printer_notes)
+    assert any(n.startswith("texture.concentric:") and "size_mm 0.6 -> 0.675" in n for n in cfg.printer_notes)
     assert load_config().printer_notes == []  # the defaults are made for 0.4 and 0.12
 
 
@@ -160,11 +161,11 @@ def test_obstacles_have_crossed_ridges_one_line_wide_and_a_node_where_they_cross
     assert (plants.size_mm, plants.edge, plants.node_mm) == (1.2, "round", 0.0)  # what grows: wider and round
 
 
-def test_portici_have_ridges_0_8_wide_and_0_8_apart_at_least_0_4_high():
+def test_portici_have_ridges_0_6_wide_0_6_apart_and_0_6_high():
     cfg = load_config()
     tex = cfg.texture("canopy")
-    assert (tex.kind, tex.size_mm, tex.pitch_mm, tex.edge) == ("concentric", 0.8, 1.6, "round")
-    assert tex.height_mm >= 0.4 and cfg.classes["canopy"].height_mm == tex.height_mm == 0.48
+    assert (tex.kind, tex.size_mm, tex.pitch_mm, tex.edge) == ("concentric", 0.6, 1.2, "round")  # 6 December 2026
+    assert cfg.classes["canopy"].height_mm == tex.height_mm == 0.6
     strip = box(0, 0, 40, 2.4)  # a narrow portico still gets a ridge
     assert not texture_geometry(strip, tex, (0, 0), 0.0, to_edge=True, min_mm=cfg.printer.least(tex.kind)).is_empty
 
@@ -201,17 +202,20 @@ def test_a_boulder_is_a_pentagon():
     assert len(p.exterior.coords) == 6 and p.area == pytest.approx(5 / 2 * 2**2 * math.sin(2 * math.pi / 5))
 
 
-def test_north_is_a_compass_rose_with_an_open_arrowhead_and_a_braille_n():
-    t, cfg = _plate([_fill(1, OPEN, box(10, 10, 90, 90))])
-    assert cfg.features.north_style == "rose"
-    north = _layer(t, "north", "north")
-    x0, y0, x1, y1 = north.geom.bounds
+def test_north_is_a_compass_rose_with_light_and_dark_halves_and_an_n_on_its_tip():
+    t, cfg = _plate([_fill(1, OPEN, box(10, 10, 90, 90))])  # "come qui in foto ... con la N sulla punta" (6 December 2026)
+    assert cfg.features.north_style == "rose" and cfg.features.rose_points == 8
+    low, light = _layer(t, "north low", "north"), _layer(t, "north", "north")
+    x0, y0, x1, y1 = low.geom.bounds
     assert x1 - x0 == pytest.approx(ROSE_MM, abs=0.1) and y1 - y0 == pytest.approx(ROSE_MM, abs=0.1)
-    rose = north_rose(0, 0)
-    assert rose.area < 0.2 * ROSE_MM * ROSE_MM  # lines, never a filled figure
+    assert low.height_mm == cfg.features.rose_low_mm < light.height_mm == cfg.north_height_mm
+    assert 0.3 * low.geom.area < light.geom.area < 0.7 * low.geom.area and light.geom.within(low.geom.buffer(0.01))
+    _, halves = north_rose(0, 0)
+    assert len(list(polygons(halves))) == 8  # one light half in each point
+    n = _layer(t, "letters", "letters")
+    assert [p for p in polygons(n.geom) if p.bounds[1] > y1 and x0 < p.centroid.x < x1]  # the N above the north tip
     braille = _layer(t, "braille", "braille")
-    near = [p for p in polygons(braille.geom) if x1 < p.centroid.x < x1 + 8 and p.centroid.y > y1 - 8]
-    assert len(near) == 4  # n: dots 1, 3, 4, 5
+    assert braille is None or not [p for p in polygons(braille.geom) if x1 < p.centroid.x < x1 + 8 and p.centroid.y > y1 - 8]
 
 
 def test_the_scale_bar_is_4_cm_in_four_parts():
@@ -272,7 +276,7 @@ def other_printer(tmp_path_factory):
 def test_build_notes_say_the_printer_and_what_was_fitted_to_it(other_printer):
     notes = (other_printer / "build_notes.txt").read_text(encoding="utf-8")
     assert "fatta per un ugello da 0,5 mm e strati da 0,12 mm" in notes
-    assert "Adattato a questa stampante" in notes and "- texture.dots: size_mm 0.8 -> 1 mm" in notes
+    assert "Adattato a questa stampante" in notes and "- texture.dots: pitch_mm 1.6 -> 2 mm" in notes
 
 
 def test_the_adjust_page_has_nozzle_and_layer_at_the_top(other_printer):

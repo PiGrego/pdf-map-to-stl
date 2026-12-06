@@ -15,9 +15,10 @@ from pdf_map_to_stl.tuner import _pattern
 
 def test_what_grows_is_round_and_what_is_built_is_sharp():
     edges = {name: tex.edge for name, tex in load_config().textures.items()}
-    assert edges == {"dots": "round", "big_dots": "round", "rings": "round", "waves": "round", "hatching": "sharp",
+    assert edges == {"dots": "dome", "big_dots": "round", "rings": "round", "waves": "round", "hatching": "sharp",
                      "squares": "sharp", "crosshatch": "sharp", "crosshatch_round": "round", "maze": "sharp",
-                     "stripes": "sharp", "concentric": "round"}  # plants and portici rounded (5 December 2026)
+                     "stripes": "sharp", "concentric": "round"}  # plants and portici rounded (5 December 2026), meadow
+    # dots small domes (6 December 2026)
     with pytest.raises(ValueError, match="edge"):
         load_config(overrides=("texture.dots.edge=soft",))
 
@@ -46,5 +47,5 @@ def test_a_plate_with_rounded_dots_is_whole(tmp_path):
 
 
 def test_the_adjust_page_knows_the_edge():
-    assert _pattern(load_config().textures["dots"])["edge"] == "round"
+    assert _pattern(load_config().textures["dots"])["edge"] == "dome"
     assert _pattern(load_config().textures["hatching"])["edge"] == "sharp"

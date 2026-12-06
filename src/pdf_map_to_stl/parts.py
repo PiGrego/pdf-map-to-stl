@@ -130,9 +130,12 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
     notes = {"letters": t("parts.letters"), "north": t("parts.north"), "frame": t("parts.frame"), "edge": t("parts.edge"),
              "scale_bar": t("parts.scale_bar", label=tm.scale_bar.get("label", "")),
              "qr": t("parts.qr"), "qr_frame": t("parts.qr_frame")}
+    signs: dict[str, list] = {}  # a sign in layers of different heights (the QR code's higher corners): one part
     for layer in (lyr for lyr in tm.layers if lyr.role in notes):
-        parts.append(Part(layer.role, layer.role, _column(layer.geom, base_z, base_z + layer.height_mm, layer.round_mm),
-                          base_z + layer.height_mm, notes[layer.role]))
+        signs.setdefault(layer.role, []).append(layer)
+    for role, group in signs.items():
+        solid = _union([_column(lyr.geom, base_z, base_z + lyr.height_mm, lyr.round_mm) for lyr in group]) or Manifold()
+        parts.append(Part(role, role, solid, base_z + max(lyr.height_mm for lyr in group), notes[role]))
 
     if tm.braille_dots:
         spec = tm.braille_spec

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 
 from shapely import affinity
@@ -35,11 +35,22 @@ class LetterSpec:
     height_mm: float = 10.0  # of a capital
     stroke_mm: float = 1.2
     relief_mm: float = 1.2  # how high they stand
-    gap_mm: float = 3.0  # between two letters
+    gap_mm: float = 3.5  # between two letters
     stem_gap_mm: float = 1.5  # more than that, between an I and a letter with a stem
     space_mm: float = 8.0  # between two words
     line_spacing_mm: float = 14.0  # from a line to the next
-    legend_max_width_mm: float = 170.0  # "both": on a wider legend the letters go under the Braille
+    legend_max_width_mm: float = 170.0  # "both", legend_layout "beside": on a wider legend the letters go under the Braille
+    legend_layout: str = "stacked"  # "both": "stacked" = the name in Braille, the same in letters under it, beside a sample
+    # as tall as both; "beside" = the letters at the right of the Braille
+    legend_height_mm: float = 7.0  # the capitals of the legend: smaller than on the plate, so name and sample stay close
+    edge_layers: float = 1.0  # the top edge of each letter rounded by this many printed layers; 0 = sharp
+
+    def for_legend(self, least_mm: float = 0.0) -> LetterSpec:
+        """These letters at ``legend_height_mm``: strokes and line spacing in proportion, the
+        strokes never thinner than ``least_mm``."""
+        k = self.legend_height_mm / self.height_mm
+        return replace(self, height_mm=self.legend_height_mm, line_spacing_mm=self.line_spacing_mm * k,
+                       stroke_mm=max(self.stroke_mm * k, least_mm))
 
     @property
     def braille(self) -> bool:

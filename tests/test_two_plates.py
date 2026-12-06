@@ -65,10 +65,9 @@ def test_heights_are_multiples_of_the_height_of_braille(detailed):
     assert cfg.braille.dot_height_mm == 0.6  # a scaled print would flatten the Braille too
 
 
-def test_meadows_have_a_border(detailed):
-    t, _ = detailed
-    assert t.textures["open_land"].border_mm == 0.8  # narrow and low since 3 December 2026; two nozzles (5 December)
-    assert t.textures["forest"].border_mm == 0.8  # meadow and wood: one frame round both (5 December 2026)
+def test_meadows_have_no_border(detailed):
+    t, _ = detailed  # "non c'è bisogno di un cordolo" (blind readers, 6 December 2026; 0.8 from 3 to 5 December)
+    assert t.textures["open_land"].border_mm == 0.0 and t.textures["forest"].border_mm == 0.0
 
 
 def test_no_piece_has_a_lone_line(detailed):
@@ -78,7 +77,10 @@ def test_no_piece_has_a_lone_line(detailed):
         tex = next(lyr.geom for lyr in t.layers if lyr.on == cls and lyr.role == "texture")
         for p in polygons(area):
             marks = [e for e in polygons(tex.intersection(p)) if e.area > 0.01]
-            whole = sum(e.area for e in marks) > 0.95 * p.area  # smooth, at the full height of its class
+            opened = p.buffer(-cfg.printer.min_raised_mm / 2).buffer(cfg.printer.min_raised_mm / 2)  # without its slivers
+            # smooth, at the full height of its class; its slivers narrower than two nozzles stay low (6 December 2026),
+            # so a smooth piece may be in two and cover a little less than the piece opened by them
+            whole = opened.is_empty or sum(e.area for e in marks) > 0.7 * opened.area
             least = 1 if t.textures[cls].pattern.kind == "crosshatch" else cfg.generalize.min_texture_elements
             assert whole or len(marks) >= least, (cls, len(marks))  # crossed ridges are one shape
 
@@ -140,13 +142,13 @@ def simple(tmp_path_factory):
 def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     r, text, _ = simple
     assert text.splitlines() == [
-        "Navile.", "1 centimetro sono 10 metri.", "Tienila con la croce in alto a destra: la sua punta indica il nord.",
-        "Il cono sei tu.", "In basso ci sono le coordinate e il QR code.",
+        "Navile.", "1 centimetro sono 10 metri.", "Tienila con la stella in alto a destra: la sua punta in alto indica il nord.",
+        "Il cono è il punto delle coordinate e del QR code.", "In basso ci sono le coordinate e il QR code.",
         "Una linea bassa in rilievo segna dove finisce la mappa: oltre ci sono il titolo e le coordinate.", "",
         "Piatto: strada.", "Piatto, a righe lungo il bordo: portici.", "Basso, a puntini e cupole: bosco.",
         "Basso, a puntini: verde.", "Alto, a solco: edificio.", "Alto, a righe incrociate: ostacolo.",
-        "Alto, a righe incrociate tonde: vegetazione impenetrabile.", "Righe basse: scale.",
-        "Anello a tacche con il centro incavato: fontanella.", "Cupola: albero.",
+        "Alto, a righe incrociate tonde: cespugli.", "Righe basse: scale.",
+        "Anello a tacche con il centro incavato: fontana.", "Cupola: albero.",
         "Dove è alto non si passa."]  # the only water is in the fountain: no line of its own (5 December 2026)
     assert not re.search(r"\d", text.replace("1 centimetro sono 10 metri", ""))  # no other number
     assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "terrain"} == {
@@ -162,7 +164,8 @@ def test_a_compass_rose_for_north_the_name_only_the_coordinates_and_the_code():
     t = build_layers(build_map(scene, cfg), cfg, None, "navile", (HERE,))
     north = next(lyr for lyr in t.layers if lyr.role == "north")
     x0, y0, x1, y1 = north.geom.bounds
-    assert x1 - x0 == pytest.approx(20) == y1 - y0 and y1 == pytest.approx(t.height_mm - 5)  # a rose, at the top right
+    assert x1 - x0 == pytest.approx(20) == y1 - y0 and y1 == pytest.approx(t.height_mm - 5 - 2 - 7)  # a rose, at the top right,
+    # under its N (6 December 2026)
     assert x1 > t.width_mm - 35 and len(list(polygons(north.geom))) == 1
     assert t.title == "navile" and t.qr and len(t.positions) == 1
     assert t.scale_bar["length_mm"] == 40.0 and t.scale_bar["divisions"] == 4  # 4 cm in four parts (5 December 2026)

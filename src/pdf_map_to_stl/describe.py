@@ -193,6 +193,10 @@ def position_lines(tm: TactileModel, cfg: Config) -> list[str]:
                        "describe.coordinates_split" if split else "describe.coordinates_in_braille"))
     if tm.qr:
         lines.append(t("describe.qr", script=_script(cfg)))
+        if tm.qr.get("corners_higher"):
+            lines.append(t("describe.qr_corners"))
+        if tm.qr.get("letters"):
+            lines.append(t("describe.qr_letters"))
     return lines
 
 
@@ -367,7 +371,7 @@ def short_text(tm: TactileModel, cfg: Config) -> str:
 
 
 BLOCKS = {"building", "forbidden", "forbidden_plants", "barrier", "hedge"}  # what nobody walks through
-LARGE_DOT_MM = 1.2  # dots at least this wide are "large" in the short text (the forest's, against the meadow's)
+LARGE_DOT_MM = 1.6  # dots at least this wide are "large" in the short text (big_dots 2.2; the meadow's domes, 1.2 at the foot, are not)
 
 
 def on_the_street(cfg: Config, cls: str, pattern) -> bool:

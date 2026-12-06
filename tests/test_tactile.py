@@ -147,7 +147,8 @@ def built(tmp_path_factory):
 
 def test_model_has_a_compass_rose_and_braille_title(built):
     _, r = built
-    assert any(lyr["class"] == "north" and lyr["parts"] == 1 for lyr in r["layers"])  # one rose (5 December 2026)
+    assert any(lyr["class"] == "north low" and lyr["parts"] == 1 for lyr in r["layers"])  # one rose (5 December 2026)
+    assert any(lyr["class"] == "north" and lyr["parts"] == 8 for lyr in r["layers"])  # a light half in each point (6 December)
     assert r["model"]["braille_title"].replace(" / ", " ").startswith("Navile 1:")  # the file name, short
     _, y0, _, y1 = r["model"]["map_box_mm"]
     assert 0 == y0 and y1 < r["model"]["height_mm"]  # a margin above the map; none below without coordinates (5 December 2026)
@@ -157,7 +158,7 @@ def test_model_has_a_compass_rose_and_braille_title(built):
 def test_description_tells_how_to_hold_the_model(built):
     out, _ = built
     text = (out / "description.txt").read_text(encoding="utf-8")
-    assert "In alto a destra c'è una croce: il braccio in alto, con la punta di freccia e una n" in text
+    assert "In alto a destra c'è una rosa dei venti, una stella" in text and "con sopra una N in lettere" in text
     assert "LEGENDA" in text and "CONTROLLO TATTILE" in (out / "build_notes.txt").read_text(encoding="utf-8")
 
 
