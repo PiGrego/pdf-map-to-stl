@@ -79,6 +79,7 @@ def _map(p):
     return p.evaluate("() => APP.map")
 
 
+@pytest.mark.slow
 def test_the_arrows_only_go_through_the_list(page):
     p = page
     assert _map(p) == "maps/alfa.pdf"
@@ -92,6 +93,7 @@ def test_the_arrows_only_go_through_the_list(page):
     assert p.evaluate("() => document.activeElement.name") == "preset"  # it goes on from there, not from the top
 
 
+@pytest.mark.slow
 def test_leaving_the_list_opens_the_map(page):
     p = page
     p.focus("#appMap")
@@ -105,12 +107,14 @@ def test_leaving_the_list_opens_the_map(page):
     assert p.evaluate("() => document.activeElement.id") == "mapCentre"
 
 
+@pytest.mark.slow
 def test_with_the_mouse_one_choice_is_enough(page):
     p = page
     p.select_option("#appMap", "maps/beta.pdf")
     p.wait_for_function("() => APP.map === 'maps/beta.pdf'")
 
 
+@pytest.mark.slow
 def test_a_map_is_added_without_a_mouse(page, tmp_path):
     p = page
     assert p.locator("#addMap").is_hidden()  # among the other options: it is not for every time
@@ -132,6 +136,7 @@ def test_a_map_is_added_without_a_mouse(page, tmp_path):
     assert (tmp_path / "maps" / "Parco nuovo.pdf").exists()
 
 
+@pytest.mark.slow
 def test_the_name_is_proposed_typed_and_remembered(page):
     p = page
     p.click("#more > summary")

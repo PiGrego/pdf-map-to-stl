@@ -42,6 +42,7 @@ def plate(request, tmp_path_factory):
     load_config()  # back to the default language for the other tests
 
 
+@pytest.mark.slow
 def test_the_reader_file_has_no_settings_files_or_links_and_short_lines(plate):
     _, out, _ = plate
     text = (out / "description.txt").read_text(encoding="utf-8")
@@ -51,6 +52,7 @@ def test_the_reader_file_has_no_settings_files_or_links_and_short_lines(plate):
         assert "http" not in line and "--" not in line, line
 
 
+@pytest.mark.slow
 def test_the_operator_notes_have_the_changes_the_check_and_the_links(plate):
     lang, out, _ = plate
     notes = (out / "build_notes.txt").read_text(encoding="utf-8")
@@ -69,6 +71,7 @@ def test_the_operator_notes_have_the_changes_the_check_and_the_links(plate):
             assert re.fullmatch(r"x [\d.,]+ mm, y [\d.,]+ mm", pair), pair
 
 
+@pytest.mark.slow
 def test_the_title_is_read_without_a_slash(plate):
     lang, out, r = plate
     text = (out / "description.txt").read_text(encoding="utf-8")
@@ -79,6 +82,7 @@ def test_the_title_is_read_without_a_slash(plate):
     assert "/" not in (out / "parts" / "README.txt").read_text(encoding="utf-8").splitlines()[0]
 
 
+@pytest.mark.slow
 def test_the_reader_hears_the_legend_an_overview_and_where_it_is(plate):
     lang, out, _ = plate
     text = (out / "description.txt").read_text(encoding="utf-8")
@@ -94,6 +98,7 @@ def test_the_reader_hears_the_legend_an_overview_and_where_it_is(plate):
         assert operator_word not in text
 
 
+@pytest.mark.slow
 def test_each_point_starts_its_own_braille_line(plate):
     lang, out, r = plate
     text = (out / "description.txt").read_text(encoding="utf-8")
@@ -166,6 +171,7 @@ def test_the_overview_says_where_things_are():
     assert where_on_map(two, m, cfg) == "soprattutto in alto a destra e al centro"
 
 
+@pytest.mark.slow
 def test_the_overview_can_be_left_out(tmp_path):
     build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, region_mm=(0, 0, 30, 30),
                        validate=False, overrides=("description.overview=false",)))

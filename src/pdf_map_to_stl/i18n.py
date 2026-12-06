@@ -89,6 +89,11 @@ def version_text() -> str:
     return t("version.line", version=__version__, day=day, month=t(f"version.month_{month}"), year=year)
 
 
+def whole(n: int) -> str:
+    """A whole number with its thousands marked as the current language marks them (1.293.458 in Italian)."""
+    return format(int(n), ",d").replace(",", t("number.thousands_mark"))
+
+
 def num(x: float, spec: str = "g") -> str:
     """A number written as the current language writes it (2,5 in Italian, 2.5 in English)."""
     s = format(x, spec)

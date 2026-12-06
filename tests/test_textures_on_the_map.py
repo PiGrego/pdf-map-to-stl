@@ -94,6 +94,7 @@ def test_a_wrong_narrow_texture_value_is_an_error():
         config("generalize.narrow_texture=tiny")
 
 
+@pytest.mark.slow
 def test_no_forest_piece_is_left_smooth_and_lowered(navile):
     cfg, t = navile
     use = t.textures["forest"]
@@ -108,6 +109,7 @@ def test_no_forest_piece_is_left_smooth_and_lowered(navile):
     assert rings.height_mm == pytest.approx(cfg.classes["forest"].height_mm)
 
 
+@pytest.mark.slow
 def test_lowered_pieces_are_a_problem_for_the_check():
     cfg = config("generalize.narrow_texture=lowered")
     t = navile_model(cfg)
@@ -140,6 +142,7 @@ def navile_build(tmp_path_factory):
     return out, build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=out, validate=False))
 
 
+@pytest.mark.slow
 def test_description_says_where_the_pattern_is_smaller(navile_build):
     out, r = navile_build
     text = (out / "description.txt").read_text(encoding="utf-8")
@@ -149,6 +152,7 @@ def test_description_says_where_the_pattern_is_smaller(navile_build):
     assert r["textures"]["forest"]["smooth"] > 0  # report.json has the counts
 
 
+@pytest.mark.slow
 def test_detailed_config_keeps_its_level_0_textures():
     cfg = config(path=ROOT / "config" / "isom_detailed.toml")
     t = navile_model(cfg, region=(20, 20, 60, 50))
@@ -164,6 +168,7 @@ def _textures(t: TactileModel):
     return unary_union([lyr.geom for lyr in t.layers if lyr.role == "texture"])
 
 
+@pytest.mark.slow
 def test_test_tiles_line_up():
     # "lowered": only the patterns on the map's grid (no fitted patterns, no raised smooth pieces).
     lowered = ("generalize.narrow_texture=lowered", "generalize.object_clear_mm=0",  # the trees would leave little of it here
@@ -187,11 +192,4 @@ def test_corners_a_slicer_welds_count_as_one():
     assert open_edges(tri) == 0
     tri[2, 0] += 5e-6  # one corner of one triangle, a hair away from the others
     assert open_edges(tri) == 0  # welded, as a slicer does
-
-
-def test_every_part_is_closed_at_1_to_1000(tmp_path):
-    # At 1:1000 the base used to have 4 edges shared by 4 faces once nearby corners were welded.
-    r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, scale=1000, out=tmp_path, validate=False))
-    files = [r["stl"], r["legend_stl"], *r["parts"], *r["legend_parts"]]
-    assert all(f["open_edges"] == 0 for f in files), [f.get("file") for f in files if f["open_edges"]]
-    assert not [w for w in r["warnings"] if "bordi aperti" in w or "open edges" in w]
+    # Every part of a whole plate at 1:1000 closed: test_robustness.test_a_build_is_closed_valid_and_the_same_again_from_its_settings

@@ -120,7 +120,9 @@ class AppState:
             raise ValueError(i18n.t("app.not_pdf"))
         folder = self.folders()[0]
         folder.mkdir(parents=True, exist_ok=True)
-        stem = re.sub(r"[^\w\- ]+", "_", Path(name).stem).strip() or "mappa"
+        # Letters, figures, spaces, - . and , stay: a name may carry its scale and middle
+        # ("Navile 1-5000 44.53571, 11.34964.pdf", geo.name_parts); other signs become "_".
+        stem = re.sub(r"[^\w\-., ]+", "_", Path(name).stem).strip(" .") or "mappa"
         target, n = folder / f"{stem}.pdf", 1
         while target.exists() and target.read_bytes() != data:
             n += 1

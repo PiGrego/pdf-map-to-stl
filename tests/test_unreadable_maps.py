@@ -46,11 +46,13 @@ def test_the_unknown_part_is_what_can_be_seen_of_it(tmp_path):
     assert _share(draw(tmp_path / "told.pdf", 50), overrides=(f"recognition.known={told}",)) == 0.0  # told: it is known
 
 
+@pytest.mark.slow
 def test_the_sample_map_is_read_completely():
     cfg = load_config()
     assert unknown_share(build_map(load_scene(NAVILE, 0, CROP_MM, cfg.smoothing.curve_step_mm), cfg)) == 0.0
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("river, readable", [(5, True), (30, False)])
 def test_the_build_says_whether_the_map_could_be_read(tmp_path, river, readable):
     pdf = draw(tmp_path / "map.pdf", river)
@@ -61,6 +63,7 @@ def test_the_build_says_whether_the_map_could_be_read(tmp_path, river, readable)
     assert again["readable"] and not any("colori sconosciuti" in w for w in again["warnings"])
 
 
+@pytest.mark.slow
 def test_a_known_map_has_nothing_to_say(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False))
     assert r["readable"] and r["unknown_share"] == 0.0
@@ -80,6 +83,7 @@ def test_the_server_does_not_save_it(tmp_path):
     assert not (tmp_path / "saved").exists()
 
 
+@pytest.mark.slow
 def test_the_page_gives_no_plate_until_the_symbols_are_told(tmp_path):
     sync_api = pytest.importorskip("playwright.sync_api")
     (tmp_path / "maps").mkdir()

@@ -83,6 +83,7 @@ def navile(tmp_path_factory):
     return build(BuildOptions(NAVILE, out, crop_mm=CROP_MM, scale=1000.0, settings=("simple",), validate=False)), out
 
 
+@pytest.mark.slow
 def test_on_the_navile_plate_the_steps_are_low_ridges_on_the_street(navile):
     r, out = navile
     stairs = [lyr for lyr in r["layers"] if lyr["class"] == "stairs"]

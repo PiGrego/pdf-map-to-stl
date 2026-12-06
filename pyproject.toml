@@ -37,6 +37,8 @@ pdf_map_to_stl = ["*.html", "locales/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Quick tests at every change: pytest -m "not slow" (under a minute). All of them before merging: pytest (about 45 min).
+markers = ["slow: 3 s or more, or it needs a whole plate, a large piece of the sample map or a browser page built for it"]
 
 [tool.ruff]
 line-length = 100

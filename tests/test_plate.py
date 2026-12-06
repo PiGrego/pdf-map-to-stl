@@ -17,6 +17,7 @@ def _cfg():
     return cfg
 
 
+@pytest.mark.slow
 def test_the_plate_comes_out_at_its_size_centred_on_the_picked_window(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, scale=2500, plate_mm=(120.0, 100.0), validate=False,
                            title="orienteering map sample Navile"))

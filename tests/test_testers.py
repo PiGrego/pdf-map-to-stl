@@ -6,6 +6,7 @@ import datetime
 import re
 import tomllib
 
+import pytest
 from sample_map import ROOT
 
 from pdf_map_to_stl import __date__, __version__, i18n
@@ -65,6 +66,7 @@ def test_the_middle_of_the_map_can_come_in_its_name():
     assert _default_out(ROOT / "samples" / "Navile 1-5000 44.53571, 11.34964.pdf").name == "Navile"
 
 
+@pytest.mark.slow
 def test_the_scale_can_come_in_the_name_too():
     """"1-4000" for 1:4000: a colon cannot be in a Windows file name."""
     assert name_parts("Navile 1-5000 44.53571, 11.34964") == ("Navile", 5000.0, "44.53571, 11.34964")

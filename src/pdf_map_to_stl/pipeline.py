@@ -52,9 +52,25 @@ MIN_PLATE_MAP_MM = 10.0  # a fixed plate (--plate) must leave at least this much
 OUTPUT_FILES = ("model", "parts", "legend", "description", "notes", "settings", "tuner", "symbols", "previews", "check", "report")
 
 
-def output_files() -> list[str]:
-    """The files a build writes, in words (the FILES list of build_notes.txt)."""
-    return [i18n.t(f"pipeline.file_{f}") for f in OUTPUT_FILES]
+def output_files(stl: dict | None = None) -> list[str]:
+    """The files a build writes, in words (the FILES list of build_notes.txt). ``stl`` (what
+    write_model wrote) says whether the plate is one file, one with a simpler surface, or two halves."""
+    return [model_file_line(stl) if f == "model" and stl else i18n.t(f"pipeline.file_{f}") for f in OUTPUT_FILES]
+
+
+def model_file_line(stl: dict) -> str:
+    """The plate's STL in words: one body, one body with a simpler surface (output.max_triangles),
+    or two halves (output.split_over_max) and why."""
+    d, files = stl.get("definition") or {}, stl.get("files") or []
+    most = i18n.whole(d.get("max_triangles") or 0)
+    if len(files) == 2 and len(stl.get("halves") or []) == 2:
+        first, second = (h["bounds_mm"] for h in stl["halves"])
+        sides = i18n.t("pipeline.halves_left_right" if second[0] >= first[3] - 1e-6 else "pipeline.halves_bottom_top")
+        return i18n.t("pipeline.file_model_halves", first=files[0], second=files[1], sides=sides,
+                      n=i18n.whole(stl["triangles"]), max=most)
+    if d.get("level"):
+        return i18n.t("pipeline.file_model_coarser", max=most)
+    return i18n.t("pipeline.file_model")
 
 
 @dataclass
@@ -337,7 +353,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     colours = class_colours(cfg, m.background_class)
     source = i18n.t("pipeline.source", pdf=o.pdf.name, page=o.page + 1) + (
         f", {describe_window(o.crop_mm)}" if o.crop_mm else "")
-    reader, notes = describe(t, cfg, check.summary, source, output_files(), m.items, size_lines,
+    reader, notes = describe(t, cfg, check.summary, source, output_files(stl), m.items, size_lines,
                              check_points(list(o.geo), cfg.map_scale), relief)
     write_description(reader, o.out / "description.txt")  # for whoever reads the plate
     write_description(notes, o.out / "build_notes.txt")  # for whoever makes and prints it

@@ -47,6 +47,7 @@ def _reset(p) -> None:
     p.click("#more > summary")  # position points are under "More options"
 
 
+@pytest.mark.slow
 def test_after_a_click_on_the_map_the_cursor_is_in_the_coordinates_field(page):
     _reset(page)
     page.focus("#addGeo")
@@ -58,6 +59,7 @@ def test_after_a_click_on_the_map_the_cursor_is_in_the_coordinates_field(page):
     assert re.search(r"--geo \d+\.\d,\d+\.\d,44\.5150000,11\.3400000", page.locator("#cmd").text_content())
 
 
+@pytest.mark.slow
 def test_the_same_with_the_button_pressed_by_mouse_and_a_second_point(page):
     _reset(page)
     page.click("#addGeo")
@@ -72,6 +74,7 @@ def test_the_same_with_the_button_pressed_by_mouse_and_a_second_point(page):
     assert page.locator("#cmd").text_content().count("--geo ") == 2
 
 
+@pytest.mark.slow
 def test_a_click_that_places_no_point_leaves_the_focus_alone(page):
     _reset(page)
     page.click("#addGeo")

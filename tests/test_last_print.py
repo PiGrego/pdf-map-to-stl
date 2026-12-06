@@ -12,6 +12,7 @@ from shapely import affinity
 from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
+from pdf_map_to_stl import i18n
 from pdf_map_to_stl.compose import build_map
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import GeoPoint
@@ -19,11 +20,10 @@ from pdf_map_to_stl.model3d import (
     build_layers,
     build_solid,
     margins,
-    place_texture,
     printable_mesh,
     solid_within,
 )
-from pdf_map_to_stl.pipeline import write_model
+from pdf_map_to_stl.pipeline import model_file_line, write_model
 from pdf_map_to_stl.scene import PT_TO_MM, Primitive, Scene
 
 PAVED, WATER, GREEN = (245, 220, 196), (0, 157, 221), (254, 191, 80)
@@ -96,11 +96,7 @@ def test_a_wall_joined_to_the_obstacles_is_smooth_and_full():
     assert top.geom.intersection(wall).area < 0.9 * wall.area  # ridges on the wall too, as before
 
 
-def test_narrow_portici_keep_their_ridges_along_the_edge():
-    cfg = load_config()
-    strip = box(0, 0, 40, 2.5)  # room for two ridges at most: one along each side, or one round
-    tex, smooth, use = place_texture(strip, cfg.texture("canopy"), cfg)
-    assert use.normal == 1 and tex.area > 20 and smooth.area < 5
+# Narrow portici keep their ridges: test_readers_feedback.test_portici_have_ridges_0_6_wide_0_6_apart_and_0_6_high
 
 
 HERE = GeoPoint(98.52, 207.5, 44.53307, 11.3491)
@@ -125,6 +121,7 @@ def _meadow():
     return _plate([_fill(1, GREEN, box(5, 5, 35, 35))])[0]  # dots with rounded tops: many triangles
 
 
+@pytest.mark.slow
 def test_a_model_with_too_many_triangles_gets_a_coarser_definition():
     t = _meadow()
     full = printable_mesh(build_solid(t))[0].num_tri()
@@ -135,6 +132,7 @@ def test_a_model_with_too_many_triangles_gets_a_coarser_definition():
     assert how["level"] == 0 and same.num_tri() == full
 
 
+@pytest.mark.slow
 def test_and_if_even_the_coarsest_is_too_many_it_is_cut_in_two(tmp_path):
     t = _meadow()
     cfg = load_config(overrides=("output.max_triangles=1000",))
@@ -145,6 +143,14 @@ def test_and_if_even_the_coarsest_is_too_many_it_is_cut_in_two(tmp_path):
     assert left[3] == pytest.approx(right[0], abs=0.01) and left[0] == pytest.approx(0) and right[3] == pytest.approx(100)
     whole = write_model(t, tmp_path, "model", load_config(overrides=("output.split_over_max=false", "output.max_triangles=1000")))
     assert whole["files"] == ["model.stl"] and not (tmp_path / "model_1.stl").exists()
+    # build_notes.txt says why there are two files, which half is which, and that they are not tiles (6 December 2026)
+    i18n.set_language("it")
+    halves = model_file_line(r)
+    assert halves.startswith("model_1.stl e model_2.stl:") and "a sinistra la prima, a destra la seconda" in halves
+    assert f"ha {i18n.whole(r['triangles'])} triangoli, più dei 1.000 di un file" in halves and "--region" in halves
+    assert "semplificata" in model_file_line(whole) and model_file_line(write_model(t, tmp_path, "model", load_config(
+        overrides=("output.max_triangles=0",)))) == i18n.t("pipeline.file_model")
+    assert i18n.whole(1293458) == "1.293.458"
     with pytest.raises(ValueError, match="max_triangles"):
         load_config(overrides=("output.max_triangles=-1",))
 
@@ -162,6 +168,7 @@ def _outline(seq, coords, width_mm=0.1):  # a thin black line, as round the gree
 BORDERS = ("class.open_land.border_mm=0.6", "class.forest.border_mm=0.6")  # a low border, as on 5 December 2026
 
 
+@pytest.mark.slow
 def test_meadow_and_wood_blend_with_no_border_between_them():
     round_green = _outline(3, [(10, 10), (90, 10), (90, 90), (10, 90), (10, 10)])
     prims = [_fill(1, GREEN, box(10, 10, 50, 90)), _fill(2, (255, 255, 255), box(50, 10, 90, 90)), round_green]

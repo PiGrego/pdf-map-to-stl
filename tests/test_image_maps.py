@@ -27,6 +27,7 @@ def picture(path):
     return path
 
 
+@pytest.mark.slow
 def test_a_picture_of_a_map_is_known_at_once(tmp_path):
     pdf = picture(tmp_path / "foto.pdf")
     assert image_only(pdf) and not image_only(NAVILE)

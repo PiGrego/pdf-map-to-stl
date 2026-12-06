@@ -27,6 +27,7 @@ def _suggest(window, *overrides, map_scale=5000):
     return suggest_size(window, cfg)
 
 
+@pytest.mark.slow
 def test_suggested_size_makes_most_details_readable(window):
     sg = _suggest(window)
     assert sg.share_ok >= 0.9 and not sg.limited
@@ -36,6 +37,7 @@ def test_suggested_size_makes_most_details_readable(window):
     assert sg.width_mm == pytest.approx(50.058 * 5000 / 800, rel=1e-3)
 
 
+@pytest.mark.slow
 def test_without_a_map_scale_the_width_is_rounded_to_10_mm(window):
     sg = _suggest(window, map_scale=0)
     assert sg.tactile_scale == 0
@@ -43,12 +45,14 @@ def test_without_a_map_scale_the_width_is_rounded_to_10_mm(window):
     assert sg.share_ok >= 0.9
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("share", [0.5, 0.75, 0.8, 0.85, 0.9, 0.93, 0.95])
 def test_the_promised_share_of_details_is_never_missed_by_one(window, share):
     sg = _suggest(window, f"size.detail_share={share}", "size.max_mm=5000", "size.min_mm=1", map_scale=0)
     assert sg.share_ok >= share
 
 
+@pytest.mark.slow
 def test_size_limits_win_over_the_details(window):
     small = _suggest(window, "size.max_mm=200")
     assert small.limited == "max"
@@ -58,10 +62,12 @@ def test_size_limits_win_over_the_details(window):
     assert big.limited == "min" and max(big.width_mm, big.plate_height_mm) == pytest.approx(500)
 
 
+@pytest.mark.slow
 def test_a_larger_detail_share_asks_for_a_larger_map(window):
     assert _suggest(window, "size.detail_share=0.95").width_mm > _suggest(window).width_mm
 
 
+@pytest.mark.slow
 def test_suggestion_offers_a_size_that_fits_the_printer_bed():
     _, lines = suggest(NAVILE, crop_mm=CROP_MM)
     text = " ".join(lines)
@@ -79,6 +85,7 @@ def test_set_map_scale_order():
     assert set_map_scale(cfg, 4000, NAVILE, 0) == "--map-scale" and cfg.map_scale == 4000
 
 
+@pytest.mark.slow
 def test_build_uses_the_suggested_size_unless_told_otherwise(tmp_path):
     tile = (0, 0, 40, 30)  # a small tile keeps the build quick; the size is decided on the whole window
     r = build(BuildOptions(NAVILE, tmp_path / "a", crop_mm=CROP_MM, region_mm=tile, validate=False))

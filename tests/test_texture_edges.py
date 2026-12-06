@@ -41,6 +41,7 @@ def test_a_round_edge_narrows_to_the_top():
     assert rounded.bounding_box()[5] == pytest.approx(0.4) and rounded.volume() < sharp.volume() * 0.85
 
 
+@pytest.mark.slow
 def test_a_plate_with_rounded_dots_is_whole(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False))
     assert r["stl"]["open_edges"] == 0 and not any(p.get("open_edges") for p in r["parts"])

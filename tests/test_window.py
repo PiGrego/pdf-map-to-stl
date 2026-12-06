@@ -41,6 +41,7 @@ def polygon_build(tmp_path_factory):
     return out, build(BuildOptions(NAVILE, out, crop_mm=POLYGON, width_mm=TEST_WIDTH_MM, validate=False))
 
 
+@pytest.mark.slow
 def test_everything_stays_inside_the_polygon():
     scene = load_scene(NAVILE, crop_mm=POLYGON)
     assert scene.is_polygon
@@ -48,6 +49,7 @@ def test_everything_stays_inside_the_polygon():
     assert all(inside.contains(p.geom) for p in scene.primitives)
 
 
+@pytest.mark.slow
 def test_polygon_map_fills_the_polygon_and_has_an_edge(polygon_build):
     _, r = polygon_build
     assert r["stl"]["genus"] == 0 and r["stl"]["status"].endswith("NoError")
@@ -60,6 +62,7 @@ def test_polygon_map_fills_the_polygon_and_has_an_edge(polygon_build):
     assert any(p["kind"] == "edge" for p in r["parts"])
 
 
+@pytest.mark.slow
 def test_description_tells_the_map_has_the_window_shape(polygon_build):
     out, _ = polygon_build
     text = (out / "description.txt").read_text(encoding="utf-8")
@@ -67,6 +70,7 @@ def test_description_tells_the_map_has_the_window_shape(polygon_build):
     assert "finestra a poligono di 5 punti" in notes and "linea bassa in rilievo" in text
 
 
+@pytest.mark.slow
 def test_edge_line_can_be_switched_off(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=POLYGON, width_mm=TEST_WIDTH_MM, region_mm=(0, 0, 40, 40),
                            validate=False, overrides=("features.window_edge=false",)))

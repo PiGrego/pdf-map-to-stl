@@ -20,11 +20,7 @@ TAIL = box(30, 9.6, 45, 10.4)  # 0.8 mm wide: no ridge fits in it
 AREA = unary_union([box(0, 0, 30, 20), TAIL])
 
 
-def test_obstacles_have_crossed_ridges():
-    for settings in (("simple",), ()):
-        tex = load_config(settings=settings).texture("forbidden")
-        assert (tex.kind, tex.pitch_mm, tex.size_mm, tex.height_mm) == ("crosshatch", 2.0, 0.45, 0.6)  # one line wide, 0.6 high on a base 0.6 (6 December 2026),
-        assert tex.node_mm == 1.0  # with a node where they cross (5 December 2026)
+# The obstacles' numbers: test_readers_feedback.test_obstacles_have_crossed_ridges_one_line_wide_and_a_node_where_they_cross
 
 
 def test_a_tail_too_narrow_for_the_pattern_is_smooth_not_a_hole():
@@ -38,6 +34,7 @@ def test_a_tail_too_narrow_for_the_pattern_is_smooth_not_a_hole():
     assert place_texture(AREA, off.texture("forbidden"), off)[1].is_empty  # as before
 
 
+@pytest.mark.slow
 def test_on_the_plate_every_bit_of_obstacle_is_near_a_ridge_or_raised():
     cfg = load_config(settings=("simple",))
     scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)

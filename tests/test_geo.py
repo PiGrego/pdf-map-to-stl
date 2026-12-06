@@ -55,6 +55,7 @@ def geo_build(tmp_path_factory):
     return o, build(o)
 
 
+@pytest.mark.slow
 def test_position_points_become_pins_and_braille(geo_build):
     o, r = geo_build
     assert [p["pins"] for p in r["positions"]] == [1, 2]
@@ -70,6 +71,7 @@ def test_position_points_become_pins_and_braille(geo_build):
     assert "--geo 80,200,44.5150000,11.3400000" in rebuild_command(o)
 
 
+@pytest.mark.slow
 def test_a_point_outside_the_window_or_a_third_point_is_an_error(tmp_path):
     outside = GeoPoint(10, 10, 44.5, 11.3)
     with pytest.raises(ValueError, match="outside the window"):
