@@ -40,7 +40,7 @@ orienteering, che si possono ridistribuire, sono in [specifications](specificati
 | Che cosa | Noi | Le fonti |
 |---|---|---|
 | alberi | cupola larga 2,5 mm | un simbolo si legge bene da 4,7 mm (Jehoel), 6 (BANA); così larghi coprirebbero i viali |
-| puntini del verde | 0,8 mm ogni 1,6 (i più piccoli che un ugello da 0,4 stampa bene) | più di 2 o meno di 0,7, per non confonderli col Braille; spazi lisci (LVE); gli alberi non devono somigliare ai puntini (rassegna 2022) |
+| puntini del verde | cupolette 1,2 mm alla base e 0,8 in cima, ogni 1,6 ("puntini sferici non cilindrici", 6 dicembre 2026: larghi 0,8 uscivano cilindri) | più di 2 o meno di 0,7, per non confonderli col Braille; spazi lisci (LVE); gli alberi non devono somigliare ai puntini (rassegna 2022) |
 | bosco | i puntini del prato con sopra le cupole degli alberi, una ogni 6 mm ("è piaciuto", 5 dicembre 2026) | un simbolo isolato non deve somigliare ai segni di una texture (rassegna 2022): qui è voluto, "tante cupole" vuol dire bosco |
 | edifici | un solco a labirinto largo 0,4 mm sulla cima (scelta di Gregorio, 5 dicembre 2026) | al massimo 5 texture (BANA, In-VisIBLe): sono 6; niente segni incavati (LVE) |
 | nord | una rosa dei venti: una croce con la punta di freccia aperta e la n (la chiedono i lettori) | nessuna regola trovata sulla rosa; freccia mai piena (LVE, BANA) |
@@ -71,6 +71,7 @@ Non siamo riusciti a leggerle, e servirebbero.
 | 1 mm libero da texture intorno agli alberi | `generalize.object_clear_mm` | PLOS ONE 2022 |
 | "Dove sono io": cono largo 6 mm, 3 mm più alto degli edifici, 3 mm liberi da texture intorno, prima voce della legenda | `position.pin_*`, `clear_mm` | BANA, Jehoel, Edman, Touch Mapper |
 | Nord: una linea lungo il lato nord (semplice); anche freccia con una n | `features.north_style` | BANA, parchi USA |
+| Nord di partenza: una rosa dei venti, stella a 8 punte con una metà alta e una più bassa in ogni punta e una N in lettere sulla punta del nord, come la rosa di un plastico tattile in bronzo già provato. È una figura piena: la LVE vuole le frecce fatte di righe | `features.north_style`, `features.rose_points` | lettori ciechi, 5 dicembre 2026 ("una rosa dei venti"); Gregorio, 6 dicembre 2026 ("facciamola come quella in foto che è testata") |
 | Niente bordo in rilievo dove la mappa è tagliata | `generalize.border_at_map_edge` | BANA, In-VisIBLe |
 | Verde e portici sotto i 3 x 3 mm uniti a ciò che hanno intorno (BANA dice 6 x 6: 6 era troppo, si regola in "Regola"); edifici, ostacoli e acqua restano sempre | `generalize.join_small_mm` | BANA, scelta del progetto |
 | Le strade restano il livello più basso: non si aggiunge un livello, semmai si abbassano gli altri | | scelta del progetto, 1 dicembre 2026 |
@@ -83,6 +84,8 @@ Non siamo riusciti a leggerle, e servirebbero.
 | Stampa: ogni misura segue l'ugello e lo strato. In rilievo (puntini, bordi, nodi) e spazi fra loro almeno due ugelli (0,8 mm); righe almeno una traccia (0,45 mm con l'ugello 0,4), con un nodo dove si incrociano; solchi almeno un ugello (0,4); ogni altezza è un numero intero di strati (0,12 mm); ogni cupola tagliata piatta dove è larga due ugelli, perché l'ultimo strato non faccia la punta; spigoli smussati di due strati | `[print]` | Gregorio, 5 dicembre 2026 ("con un nozzle 0.4 meglio non scendere sotto features 0.8"; "si riduce l'effetto se uso layer sottili (0.12 mm)"; "per il vietato va bene scendere a 0.45 ... aggiungendo un nodo"; portici "0.8 distanti 0.8 ... profonde 0.4 almeno"); ISO 19028 e 24508 (spigoli smussati); guida tactile-graphics; braille3d.com |
 | Braille: la cupola standard tagliata dove è larga 0,8 mm, alta circa 0,48 (4 strati) | `braille.dot_shape`, `[print] cut_domes` | lettori ciechi: "hanno apprezzato quello più basso perché aveva meno spikes"; rassegna 2022 (Braille 0,5) |
 | Prato e bosco: gli stessi puntini, e sul bosco le cupole degli alberi ogni 6 mm | `class.forest.domes_mm` | Matsumori 2014 (i puntini di prima differivano di 2 mm, sotto la soglia di 4); idea di Gregorio, 5 dicembre 2026 |
+| Portici a righe lungo il bordo, 0,6 mm ogni 1,2, alte 0,6. I lettori chiedevano invece una superficie ruvida a puntini fittissimi, al livello della strada e senza righe: con l'ugello 0,4 puntini più fitti di quelli del prato non si stampano | `texture.concentric` | Gregorio, 6 dicembre 2026; lettori ciechi, 6 dicembre 2026 (`feedback/`) |
+| Niente bordo intorno a prato e bosco | `class.open_land.border_mm`, `class.forest.border_mm` | lettori ciechi, 6 dicembre 2026 ("passando il dito ... inizia a passare l'erba") |
 | Le texture arrivano fino al bordo della loro area, con o senza bordo in rilievo | `generalize.texture_to_edge` | Gregorio, 5 dicembre 2026 |
 | Siepe: una fila di cupolette che si toccano; muro liscio | `class.hedge` | nessuna regola trovata; le linee si distinguono per come sono fatte (Esri) |
 | Vegetazione che non si passa: righe incrociate larghe e tonde; ostacoli dell'uomo: sottili e nette | `class.forbidden_plants` | LaMotte e Srinivasan (bordi netti e tondi); richiesta del 5 dicembre 2026 |

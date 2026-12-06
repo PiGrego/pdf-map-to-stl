@@ -27,10 +27,11 @@ def test_the_plate_comes_out_at_its_size_centred_on_the_picked_window(tmp_path):
     assert ((x0 + x1) / 2, (y0 + y1) / 2) == pytest.approx(((CROP_MM[0] + CROP_MM[2]) / 2, (CROP_MM[1] + CROP_MM[3]) / 2),
                                                            abs=0.002)
     assert r["size"]["source"] == "--plate" and "fissata a 120 per 100 mm" in " ".join(r["size"]["lines"])
-    # The scale bar under the title, in four parts: 80 m is 32 mm at 1:2500, a tick every 20 m (on a plate
-    # 120 mm wide the compass rose and the label leave no room for 4 cm).
-    assert r["scale_bar"] == {"metres": 80, "length_mm": 32.0, "divisions": 4, "label": "80 m", "where": "under_title"}
-    assert "barra in rilievo misura 80 m" in (tmp_path / "description.txt").read_text(encoding="utf-8")
+    # The scale bar under the title, in four parts: 100 m is 40 mm at 1:2500, a tick every 25 m (the rose with
+    # its N on top leaves room for 4 cm since 6 December 2026).
+    bar = r["scale_bar"]
+    assert (bar["metres"], bar["length_mm"], bar["divisions"], bar["label"]) == (100, 40.0, 4, "100 m")
+    assert "barra in rilievo misura 100 m" in (tmp_path / "description.txt").read_text(encoding="utf-8")
     assert list((tmp_path / "parts").glob("*_scale_bar.stl"))  # its own part, for a colour of its own
 
 

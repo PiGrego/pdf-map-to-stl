@@ -24,12 +24,12 @@ from pdf_map_to_stl.scene import load_scene
 WINDOW = (78.029, 197.463, 112.029, 219.463)
 HERE = GeoPoint(98.52, 207.5, 44.53307, 11.3491)
 SPEC = letters.LetterSpec()
-SIMPLE = ["sei qui", "acqua", "strada", "portici", "verde", "edificio", "ostacolo", "albero"]
+SIMPLE = ["punto qr", "acqua", "strada", "portici", "verde", "edificio", "ostacolo", "albero"]
 
 
 def plate(show, settings=("simple",), geo=(HERE,), title="navile"):
-    cfg = load_config(settings=settings, overrides=(f"letters.show={show}",))
-    scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)
+    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_style=arrow", "position.qr_letters=false"))
+    scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)  # the title alone in letters: no N on a rose, no "QR"
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     return build_layers(build_map(scene, cfg), cfg, None, title, geo), cfg
 
@@ -141,7 +141,7 @@ def _legend(show, **letter_settings):
 
 
 def test_the_legend_in_braille_and_letters():
-    t, _ = _legend("both")
+    t, _ = _legend("both", legend_layout="beside")
     assert t.letters == ["LEGENDA", *(s.upper() for s in SIMPLE)]
     assert t.width_mm <= 170
     lyr = raised(t)
@@ -152,8 +152,8 @@ def test_the_legend_in_braille_and_letters():
 
 
 def test_a_legend_too_wide_puts_the_letters_under_the_braille():
-    t, _ = _legend("both", legend_max_width_mm=120)  # one column still: it fits in output.legend_max_height_mm
-    beside, _ = _legend("both")
+    t, _ = _legend("both", legend_layout="beside", legend_max_width_mm=120)  # one column still: it fits in legend_max_height_mm
+    beside, _ = _legend("both", legend_layout="beside")
     assert t.width_mm < beside.width_mm and t.height_mm > beside.height_mm
     lyr = raised(t)
     assert min(p.bounds[0] for p in polygons(lyr.geom)) < max(x for x, _ in t.braille_dots)

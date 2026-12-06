@@ -101,8 +101,10 @@ def test_no_forest_piece_is_left_smooth_and_lowered(navile):
     assert use.normal > 0  # patterns go on up to the edge (5 December 2026): narrow pieces are cut, not fitted
     forest = next(lyr for lyr in t.layers if lyr.cls == "forest")
     rings = next(lyr for lyr in t.layers if lyr.cls == "forest texture")
-    # Every piece has rings, or is covered from the area height to the full class height.
-    assert all(p.intersects(rings.geom) for p in polygons(forest.geom))
+    # Every piece has rings, or is covered from the area height to the full class height; not the slivers narrower than
+    # two nozzles, which stay low: raised, they were points (6 December 2026).
+    least = cfg.printer.min_raised_mm / 2
+    assert all(p.intersects(rings.geom) for p in polygons(forest.geom) if not p.buffer(-least).is_empty)
     assert rings.height_mm == pytest.approx(cfg.classes["forest"].height_mm)
 
 

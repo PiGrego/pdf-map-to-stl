@@ -46,7 +46,7 @@ SHAPES = ("dot", "ring", "cross", "pentagon")  # standard symbols; "" or "as_dra
 TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves", "concentric", "maze")
 GROOVES = ("maze",)  # patterns cut into the top of an area instead of standing on it
 RIDGES = ("lines", "crosshatch", "waves", "concentric")  # patterns of ridges: a line prints well thinner than a dot
-EDGES = ("sharp", "round")  # the top edge of a texture's dots and ridges
+EDGES = ("sharp", "round", "dome")  # the top edge of a texture's dots and ridges; "dome": dots only, each a small dome
 CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
 CAPS = ("round", "flat", "square")
@@ -225,7 +225,8 @@ class Texture:
     height_mm: float = 0.5
     angle_deg: float = 45.0
     line_mm: float = 0.6  # ring wall thickness
-    edge: str = "sharp"  # "sharp": straight sides, a crisp top edge; "round": the top edge rounded
+    edge: str = "sharp"  # "sharp": straight sides, a crisp top edge; "round": the top edge rounded; "dome" (dots):
+    # each dot a small dome, wide at its foot and cut flat on top ("puntini sferici non cilindrici", 6 December 2026)
     node_mm: float = 0.0  # crosshatch: a round node this wide where two ridges cross, so thin ridges hold; 0 = none
     name: str = ""
 
@@ -263,6 +264,7 @@ class TactileClass:
     dome_size_mm: float = 2.5  # ...each this wide at the foot
     dome_height_mm: float = 1.2  # ...and its top this high above the plate
     choices: tuple = ()  # the textures (or shapes) offered for it in the Adjust page; () = all of them
+    legend_as: str = ""  # in the tactile legend this class is that other class's entry (the forest: its trees); "" = its own
 
     @property
     def legend_label(self) -> str:
@@ -280,10 +282,14 @@ class Features:
     standard_symbols: bool = True  # trees, boulders, crosses as standard symbols; false = as drawn
     north_symbol: bool = True  # raised north symbols at the top-right and bottom-left
     second_north_symbol: bool = True  # false = only the one at the top right
-    north_style: str = "rose"  # "rose" (a cross, an open arrowhead and a Braille n), "symbol" (dots, ring and stem),
+    north_style: str = "rose"  # "rose" (a compass rose: a star, with a Braille n), "symbol" (dots, ring and stem),
     # "line" (along the north edge) or "arrow" (with a Braille n)
+    rose_points: int = 8  # the compass rose: 8 points (4 long, 4 short between them) or 4
+    rose_low_mm: float = 0.6  # the dark half of each point, lower than the light one (output.north_height_mm)
+    rose_letter_mm: float = 7.0  # the N in letters on the north tip, this high
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
+    legend_column_line: bool = True  # a low line between two columns of the legend
     window_edge: bool = True  # polygon windows: a raised line along the edge of the map
     map_edge: str = "margins"  # "margins": a low line where the map meets the margins (title, coordinates); "none"
 
@@ -334,6 +340,7 @@ class Generalize:
     border_height: float = 0.5  # a raised border stands this share of its texture's height (1 = as high as the texture)
     texture_margin_mm: float = 0.0  # a pattern keeps this clear of the edge of its area (0.15 until 5 December 2026)
     texture_to_edge: bool = True  # the pattern goes on up to the edge, cut by it; false = only whole dots and ridges, inside
+    cut_dot_share: float = 0.0  # a dot cut to less than this share of itself is left out; 0 = every printable bit
     narrow_texture_min_size_mm: float = 0.8  # dots, rings and ridges of a smaller pattern stay this wide
     # A part of a patterned piece narrower than the pattern's pitch (a tail, a strip along a
     # wall, a corner) has room for no pattern: true = smooth at the full height of the class,
@@ -435,7 +442,7 @@ class ReliefRules:
 class PositionRules:
     """Position points (geo.py): pins on the map and their coordinates in Braille."""
 
-    pin_shape: str = "cone"  # point 1 ("you are here"): "cone", or "pin" with straight sides
+    pin_shape: str = "cone"  # point 1, the point of the coordinates and the QR code (not "you are here", 6 December 2026): "cone", or "pin" with straight sides
     pin_mm: float = 6.0  # its diameter at the foot: under 4.7 mm a symbol is not read reliably (docs/FONTI.md)
     pin_top_mm: float = 1.5  # the flat top of the cone (pin_tip_mm = 0)
     pin_tip_mm: float = 2.0  # the cone ends in a round tip this wide; 0 = a flat top pin_top_mm across
@@ -451,6 +458,9 @@ class PositionRules:
     qr_height_mm: float = 0.6  # how high the dark squares stand (print them in a dark colour)
     qr_frame_mm: float = 1.0  # width of the raised frame around the code, to find it by touch
     qr_frame_height_mm: float = 1.0
+    qr_corner_height_mm: float = 0.96  # the code's three corner squares stand this high: "un po' più alti del resto, non più
+    # alti del contorno ... per capire che quello è un QR" (blind readers, 6 December 2026); = qr_height_mm: as the rest
+    qr_letters: bool = True  # "QR" in raised letters beside the code, under its Braille, also on plates without letters
     blank_share: float = 0.5  # "Where I am" is off the map where this much of the plate would be blank paper; 1 = never
     north_deg: float = 2.0  # how far east of true north the map's north is ("With coordinates" in the app)
     # where the coordinates need fewer Braille lines across the whole bottom margin than
@@ -804,6 +814,9 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
             if target.same_as:
                 raise ValueError(f"class {tc.name}: same_as names {tc.same_as}, which is itself joined to "
                                  f"{target.same_as}; join {tc.name} to {target.same_as} instead")
+        if tc.legend_as and (tc.legend_as not in classes or classes[tc.legend_as].role not in ("terrain", "object")
+                             or tc.legend_as == tc.name):
+            raise ValueError(f"class {tc.name}: legend_as must name another class shown on the model, not {tc.legend_as!r}")
     rules = []
     for s in data.get("symbol", []):
         if s["class"] not in classes:
@@ -835,6 +848,8 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     if generalize_rules.narrow_texture not in NARROW_TEXTURE:
         raise ValueError(f"generalize.narrow_texture must be one of {NARROW_TEXTURE}, "
                          f"not {generalize_rules.narrow_texture!r}")
+    if not 0 <= generalize_rules.cut_dot_share < 1:
+        raise ValueError(f"generalize.cut_dot_share is a share from 0 to below 1, not {generalize_rules.cut_dot_share}")
     if not 0 < generalize_rules.narrow_texture_min_scale <= 1:
         raise ValueError("generalize.narrow_texture_min_scale is a share between 0 and 1, "
                          f"not {generalize_rules.narrow_texture_min_scale!r}")
@@ -911,7 +926,10 @@ def fit_to_printer(cfg: Config) -> Config:
         least = pr.least(t.kind)
         size = round(max(t.size_mm, least), 6)
         line = round(max(t.line_mm, pr.min_raised_mm), 6) if t.kind == "rings" else t.line_mm
-        pitch = round(max(t.pitch_mm, size + (least if t.kind in RIDGES else pr.min_raised_mm)), 6)
+        if t.edge == "dome":  # domes: their flat tops min_raised_mm wide and that far apart, a groove between their feet
+            pitch = round(max(t.pitch_mm, size + pr.min_groove_mm, 2 * pr.min_raised_mm), 6)
+        else:
+            pitch = round(max(t.pitch_mm, size + (least if t.kind in RIDGES else pr.min_raised_mm)), 6)
         node = round(max(t.node_mm, pr.min_raised_mm), 6) if t.node_mm > 0 else 0.0  # a node is a dot
         new = replace(t, size_mm=size, pitch_mm=pitch, line_mm=line, node_mm=node, height_mm=pr.whole(t.height_mm))
         if new != t:
@@ -931,7 +949,8 @@ def fit_to_printer(cfg: Config) -> Config:
     cfg.position = replace(pos, pin_height_mm=h(pos.pin_height_mm, "position.pin_height_mm"),
                            second_pin_height_mm=h(pos.second_pin_height_mm, "position.second_pin_height_mm"),
                            qr_height_mm=h(pos.qr_height_mm, "position.qr_height_mm"),
-                           qr_frame_height_mm=h(pos.qr_frame_height_mm, "position.qr_frame_height_mm"))
+                           qr_frame_height_mm=h(pos.qr_frame_height_mm, "position.qr_frame_height_mm"),
+                           qr_corner_height_mm=h(pos.qr_corner_height_mm, "position.qr_corner_height_mm"))
     cfg.scale_bar = replace(cfg.scale_bar, height_mm=h(cfg.scale_bar.height_mm, "scale_bar.height_mm"))
     cfg.letters = replace(cfg.letters, relief_mm=h(cfg.letters.relief_mm, "letters.relief_mm"))
     if not pr.cut_domes:
@@ -971,6 +990,10 @@ def _relief(d: dict) -> ReliefRules:
 
 def _features(d: dict) -> Features:
     f = _section(Features, d, "features")
+    if f.rose_low_mm <= 0 or f.rose_letter_mm <= 0:
+        raise ValueError("features.rose_low_mm and features.rose_letter_mm are above 0")
+    if f.rose_points not in (4, 8):
+        raise ValueError(f"features.rose_points is 4 or 8, not {f.rose_points!r}")
     if f.north_style not in ("rose", "symbol", "line", "arrow"):
         raise ValueError(f"features.north_style is \"rose\", \"symbol\", \"line\" or \"arrow\", not {f.north_style!r}")
     if f.map_edge not in ("margins", "none"):
@@ -994,6 +1017,8 @@ def _position(d: dict) -> PositionRules:
         raise ValueError("position.qr_link must contain {lat} and {lon}")
     if min(pr.qr_module_mm, pr.qr_height_mm, pr.qr_frame_mm, pr.qr_frame_height_mm) <= 0 or pr.qr_quiet_modules < 0:
         raise ValueError("position: the QR sizes must be above 0 (qr_quiet_modules at least 0)")
+    if not pr.qr_height_mm <= pr.qr_corner_height_mm <= pr.qr_frame_height_mm:
+        raise ValueError("position.qr_corner_height_mm is between qr_height_mm and qr_frame_height_mm")
     return pr
 
 
@@ -1041,6 +1066,10 @@ def _letters(d: dict) -> LetterSpec:
         raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
     if min(spec.gap_mm, spec.stem_gap_mm, spec.space_mm) < 0 or spec.line_spacing_mm < spec.height_mm:
         raise ValueError("letters: the gaps are not negative, line_spacing_mm is at least height_mm")
+    if spec.legend_layout not in ("stacked", "beside"):
+        raise ValueError(f"letters.legend_layout is \"stacked\" or \"beside\", not {spec.legend_layout!r}")
+    if spec.legend_height_mm <= 0 or spec.edge_layers < 0:
+        raise ValueError("letters: legend_height_mm is above 0, edge_layers is not negative")
     return spec
 
 
@@ -1079,6 +1108,8 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
         raise ValueError(f"{where}: kind must be one of {TEXTURE_KINDS}, not {tex.kind!r}")
     if tex.edge not in EDGES:
         raise ValueError(f"{where}: edge must be one of {EDGES}, not {tex.edge!r}")
+    if tex.edge == "dome" and tex.kind != "dots":
+        raise ValueError(f"{where}: edge = \"dome\" is for dots (kind = \"dots\"), not {tex.kind!r}")
     if tex.node_mm < 0 or (tex.node_mm and tex.kind != "crosshatch"):
         raise ValueError(f"{where}: node_mm is for crossed ridges (kind = \"crosshatch\"), 0 or more, not {tex.node_mm:g}")
     if min(tex.pitch_mm, tex.size_mm, tex.height_mm) <= 0 or tex.pitch_mm <= tex.size_mm:
@@ -1089,7 +1120,7 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
               "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm", "feel", "pitch_mm", "notches",
-              "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices"}
+              "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices", "legend_as"}
 PROFILES = ("flat", "dome")
 FEELS = ("", "steps", "basin", "beads")
 DOT_SHAPES = ("dome", "cone")
@@ -1166,6 +1197,7 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         float(c.get("dome_size_mm", 2.5)),
         float(c.get("dome_height_mm", 1.2)),
         choices,
+        str(c.get("legend_as", "")),
     )
 
 
@@ -1211,6 +1243,8 @@ def settings_dict(cfg: Config) -> dict:
             d.update(domes_mm=tc.domes_mm, dome_size_mm=tc.dome_size_mm, dome_height_mm=tc.dome_height_mm)
         if tc.choices:
             d["choices"] = list(tc.choices)
+        if tc.legend_as:
+            d["legend_as"] = tc.legend_as
         d["label"] = dict(tc.labels) if tc.labels else tc.legend_label
         if tc.colour:
             d["colour"] = list(tc.colour)

@@ -28,11 +28,11 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | Tactile symbol | How it feels (default) | From map symbols |
 |---|---|---|
 | paved area | flat, smooth, the lowest level | paved areas |
-| canopy | street level, rounded ridges along the edge, 0.8 mm wide and 0.8 apart, 0.48 high: a feel more than a pattern | canopies (portici) |
-| open land | raised 0.6 mm, fine close dots (0.8 mm every 1.6), a narrow low border along the map's thin black line | 401, 402, 403, 412, 415 |
-| forest | the open-land dots, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); no border where it meets open land | 405, 406, 408 |
-| impassable vegetation | raised 1.2 mm with its pattern, wide rounded crossed ridges (1.2 mm every 2.4) | 410 |
-| forbidden area | raised 1.2 mm with its pattern, thin sharp crossed ridges (one line, 0.45 mm, every 2) with a round node where they cross | 520 out of bounds |
+| canopy | street level, ridges along the edge, 0.6 mm wide and 0.6 apart, 0.6 high: a feel more than a pattern | canopies (portici) |
+| open land | raised 0.6 mm, small close domes (1.2 mm at the foot, 0.8 on top, every 1.6), no border | 401, 402, 403, 412, 415 |
+| forest | the open-land domes, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); in the legend it is the tree | 405, 406, 408 |
+| impassable vegetation ("cespugli") | a base 0.6 mm high, wide rounded crossed ridges 0.6 high on it (1.2 mm every 2.4) | 410 |
+| forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2) with a round node where they cross | 520 out of bounds |
 | building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
 | wall | smooth ridge 1.2 mm high | walls, fences |
@@ -63,8 +63,9 @@ build with `-c config/isom_detailed.toml`.
 
 Every model also has:
 
-- A **compass rose** at the top right: a cross, its north arm ending in an open arrowhead,
-  with a Braille n beside it ("rose" in `features.north_style`; the guidebook's symbol, a
+- A **compass rose** at the top right: a star of 8 points, each with a high half and a lower
+  one, and an N in raised letters on its north point, like the rose of a tested tactile city
+  model ("rose" in `features.north_style`; the guidebook's symbol, a
   line along the north edge and an arrow are the other choices), and the **Braille title**
   at the top left. Braille is standard size (dots 1.5 mm, 2.5 mm apart, cells 6 mm apart),
   never scaled with the map.
@@ -74,7 +75,10 @@ Every model also has:
 - A **low line where the map ends**, between the map and the margins with the title and the
   coordinates, so that a margin is not taken for a street (`features.map_edge`).
 - **A tactile legend** (`legend.stl`) with one sample of every symbol on the plate, and
-  nothing else, each with its name in Braille. Flat symbols get a raised frame so they can be found.
+  nothing else, each with its name in Braille (and in letters under it, beside a sample as tall as
+  both). Flat symbols get a raised frame so they can be found; a low line parts two columns.
+- A **QR code** of point 1, the point of the cone and of the coordinates: its three corner squares
+  stand a little higher, and "QR" is written beside it in Braille and in letters.
 - **Raised letters** for readers who do not read Braille, most blind people: the plates can be
   written in Braille, in Braille and raised capitals, or in capitals only ("Writing" in the app,
   `[letters]` in docs/SETTINGS.md).

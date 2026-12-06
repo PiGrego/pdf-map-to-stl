@@ -159,10 +159,15 @@ def _outline(seq, coords, width_mm=0.1):  # a thin black line, as round the gree
     return Primitive(seq, "stroke", (35, 31, 32), line.buffer(width_mm / PT_TO_MM / 2), 80 * PT_TO_MM, width_mm, lines=[line])
 
 
+BORDERS = ("class.open_land.border_mm=0.6", "class.forest.border_mm=0.6")  # a low border, as on 5 December 2026
+
+
 def test_meadow_and_wood_blend_with_no_border_between_them():
     round_green = _outline(3, [(10, 10), (90, 10), (90, 90), (10, 90), (10, 10)])
     prims = [_fill(1, GREEN, box(10, 10, 50, 90)), _fill(2, (255, 255, 255), box(50, 10, 90, 90)), round_green]
-    t, _ = _plate(prims)
+    t, _ = _plate(prims)  # no border by default since 6 December 2026 ("non c'è bisogno di un cordolo")
+    assert not any(lyr.on == "open_land" and lyr.role == "texture" and lyr.height_mm < 0.55 for lyr in t.layers)
+    t, _ = _plate(prims, *BORDERS)
     shared, street = box(49, 20, 50, 80), box(10, 20, 11, 80)  # where the meadow meets the wood, and the street
     assert _border(t).intersection(shared).area < 0.5
     assert _border(t).intersection(street).area > 30  # 0.6 mm wide along 60 mm
@@ -172,13 +177,13 @@ def test_meadow_and_wood_blend_with_no_border_between_them():
     frame = unary_union([_border(t), _border(t, "forest")])
     rim = green.difference(green.buffer(-0.6))
     assert frame.intersection(rim).area > 0.95 * rim.area  # all round the green, no gap
-    t, _ = _plate(prims, "generalize.blend_classes=[]")  # a border everywhere, as before
+    t, _ = _plate(prims, *BORDERS, "generalize.blend_classes=[]")  # a border everywhere, as before
     assert _border(t).intersection(shared).area > 30
-    t, _ = _plate(prims[:2])  # no black line drawn round them: no frame
+    t, _ = _plate(prims[:2], *BORDERS)  # no black line drawn round them: no frame
     assert not any(lyr.on in ("open_land", "forest") and lyr.role == "texture" and lyr.height_mm < 0.5
                    and lyr.geom.intersection(street).area > 1 for lyr in t.layers)
-    t, _ = _plate([prims[0], _outline(3, [(10, 10), (50, 10)])], settings=())  # a meadow alone: only where the line is
+    t, _ = _plate([prims[0], _outline(3, [(10, 10), (50, 10)])], *BORDERS, settings=())  # a meadow alone: only where the line is
     assert _border(t).intersection(_on_plate(box(20, 10, 40, 11))).area > 10
     assert _border(t).intersection(_on_plate(box(10, 20, 11, 80))).area < 0.5
-    t, _ = _plate(prims[:2], "generalize.blend_frame=outline")  # along their outline instead
+    t, _ = _plate(prims[:2], *BORDERS, "generalize.blend_frame=outline")  # along their outline instead
     assert _border(t).intersection(street).area > 30 and _border(t).intersection(shared).area < 0.5

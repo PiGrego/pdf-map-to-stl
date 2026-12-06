@@ -82,7 +82,7 @@ def test_it_can_be_a_pin_and_the_second_point_is_two_pins():
     parts = [p.name for p in build_parts(t) if p.kind == "pin"]
     assert parts == ["position", "position_2"]
     text = short_text(t, load_config(settings=("simple",), overrides=("position.pin_shape=pin",)))
-    assert "Il perno sei tu." in text and "I due perni vicini sono il secondo punto." in text
+    assert "Il perno è il punto delle coordinate e del QR code." in text and "I due perni vicini sono il secondo punto." in text
 
 
 def test_it_is_the_first_thing_of_the_legend(simple):
@@ -118,10 +118,12 @@ def test_there_is_no_border_where_the_map_is_cut(simple):
     ribbon = box(x0, y0, x1, y1).difference(box(x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5))
     area = next(lyr.geom for lyr in t.layers if lyr.cls == "open_land" and lyr.role == "terrain")
     cut = area.intersection(ribbon).area
-    outline, _ = plate("generalize.blend_frame=outline")  # the frame along the green's outline, not the map's lines
+    outline, _ = plate("generalize.blend_frame=outline", "class.open_land.border_mm=0.8", "class.forest.border_mm=0.8")  # a frame
+    # along the green's outline, not the map's lines (no border by default since 6 December 2026)
     for one in (t, outline):
         assert _green_border(one).intersection(ribbon).area < 0.2 * cut  # what is left are borders that arrive there
-    framed, _ = plate("generalize.blend_frame=outline", "generalize.border_at_map_edge=true")
+    framed, _ = plate("generalize.blend_frame=outline", "generalize.border_at_map_edge=true", "class.open_land.border_mm=0.8",
+                      "class.forest.border_mm=0.8")
     assert cut > 5 and _green_border(framed).intersection(ribbon).area > 0.9 * cut
 
 
@@ -247,7 +249,7 @@ def test_the_portici_are_on_the_street_with_ridges_along_the_edge(simple):
     canopy = next(lyr for lyr in t.layers if lyr.cls == "canopy")
     ridges = next(lyr for lyr in t.layers if lyr.on == "canopy" and lyr.role == "texture")
     assert canopy.height_mm == 0.0 and canopy.geom.area > 50 and t.textures["canopy"].pattern.kind == "concentric"
-    assert ridges.height_mm == pytest.approx(0.48)  # "profonde 0.4 almeno" (5 December 2026): 4 layers
+    assert ridges.height_mm == pytest.approx(0.6)  # 0.6 wide, 0.6 apart, 0.6 high (6 December 2026)
     smooth, _ = plate("class.canopy.texture=none", "class.canopy.height_mm=0.6")  # raised and smooth, as before
     assert not any(lyr.on == "canopy" for lyr in smooth.layers)
 

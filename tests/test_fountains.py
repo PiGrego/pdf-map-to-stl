@@ -55,7 +55,7 @@ def test_the_basin_is_in_the_legend_and_the_short_text_and_water_only_there_is_n
     t = _layers(_around(), "description.style=short")
     cfg = load_config(settings=("simple",))
     assert "fountain" in classes_in_model(t, cfg) and "water" not in classes_in_model(t, cfg)
-    assert "Anello a tacche con il centro incavato: fontanella." in short_legend(t, cfg)  # notches: 5 December 2026
+    assert "Anello a tacche con il centro incavato: fontana." in short_legend(t, cfg)  # notches: 5 December 2026
     assert feel(cfg, "fountain") == "un anello di 5 mm, alto 1,2 mm, intorno a un incavo profondo 0,6 mm, con 8 tacche di traverso"
     legend = build_legend(["fountain"], cfg)
     hollow = next(lyr for lyr in legend.layers if lyr.cls == "water")  # the sample has its hollow

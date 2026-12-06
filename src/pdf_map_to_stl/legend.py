@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
@@ -32,6 +32,7 @@ from .model3d import (
     Layer,
     TactileModel,
     border_layer,
+    dome_shape,
     maze_geometry,
     notches,
     recess_depth,
@@ -60,6 +61,12 @@ def order_classes(classes, cfg: Config) -> list[str]:
     return sorted(present, key=lambda c: (cfg.classes[c].role == "object", cfg.classes[c].height_mm, c))
 
 
+def legend_classes(classes, cfg: Config) -> list[str]:
+    """The entries of the tactile legend: a class with ``legend_as`` is that other class's entry (the
+    forest, its trees: "Albero e bosco alla fine sono la stessa cosa", 6 December 2026)."""
+    return order_classes([cfg.classes[c].legend_as or c if c in cfg.classes else c for c in classes], cfg)
+
+
 def classes_in_model(t: TactileModel, cfg: Config) -> list[str]:
     """The classes on a plate. Water that is only the hollows of fountains is not water of its own."""
     layers = t.tactile_layers()
@@ -85,11 +92,11 @@ def classes_in_map(items: list[Classified], cfg: Config) -> tuple[list[str], dic
     return order_classes(sources, cfg), dict(sources)
 
 
-def _sample(cls: str, cfg: Config, x0: float, cy: float):
-    """(geometry, extra frame) of one class sample, left edge x0, centred on cy."""
+def _sample(cls: str, cfg: Config, x0: float, cy: float, swatch_h: float = SWATCH_H_MM):
+    """(geometry, extra frame) of one class sample, left edge x0, centred on cy; a ground sample ``swatch_h`` high."""
     tc = cfg.classes[cls]
     if tc.role == "terrain":
-        swatch = box(x0, cy - SWATCH_H_MM / 2, x0 + SWATCH_W_MM, cy + SWATCH_H_MM / 2)
+        swatch = box(x0, cy - swatch_h / 2, x0 + SWATCH_W_MM, cy + swatch_h / 2)
         frame = None
         if tc.height_mm == 0 and cfg.features.legend_frames:
             frame = swatch.buffer(FRAME_MM, join_style="mitre").difference(swatch)
@@ -135,9 +142,10 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     texture the reader finds on that map: none if no piece of the class has one there."""
     if title is None:
         title = t("legend.title")
-    spec, let = cfg.braille, cfg.letters
+    classes = legend_classes(classes, cfg)
+    spec, let = cfg.braille, cfg.letters.for_legend(cfg.printer.min_raised_mm)
     labels = [cfg.classes[c].legend_label for c in classes]
-    if you:  # "you are here" is the first thing of the legend (docs/FONTI.md)
+    if you:  # the cone of point 1 (coordinates and QR code) is the first thing of the legend (docs/FONTI.md)
         labels = [t("legend.you"), *labels]
     lay = _layout(labels, cfg, title)
     w, h = lay.width, lay.height
@@ -157,7 +165,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     frames = []
     for i, (cls, label) in enumerate(zip([None, *classes] if you else classes, labels)):
         row, col = divmod(i, lay.cols)  # reading order: left to right, then the next row
-        x0 = EDGE_PAD_MM + col * (lay.entry_w + COLUMN_GAP_MM)
+        x0 = lay.col_x[col]
         cy = h - EDGE_PAD_MM - lay.title_h - (row + 0.5) * lay.row_h
         x_label, up = x0 + SWATCH_W_MM + LABEL_GAP_MM, lay.stack_h / 2  # stacked: the Braille, and the letters under it
         if let.braille:
@@ -167,7 +175,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         if cls is None:
             here = (x0 + SWATCH_W_MM / 2, cy)
             continue
-        geom, frame = _sample(cls, cfg, x0, cy)
+        geom, frame = _sample(cls, cfg, x0, cy, max(SWATCH_H_MM, lay.stack_h))
         samples[cls].append(geom)
         tc = cfg.classes[cls]
         if tc.feel == "beads":
@@ -205,12 +213,13 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             if domes[cls]:
                 room = room.difference(unary_union(domes[cls]).buffer(cfg.generalize.object_clear_mm))
             tex = texture_geometry(room, pattern, margin_mm=cfg.generalize.texture_margin_mm,
-                                   to_edge=cfg.generalize.texture_to_edge, min_mm=cfg.printer.least(pattern.kind))
+                                   to_edge=cfg.generalize.texture_to_edge, min_mm=cfg.printer.least(pattern.kind),
+                                   min_share=cfg.generalize.cut_dot_share)
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
             if levels is not None:
                 area.height_mm, z0, top = levels
                 layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls,
-                                    round_mm=texture_round_mm(pattern, top - z0, cfg.printer)))
+                                    round_mm=texture_round_mm(pattern, top - z0, cfg.printer), **dome_shape(pattern)))
                 if border > 0:  # the sample has the border the map has, as low as on the map
                     layers.append(border_layer(cls, texture_border(geom, border), z0, top, pattern, cfg, border))
     for cls, gs in hollows.items():
@@ -223,6 +232,9 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         pr = cfg.position
         layers.append(Layer("position", "pin", pr.pin_height_mm, pins(1, *here, pr.pin_mm),
                             profile="cone" if pr.pin_shape == "cone" else "flat", top_mm=pr.pin_top_mm, tip_mm=pr.pin_tip_mm))
+    if cfg.features.legend_column_line:  # a low line between two columns ("al massimo puoi usare una riga per separarle")
+        y0, y1 = EDGE_PAD_MM, h - EDGE_PAD_MM - lay.title_h
+        frames += [box(x - FRAME_MM / 2, y0, x + FRAME_MM / 2, y1) for x in (c - COLUMN_GAP_MM / 2 for c in lay.col_x[1:])]
     if frames:
         layers.append(Layer("frame", "frame", FRAME_HEIGHT_MM, unary_union(frames)))
     r = spec.dot_diameter_mm / 2
@@ -249,23 +261,26 @@ class Layout:
     cols: int
     rows: int
     row_h: float
-    entry_w: float
+    entry_w: float  # of the widest entry
     letters_dx: float  # the letters of an entry, right of where its name starts
     stack_h: float  # Braille and letters one under the other; 0 = side by side
     width: float
     height: float
+    col_x: list[float] = field(default_factory=list)  # the left edge of each column: each as wide as its widest entry
 
 
 def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
-    """The legend of these names. In Braille and in letters, a name's letters are at the right
-    of its Braille, or under it where the plate would be wider than ``letters.legend_max_width_mm``."""
-    spec, let = cfg.braille, cfg.letters
+    """The legend of these names. In Braille and in letters, a name's letters are under its Braille
+    (``letters.legend_layout = "stacked"``), or at its right, and under it where the plate would be wider
+    than ``letters.legend_max_width_mm``."""
+    spec, let = cfg.braille, cfg.letters.for_legend(cfg.printer.min_raised_mm)
     title_lines = braille.wrap(title, 40) if title else []
     braille_w = max([braille.width_mm(s, spec) for s in labels] + [0.0]) if let.braille else 0.0
     letters_w = max([letters.width_mm(s, let) for s in labels] + [0.0]) if let.letters else 0.0
     both = let.braille and let.letters
     beside = braille_w + LABEL_GAP_MM + letters_w
-    stacked = both and 2 * EDGE_PAD_MM + SWATCH_W_MM + LABEL_GAP_MM + beside > let.legend_max_width_mm
+    stacked = both and (let.legend_layout == "stacked"
+                        or 2 * EDGE_PAD_MM + SWATCH_W_MM + LABEL_GAP_MM + beside > let.legend_max_width_mm)
     stack_h = spec.cell_height_mm + STACK_GAP_MM + let.height_mm if stacked else 0.0
     letters_dx = braille_w + LABEL_GAP_MM if both and not stacked else 0.0
     entry_w = SWATCH_W_MM + LABEL_GAP_MM + (beside if both and not stacked else max(braille_w, letters_w))
@@ -290,9 +305,17 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
     fit_rows = max(1, int((cfg.legend_max_height_mm - 2 * EDGE_PAD_MM - title_h) // row_h))
     cols = max(1, math.ceil(len(labels) / fit_rows))
     rows = math.ceil(len(labels) / cols) if labels else 0
-    width = 2 * EDGE_PAD_MM + max(cols * entry_w + (cols - 1) * COLUMN_GAP_MM, title_w)
+    def entry(s: str) -> float:  # one entry: its sample and its name
+        if both and not stacked:
+            return SWATCH_W_MM + LABEL_GAP_MM + letters_dx + letters.width_mm(s, let)
+        return SWATCH_W_MM + LABEL_GAP_MM + max(braille.width_mm(s, spec) if let.braille else 0.0,
+                                                 letters.width_mm(s, let) if let.letters else 0.0)
+    col_w = [max([entry(s) for s in labels[c::cols]] + [0.0]) for c in range(cols)]
+    col_x = [EDGE_PAD_MM + sum(col_w[:c]) + c * COLUMN_GAP_MM for c in range(cols)]
+    width = 2 * EDGE_PAD_MM + max(sum(col_w) + (cols - 1) * COLUMN_GAP_MM, title_w)
     height = 2 * EDGE_PAD_MM + title_h + rows * row_h
-    return Layout(title_lines, title_letters, x, down, title_h, cols, rows, row_h, entry_w, letters_dx, stack_h, width, height)
+    return Layout(title_lines, title_letters, x, down, title_h, cols, rows, row_h, entry_w, letters_dx, stack_h, width, height,
+                  col_x)
 
 
 def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
@@ -333,6 +356,7 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
 
 
 def legend_text(classes: list[str], cfg: Config, tm: TactileModel, sources: dict[str, set[str]] | None = None) -> str:
+    classes = legend_classes(classes, cfg)
     n_cols = _layout([cfg.classes[c].legend_label for c in classes], cfg, tm.title).cols
     lines = [
         t("legend.heading", title=tm.plain_title or t("describe.untitled")),
