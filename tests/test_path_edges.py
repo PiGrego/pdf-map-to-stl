@@ -115,6 +115,7 @@ def test_what_was_told_by_hand_stays(tmp_path):
     assert len(_walls(_map(pdf, overrides=(f"recognition.known={known}",)))) >= 4
 
 
+@pytest.mark.slow
 def test_the_sample_map_does_not_change():
     on = _map(NAVILE, CROP_MM)
     off = _map(NAVILE, CROP_MM, overrides=("recognition.outline_width_mm=0", "recognition.dashed_gap_mm=0", "recognition.path_dash_width=0"))
@@ -122,6 +123,7 @@ def test_the_sample_map_does_not_change():
     assert [(c.source, c.isom) for c in on.items] == [(c.source, c.isom) for c in off.items]
 
 
+@pytest.mark.slow
 def test_the_reader_and_the_maker_are_told(tmp_path):
     r = build(BuildOptions(sheet(tmp_path / "a.pdf"), tmp_path / "out", width_mm=100.0, validate=False))
     assert r["outlines"]["outlines"] >= 4

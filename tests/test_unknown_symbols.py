@@ -35,6 +35,7 @@ def _map(cfg, crop=CROP_MM):
     return build_map(load_scene(NAVILE, 0, crop, cfg.smoothing.curve_step_mm), cfg)
 
 
+@pytest.mark.slow
 def test_an_unknown_symbol_is_asked_about_with_a_picture(rules):
     cfg = load_config(rules)
     found = unknown_symbols(_map(cfg), cfg, NAVILE)
@@ -48,6 +49,7 @@ def test_an_unknown_symbol_is_asked_about_with_a_picture(rules):
     assert unknown_symbols(_map(load_config()), load_config(), NAVILE) == []  # the whole map is recognised
 
 
+@pytest.mark.slow
 def test_a_told_symbol_is_what_the_user_said(rules):
     cfg = load_config(rules)
     key = unknown_symbols(_map(cfg), cfg, NAVILE)[0]["key"]
@@ -65,6 +67,7 @@ def json_toml(entries):
     return "[" + ", ".join("{ " + ", ".join(f"{k} = {json.dumps(v)}" for k, v in e.items()) + " }" for e in entries) + "]"
 
 
+@pytest.mark.slow
 def test_told_symbols_survive_settings_used(rules, tmp_path):
     known = json_toml([{**YELLOW, "class": "open_land"}])
     build(BuildOptions(NAVILE, tmp_path / "a", config=rules, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False,
@@ -109,6 +112,7 @@ def test_colours_have_a_name_for_the_ear(rgb, name):
     assert colour_name(rgb) == name
 
 
+@pytest.mark.slow
 def test_the_page_asks_and_the_answer_is_in_its_settings(rules, tmp_path):
     sync_api = pytest.importorskip("playwright.sync_api")
     build(BuildOptions(NAVILE, tmp_path, config=rules, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False))

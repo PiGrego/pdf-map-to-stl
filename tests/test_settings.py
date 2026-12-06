@@ -92,6 +92,7 @@ def scene():
     return load_scene(NAVILE, crop_mm=CROP_MM)
 
 
+@pytest.mark.slow
 def test_canopy_switch_moves_its_area_between_classes(scene):
     off = build_map(scene, load_config(overrides=["class.canopy.enabled=false"]))
     on = build_map(scene, load_config())
@@ -101,6 +102,7 @@ def test_canopy_switch_moves_its_area_between_classes(scene):
     assert "canopy" in sources  # still known as canopy, shown as paved
 
 
+@pytest.mark.slow
 def test_tuner_offers_classes_that_are_switched_off(scene):
     cfg = load_config(overrides=["class.canopy.enabled=false"])
     cfg.width_mm = TEST_WIDTH_MM
@@ -158,6 +160,7 @@ def _tile(tmp_path, *settings, overrides=()):
     return build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path, region_mm=TILE, validate=False, settings=settings, overrides=overrides))
 
 
+@pytest.mark.slow
 def test_heights_only_profile_has_no_textures_and_keeps_drawn_shapes(tmp_path):
     default = _tile(tmp_path / "a")
     plain = _tile(tmp_path / "b", "heights_only")
@@ -169,6 +172,7 @@ def test_heights_only_profile_has_no_textures_and_keeps_drawn_shapes(tmp_path):
     assert not any(p["kind"] == "texture" for p in plain["parts"])
 
 
+@pytest.mark.slow
 def test_build_writes_settings_used_and_explains_its_changes(tmp_path):
     _tile(tmp_path, overrides=("smoothing.line_join=mitre",))
     used = tomllib.loads((tmp_path / "settings_used.toml").read_text(encoding="utf-8"))

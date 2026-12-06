@@ -44,6 +44,7 @@ def test_a_crosshatch_is_the_same_ridges_crossed():
     assert sum(len(p.interiors) for p in polygons(g)) > 20  # closed cells between the ridges
 
 
+@pytest.mark.slow
 def test_a_border_is_in_the_texture_part_the_legend_and_the_words(tmp_path):
     over = ("class.open_land.border_mm=1",)
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False, overrides=over))
@@ -101,8 +102,7 @@ def test_contours_and_paths_have_a_heading_of_their_own():
 
 def test_the_green_is_dense_and_its_border_low():
     cfg = load_config()
-    dots = cfg.textures["dots"]
-    assert (dots.pitch_mm, dots.size_mm, dots.edge) == (1.6, 1.2, "dome")  # small domes, "puntini sferici non cilindrici" (6 December)
+    dots = cfg.textures["dots"]  # its numbers: test_second_round.test_meadow_dots_are_small_domes_not_cylinders
     forest = cfg.classes["forest"]  # the same dots, with domes like trees on them (5 December 2026)
     assert cfg.texture("forest") == dots and forest.dome_size_mm >= 2 * dots.size_mm
     assert forest.domes_mm - dots.pitch_mm > 4  # more than 4 mm apart: blind readers tell them apart (Matsumori 2014)
@@ -125,10 +125,4 @@ def test_concentric_ridges_follow_the_edge_and_feel_the_same_at_any_angle():
     assert ridges.distance(strip.exterior) == pytest.approx(0.15, abs=0.01)  # close to the edge: the strip feels full
     across = ridges.intersection(box(29.9, -1, 30.1, 7))
     assert len(list(polygons(across))) == 5  # ridges from each side, one inside the other (0.6 every 1.2 mm), one in the middle
-
-
-def test_portici_are_walked_on_with_low_fine_ridges():
-    cfg = load_config()
-    canopy = cfg.classes["canopy"]
-    assert canopy.height_mm == 0.6 and cfg.texture("canopy").kind == "concentric"
-    assert cfg.texture("canopy").height_mm == 0.6  # the whole pattern stands on the street ("profonde 0.4 almeno")
+    # The portici's numbers: test_readers_feedback.test_portici_have_ridges_0_6_wide_0_6_apart_and_0_6_high

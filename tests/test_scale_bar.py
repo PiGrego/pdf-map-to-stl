@@ -60,7 +60,7 @@ def test_under_a_long_title_the_bar_goes_under_it():
 
 def test_the_ticks_mark_the_ends_and_the_divisions():
     cfg = load_config()
-    bar = scale_bar(cfg, 150.0, 1.0)  # 50 m: a tick every 10 m
+    bar = scale_bar(cfg, 150.0, 1.0)  # 40 m: a tick every 10 m
     shape, dots = scale_bar_shapes(bar, cfg, 5.0, 100.0)
     x0, y0, x1, y1 = shape.bounds
     assert x1 - x0 == pytest.approx(bar.length_mm + cfg.scale_bar.width_mm)  # measured between tick centres
@@ -69,6 +69,18 @@ def test_the_ticks_mark_the_ends_and_the_divisions():
     probe = LineString([(x0 - 1, yc + 1.2), (x1 + 1, yc + 1.2)])  # just above the bar: crosses every tick
     assert len(probe.intersection(shape).geoms) == bar.divisions + 1
     assert dots and min(x for x, _ in dots) > x1  # the Braille label is at the bar's right
+
+
+def test_on_both_plates_4_cm_in_four_parts_long_at_the_ends_and_in_the_middle():
+    for settings in ((), ("simple",)):  # the blind readers' bar (5 December 2026)
+        cfg = load_config(settings=settings)
+        bar = scale_bar(cfg, 150, 1.0)  # 1:1000, 1 m on the ground per mm
+        assert (bar.metres, bar.length_mm, bar.divisions) == (40, 40, 4)
+        shape, _ = scale_bar_shapes(bar, cfg, 0, 20)
+        x0 = cfg.scale_bar.width_mm / 2
+        reach = [shape.intersection(LineString([(x0 + 10 * k, 0), (x0 + 10 * k, 30)])).length for k in range(5)]
+        assert reach[0] == pytest.approx(reach[2]) and reach[2] == pytest.approx(reach[4])  # long at the ends and in the
+        assert reach[1] == pytest.approx(reach[3]) and reach[3] < reach[2] - 0.5            # middle, short between
 
 
 def test_the_scale_bar_can_be_switched_off():

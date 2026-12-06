@@ -73,6 +73,7 @@ def test_lift_raises_one_side_and_fills_under_it():
     assert LIFT_CUT_MM < 0.4  # below every recess floor
 
 
+@pytest.mark.slow
 def test_relief_on_a_flat_map_says_why_it_is_not_shown(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, region_mm=(0, 0, 30, 30),
                            validate=False, overrides=("relief.enabled=true",)))

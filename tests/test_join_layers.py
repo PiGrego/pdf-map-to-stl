@@ -42,6 +42,7 @@ def test_a_wrong_join_is_an_error_that_says_why(value, words):
         load_config(overrides=(f"class.barrier.same_as={value}", *extra))
 
 
+@pytest.mark.slow
 def test_joined_layers_make_one_stl_part_and_one_legend_entry(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False,
                            overrides=("class.barrier.same_as=forbidden",)))

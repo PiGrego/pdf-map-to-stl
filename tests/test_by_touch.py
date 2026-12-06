@@ -47,6 +47,7 @@ def simple():
 
 
 # ---------------------------------------------------------------- "you are here"
+@pytest.mark.slow
 def test_you_are_here_is_a_cone_and_the_highest_thing(simple):
     t, _ = simple
     (cone,) = [lyr for lyr in t.layers if lyr.role == "pin"]
@@ -63,6 +64,7 @@ def test_you_are_here_is_a_cone_and_the_highest_thing(simple):
     assert solid.bounding_box()[5] == pytest.approx(1.8 + 3.6, abs=0.01)
 
 
+@pytest.mark.slow
 def test_nothing_is_close_to_it():
     inside_green = GeoPoint(100.6, 213.0, 44.532, 11.3495)
     t, _ = plate(geo=(inside_green,))
@@ -74,6 +76,7 @@ def test_nothing_is_close_to_it():
     assert any(lyr.geom.intersection(ring).area > 1 for lyr in near.layers if lyr.role == "texture")
 
 
+@pytest.mark.slow
 def test_it_can_be_a_pin_and_the_second_point_is_two_pins():
     t, _ = plate("position.pin_shape=pin", geo=(HERE, THERE))
     first, second = [lyr for lyr in t.layers if lyr.role == "pin"]
@@ -85,6 +88,7 @@ def test_it_can_be_a_pin_and_the_second_point_is_two_pins():
     assert "Il perno è il punto delle coordinate e del QR code." in text and "I due perni vicini sono il secondo punto." in text
 
 
+@pytest.mark.slow
 def test_it_is_the_first_thing_of_the_legend(simple):
     t, cfg = simple
     classes = classes_in_model(t, cfg)
@@ -97,6 +101,7 @@ def test_it_is_the_first_thing_of_the_legend(simple):
     assert not [lyr for lyr in without.layers if lyr.role == "pin"] and legend.height_mm > without.height_mm
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("shape, words", [("cone", "un cono alto"), ("pin", "un perno alto")])
 def test_the_full_text_says_what_it_is(tmp_path, shape, words):
     build(BuildOptions(NAVILE, tmp_path, crop_mm=WINDOW, plate_mm=(170.0, 170.0), scale=1000.0, title="navile", validate=False,
@@ -112,6 +117,7 @@ def _green_border(t):  # the low border of the meadow, lower than its dots
     return unary_union([lyr.geom for lyr in t.layers if lyr.on == "open_land" and lyr.role == "texture" and lyr.height_mm < 0.55])
 
 
+@pytest.mark.slow
 def test_there_is_no_border_where_the_map_is_cut(simple):
     t, _ = simple
     x0, y0, x1, y1 = t.map_box
@@ -149,6 +155,7 @@ def test_north_takes_little_room(style, room):
     assert margins(cfg, 170.0, "navile", (HERE,)).top == pytest.approx(room, abs=0.15)
 
 
+@pytest.mark.slow
 def test_the_arrow_points_up_and_has_a_braille_n():
     t, cfg = plate("features.north_style=arrow", title="")
     arrow = next(lyr for lyr in t.layers if lyr.role == "north").geom
@@ -160,6 +167,7 @@ def test_the_arrow_points_up_and_has_a_braille_n():
     assert "freccia" in short_text(t, cfg)
 
 
+@pytest.mark.slow
 def test_the_line_is_whole_and_above_the_title():
     t, cfg = plate("features.north_style=line")  # a choice: the rose since 5 December 2026
     line = next(lyr for lyr in t.layers if lyr.role == "north")
@@ -168,6 +176,7 @@ def test_the_line_is_whole_and_above_the_title():
     assert line.geom.bounds[1] - max(d[1] for d in title) >= 3.0
 
 
+@pytest.mark.slow
 def test_the_detailed_plate_keeps_the_symbol_of_the_guidebook():
     t, _ = plate("features.north_style=symbol", settings=())  # a choice: the rose since 5 December 2026
     assert len(list(polygons(next(lyr for lyr in t.layers if lyr.role == "north").geom))) == 6
@@ -219,6 +228,7 @@ def test_a_large_piece_stays_and_it_can_be_switched_off():
     assert off["open_land"].area == pytest.approx(16 + 6.25)
 
 
+@pytest.mark.slow
 def test_the_simple_plate_keeps_small_obstacles_and_drops_small_green(simple):
     t, cfg = simple
     sizes = {lyr.cls: np.array([p.area for p in polygons(lyr.geom)]) for lyr in t.layers if lyr.role == "terrain"}
@@ -227,6 +237,7 @@ def test_the_simple_plate_keeps_small_obstacles_and_drops_small_green(simple):
 
 
 # ---------------------------------------------------------------- trees
+@pytest.mark.slow
 def test_the_simple_plate_has_trees_that_stand_alone(simple):
     t, _ = simple
     trees = next(lyr for lyr in t.layers if lyr.cls == "tree")
@@ -244,6 +255,7 @@ def test_the_simple_plate_has_trees_that_stand_alone(simple):
     assert sum(p.distance(trees.geom) < 0.9 for p in polygons(green) if p.area < 1.3) > 10
 
 
+@pytest.mark.slow
 def test_the_portici_are_on_the_street_with_ridges_along_the_edge(simple):
     t, _ = simple  # one walks there: at street level, a feel of low ridges one inside the other (3 December 2026)
     canopy = next(lyr for lyr in t.layers if lyr.cls == "canopy")
@@ -254,6 +266,7 @@ def test_the_portici_are_on_the_street_with_ridges_along_the_edge(simple):
     assert not any(lyr.on == "canopy" for lyr in smooth.layers)
 
 
+@pytest.mark.slow
 def test_water_is_no_deeper_than_its_height():
     t, cfg = plate("recognition.fill_rings_symbol=", settings=())  # with waves, as in the guidebook: the fountain as a disc
     water = next(lyr for lyr in t.layers if lyr.cls == "water")
@@ -265,6 +278,7 @@ def test_water_is_no_deeper_than_its_height():
     assert cfg.base_mm - 0.6 - 0.02 <= floor[5] <= cfg.base_mm - 0.24 + 0.02  # the floor, a wave, or its rounded side
 
 
+@pytest.mark.slow
 def test_what_is_high_is_no_way_through(simple):
     t, cfg = simple
     high = {lyr.cls for lyr in t.layers if lyr.role == "terrain" and cfg.classes[lyr.cls].height_mm >= 1.2}

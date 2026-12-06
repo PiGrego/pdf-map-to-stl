@@ -38,6 +38,7 @@ def _water(t):
     return next(lyr for lyr in t.layers if lyr.cls == "water" and lyr.role == "terrain").geom
 
 
+@pytest.mark.slow
 def test_the_fountain_of_the_navile_is_a_little_basin():
     t = _layers(_around())
     (hollow,) = polygons(_water(t))
@@ -51,6 +52,7 @@ def test_the_fountain_of_the_navile_is_a_little_basin():
             assert lyr.geom.intersection(hollow.buffer(-0.05)).area < 0.01, lyr.cls
 
 
+@pytest.mark.slow
 def test_the_basin_is_in_the_legend_and_the_short_text_and_water_only_there_is_not():
     t = _layers(_around(), "description.style=short")
     cfg = load_config(settings=("simple",))
@@ -67,6 +69,7 @@ def test_a_larger_ring_keeps_its_size():
     assert hollow.area == pytest.approx(3.14159 * 2.8**2, rel=0.02) and rim.bounds[2] == pytest.approx(4.0, abs=0.01)
 
 
+@pytest.mark.slow
 def test_the_fountain_can_still_be_a_hollow_disc_and_the_symbol_is_checked():
     t = _layers(_around(), "recognition.fill_rings_symbol=")  # as before 5 December 2026
     assert not any(lyr.cls == "fountain" for lyr in t.layers)
@@ -77,6 +80,7 @@ def test_the_fountain_can_still_be_a_hollow_disc_and_the_symbol_is_checked():
             load_config(overrides=(wrong,))
 
 
+@pytest.mark.slow
 def test_the_fountain_of_the_navile_was_one_clean_disc():
     t = _layers(_around(), "recognition.fill_rings_symbol=")
     (disc,) = polygons(_water(t))
@@ -87,6 +91,7 @@ def test_the_fountain_of_the_navile_was_one_clean_disc():
             assert lyr.geom.intersection(disc).area < 0.02, lyr.cls
 
 
+@pytest.mark.slow
 def test_it_can_be_left_as_drawn():
     t = _layers(_around(), "recognition.fill_rings=[]")
     assert any(p.interiors for p in polygons(_water(t)))
@@ -94,6 +99,7 @@ def test_it_can_be_left_as_drawn():
     assert any(p.interiors for p in polygons(_water(small)))
 
 
+@pytest.mark.slow
 def test_a_fountain_cut_by_the_window_is_filled_up_to_the_edge():
     x = (FOUNTAIN[0] + FOUNTAIN[2]) / 2
     crop = (x, FOUNTAIN[1] - 6, x + 12, FOUNTAIN[3] + 6)  # the window starts in its middle
@@ -139,6 +145,7 @@ def test_the_ground_and_trees_give_way_and_walls_stay():
     assert out["barrier"].intersection(disc).area > 5
 
 
+@pytest.mark.slow
 def test_a_build_says_so_stays_closed_and_still_agrees_with_the_map(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM))
     assert r["stl"]["open_edges"] == 0 and not any(p.get("open_edges") for p in r["parts"])
@@ -153,6 +160,7 @@ def test_a_wrong_size_is_an_error():
         load_config(overrides=("recognition.fill_rings_max_mm=-1",))
 
 
+@pytest.mark.slow
 def test_map_layers_are_untouched_without_fountains():
     cfg = load_config()
     scene = load_scene(NAVILE, 0, (84, 204, 90, 210), cfg.smoothing.curve_step_mm)

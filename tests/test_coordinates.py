@@ -59,6 +59,7 @@ def _type(p, map_at, me):
     return p.locator("#coordStatus").text_content()
 
 
+@pytest.mark.slow
 def test_the_plate_is_centred_where_the_person_is(page):
     fresh, errors = page
     p = fresh()
@@ -73,6 +74,7 @@ def test_the_plate_is_centred_where_the_person_is(page):
     assert o["geo"][0]["x"] == pytest.approx(x, abs=0.1) and not errors
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("map_at, me, words", [
     (MAP, MAP, "Trovato."), (MAP, "44.53571, 11.35090", "Trovato."),
     (MAP, "44.53307, 11.3491", "Trovato."),  # the place the testers' guide gives (COME_PROVARE.md) (MAP, "44.5292, 11.34964", "Sei vicino al bordo."),
@@ -92,6 +94,7 @@ def test_it_says_what_happened(page, map_at, me, words):
         assert p.evaluate("() => JSON.stringify([centre, geo])") == before  # nothing moved
 
 
+@pytest.mark.slow
 def test_the_map_remembers_its_coordinate_and_a_build_marks_the_place(page):
     fresh, _ = page
     p = fresh()
@@ -105,6 +108,7 @@ def test_the_map_remembers_its_coordinate_and_a_build_marks_the_place(page):
     assert p.input_value("#mapCentre") == MAP and p.input_value("#mePlace") == "44.53571, 11.35005"
 
 
+@pytest.mark.slow
 def test_a_map_without_a_scale_asks_for_it_where_it_can_be_typed(page):
     fresh, errors = page
     p = fresh()
@@ -116,6 +120,7 @@ def test_a_map_without_a_scale_asks_for_it_where_it_can_be_typed(page):
     assert p.locator("#coordStatus").text_content() == "Trovato." and not errors
 
 
+@pytest.mark.slow
 def test_changing_the_place_moves_the_mark_and_emptying_it_takes_it_away(page):
     fresh, _ = page
     p = fresh()
@@ -128,6 +133,7 @@ def test_changing_the_place_moves_the_mark_and_emptying_it_takes_it_away(page):
     assert p.evaluate("() => geo.map(g => g.text)") == ["44.5, 11.3"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("me", ["44.60, 11.34964", "boh"])
 def test_nothing_is_built_where_the_person_is_not(page, me):
     fresh, errors = page
@@ -140,6 +146,7 @@ def test_nothing_is_built_where_the_person_is_not(page, me):
     assert p.evaluate("() => coordProblem") == ""  # emptied: the plate is where the page shows it
 
 
+@pytest.mark.slow
 def test_blank_paper_can_be_let_through(page):
     fresh, _ = page
     p = fresh()
@@ -147,6 +154,7 @@ def test_blank_paper_can_be_let_through(page):
     assert _type(p, MAP, "44.54120, 11.34650") in ("Trovato.", "Sei vicino al bordo.")
 
 
+@pytest.mark.slow
 def test_the_middle_of_the_map_comes_in_its_name(page):
     """"Navile 1-5000 44.53571, 11.34964.pdf": who does not see the map types only where they are."""
     fresh, errors = page

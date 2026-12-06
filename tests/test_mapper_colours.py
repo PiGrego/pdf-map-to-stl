@@ -49,6 +49,7 @@ def classes(pdf: Path) -> dict[tuple, str]:
     return {(c.prim.kind, c.prim.rgb, round(c.prim.width_mm, 2)): c.source for c in items}
 
 
+@pytest.mark.slow
 def test_the_pdf_says_which_program_made_it(tmp_path):
     assert MAPPER in load_scene(town(tmp_path / "m.pdf", MAPPER)).maker
     assert MAPPER not in load_scene(NAVILE).maker
@@ -98,6 +99,7 @@ def test_a_misspelt_rule_key_is_an_error(tmp_path):
         load_config(tmp_path / "c.toml")
 
 
+@pytest.mark.slow
 def test_the_app_gives_a_plate_and_the_notes_say_why(tmp_path):
     """A whole build of the Mapper sheet: every colour known, so the app gives the plate; the
     build notes and the report name the program."""

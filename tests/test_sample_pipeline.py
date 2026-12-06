@@ -1,14 +1,10 @@
 """End-to-end checks on part of the Navile map (tests/sample_map.py)."""
 
-import hashlib
-from pathlib import Path
-
 import pytest
 from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
 
 from pdf_map_to_stl.compose import build_map
 from pdf_map_to_stl.config import load_config
-from pdf_map_to_stl.i18n import version_text
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import load_scene
 
@@ -18,6 +14,7 @@ def mapmodel():
     return build_map(load_scene(NAVILE, crop_mm=CROP_MM), load_config())
 
 
+@pytest.mark.slow
 def test_dot_screens_become_402_areas(mapmodel):
     dots = [c for c in mapmodel.items if c.prim.kind == "dots"]
     assert len(dots) == 8
@@ -25,10 +22,12 @@ def test_dot_screens_become_402_areas(mapmodel):
     assert all(c.isom.startswith("402") for c in dots)
 
 
+@pytest.mark.slow
 def test_every_symbol_on_the_page_is_classified(mapmodel):
     assert [c for c in mapmodel.items if c.cls == "unclassified"] == []
 
 
+@pytest.mark.slow
 def test_visible_terrain_tiles_the_page_without_overlap(mapmodel):
     page_area = mapmodel.scene.width_pt * mapmodel.scene.height_pt
     geoms = list(mapmodel.terrain.values())
@@ -38,22 +37,10 @@ def test_visible_terrain_tiles_the_page_without_overlap(mapmodel):
             assert a.intersection(b).area < 1e-6
 
 
-def _sha(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+# A whole build, closed, valid and the same again: test_robustness.test_a_build_is_closed_valid_and_the_same_again_from_its_settings
 
 
-def test_full_build_is_valid_and_deterministic(tmp_path):
-    r1 = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path / "a"))
-    build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path / "b"))
-    assert r1["stl"]["genus"] == 0
-    assert r1["stl"]["status"].endswith("NoError")
-    assert r1["validation"]["metrics"]["accuracy"] >= 0.995
-    assert r1["validation"]["metrics"]["evaluated_share"] >= 0.75
-    assert version_text() in (tmp_path / "a" / "build_notes.txt").read_text(encoding="utf-8")  # whoever reports says which
-    for name in ("model.stl", "legend.stl", "description.txt", "build_notes.txt", "classes.png", "symbols.csv", "layers.svg", "settings_used.toml"):
-        assert _sha(tmp_path / "a" / name) == _sha(tmp_path / "b" / name), name
-
-
+@pytest.mark.slow
 def test_crop_selects_part_of_the_page():
     scene = load_scene(NAVILE, crop_mm=(80, 195, 100, 210))
     x0, y0, x1, y1 = scene.page_rect
@@ -77,6 +64,7 @@ def test_heights_file_rejects_unknown_class(tmp_path):
         load_config(heights=h)
 
 
+@pytest.mark.slow
 def test_region_makes_a_small_test_tile(tmp_path):
     r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path, region_mm=(40, 30, 70, 50), validate=False))
     assert r["model"]["width_mm"] == pytest.approx(30)

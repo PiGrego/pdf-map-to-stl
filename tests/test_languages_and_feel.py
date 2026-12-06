@@ -51,6 +51,7 @@ def test_legend_labels_follow_the_language():
     load_config()
 
 
+@pytest.mark.slow
 def test_a_build_in_english(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, region_mm=(0, 0, 30, 30),
                            validate=False, overrides=("output.language=en",)))
@@ -61,6 +62,7 @@ def test_a_build_in_english(tmp_path):
     load_config()  # back to the default language for the other tests
 
 
+@pytest.mark.slow
 def test_the_window_picker_speaks_the_chosen_language(tmp_path):
     for code, heading in (("it", "Scegli la finestra della mappa"), ("en", "Pick the map window")):
         i18n.set_language(code)
