@@ -43,6 +43,7 @@ from .model3d import (
     texture_levels,
     texture_round_mm,
 )
+from .pieces import usable_bed
 
 SWATCH_W_MM = 16.0
 SWATCH_H_MM = 10.0
@@ -269,6 +270,15 @@ class Layout:
     col_x: list[float] = field(default_factory=list)  # the left edge of each column: each as wide as its widest entry
 
 
+def legend_max_height(cfg: Config) -> float:
+    """How tall the legend may be before it wraps into more columns: ``output.legend_max_height_mm``,
+    and never taller than the printer's bed takes (pieces.usable_bed), so it is not cut in pieces
+    (7 December 2026: on the A1 mini it came out in two)."""
+    if not cfg.pieces.enabled:
+        return cfg.legend_max_height_mm
+    return min(cfg.legend_max_height_mm, max(usable_bed(cfg)))
+
+
 def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
     """The legend of these names. In Braille and in letters, a name's letters are under its Braille
     (``letters.legend_layout = "stacked"``), or at its right, and under it where the plate would be wider
@@ -302,7 +312,7 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
         title_w = max([title_w, *(x - EDGE_PAD_MM + letters.width_mm(s, let) for s in title_letters)])
     title_h += 5.0 if title_h else 0.0
 
-    fit_rows = max(1, int((cfg.legend_max_height_mm - 2 * EDGE_PAD_MM - title_h) // row_h))
+    fit_rows = max(1, int((legend_max_height(cfg) - 2 * EDGE_PAD_MM - title_h) // row_h))
     cols = max(1, math.ceil(len(labels) / fit_rows))
     rows = math.ceil(len(labels) / cols) if labels else 0
     def entry(s: str) -> float:  # one entry: its sample and its name

@@ -76,6 +76,20 @@ def test_a_cross_is_two_strokes_crossing_and_a_lone_dash_is_a_path():
     assert [c.source for c in items] == ["man_made_object", "man_made_object", "footpath"]
 
 
+def test_a_small_black_ring_is_an_object_not_a_dash():
+    """A statue on an OpenOrienteering Mapper map (the Neptune in Bologna, 8 December 2026: "sembra manchi la
+    statua accanto alla fontanella"): a black ring 0.8 mm across with a dot, and black x's 0.22 mm wide."""
+    ring = LineString([(10, 10), (12, 10), (12, 12), (10, 12), (10, 10)])
+    prims = [Primitive(1, "stroke", (0, 0, 0), ring.buffer(0.3), 2 * PT_TO_MM, width_mm=0.22, lines=[ring]),
+             Primitive(2, "stroke", (0, 0, 0), LineString([(50, 10), (53, 13)]).buffer(0.3), 3 * PT_TO_MM, width_mm=0.22,
+                       lines=[LineString([(50, 10), (53, 13)])]),
+             Primitive(3, "stroke", (0, 0, 0), LineString([(50, 13), (53, 10)]).buffer(0.3), 3 * PT_TO_MM, width_mm=0.22,
+                       lines=[LineString([(50, 13), (53, 10)])])]
+    window = box(0, 0, 100, 100)
+    scene = Scene(Path("mapper.pdf"), 0, window.bounds, prims, {}, window, maker="OpenOrienteering Mapper 0.9.5")
+    assert [c.source for c in classify(scene, load_config())] == ["man_made_object"] * 3
+
+
 def test_rough_open_land_and_white_dots_on_yellow_are_open_land():
     cfg = load_config()
     area = box(0, 0, 10, 10)

@@ -71,7 +71,9 @@ def test_a_larger_detail_share_asks_for_a_larger_map(window):
 def test_suggestion_offers_a_size_that_fits_the_printer_bed():
     _, lines = suggest(NAVILE, crop_mm=CROP_MM)
     text = " ".join(lines)
-    assert "scala 1:800" in text and "--scale 1000" in text  # 313 mm does not fit a 256 mm bed
+    # 313 mm does not fit a 256 mm bed, of which 246 can be used (pieces.margin_mm, 5 mm a side, since 0.6.0): at
+    # 1:1000 the map is 250 mm wide, so the round scale that fits is 1:1250 (200 mm).
+    assert "scala 1:800" in text and "--scale 1250" in text
 
 
 def test_set_map_scale_order():

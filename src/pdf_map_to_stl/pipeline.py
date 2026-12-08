@@ -3,7 +3,9 @@
     PDF ──scene──▶ primitives ──config rules──▶ classes ──compose──▶ visible terrain + objects
         ──size─────▶ suggested print size (from the map's details and scale)
         ──model3d──▶ tactile layers (mm): generalised, textures, Braille title, north symbols
-        ──▶ model.stl (one body) + parts/*.stl (one per layer, for the slicer)
+        ──▶ model.stl (one body) + parts/*.stl (one per layer, for the slicer); in pieces that fit
+            the printer's bed if it is larger (pieces.py): model_A1.stl... + parts/A1/*.stl...,
+            with pockets underneath for the butterfly keys of chiavette.stl
         ──legend───▶ legend.stl + legend_parts/*.stl
         ──tactile_check──▶ can it be read by touch? ──▶ description.txt, build_notes.txt, tactile_check.png
         ──▶ tuner.html, previews, report
@@ -15,12 +17,13 @@ calls them in order and writes outputs.
 
 from __future__ import annotations
 
+import shutil
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from . import i18n
+from . import i18n, pieces
 from .compose import build_map, classify
 from .config import Config, load_config, settings_dict, to_toml
 from .describe import describe, tactile_scale, write_description
@@ -29,6 +32,7 @@ from .legend import DEFAULT_TITLE, build_legend, classes_in_map, classes_in_mode
 from .model3d import (
     TactileModel,
     build_layers,
+    info_box,
     layer_summary,
     margins,
     solid_within,
@@ -36,7 +40,7 @@ from .model3d import (
     write_stl,
 )
 from .parts import build_parts, write_parts
-from .preview import check_image, relief_image, terraces_image
+from .preview import check_image, crop_image, plate_pieces_image, relief_image, terraces_image
 from .relief import clip_relief, find_relief
 from .report import symbol_inventory, write_csv, write_json, write_layers_svg
 from .scene import PT_TO_MM, Window, load_scene, page_size_mm, read_map_scale
@@ -48,20 +52,35 @@ from .validate import class_colours, validate
 
 Rect = tuple[float, float, float, float]
 MIN_PLATE_MAP_MM = 10.0  # a fixed plate (--plate) must leave at least this much height for the map
+CROP_FILES = ("crop.png", "ritaglio.png")  # the crop picture in each language (pipeline.crop_file)
+KEY_FILES = ("keys.stl", "chiavette.stl")  # the keys that join the pieces, in each language (pipeline.keys_file)
 
-OUTPUT_FILES = ("model", "parts", "legend", "description", "notes", "settings", "tuner", "symbols", "previews", "check", "report")
+OUTPUT_FILES = ("model", "parts", "legend", "description", "crop", "notes", "settings", "tuner", "symbols", "previews",
+                "check", "report")
 
 
-def output_files(stl: dict | None = None) -> list[str]:
+def output_files(stl: dict | None = None, keys: int = 0) -> list[str]:
     """The files a build writes, in words (the FILES list of build_notes.txt). ``stl`` (what
-    write_model wrote) says whether the plate is one file, one with a simpler surface, or two halves."""
-    return [model_file_line(stl) if f == "model" and stl else i18n.t(f"pipeline.file_{f}") for f in OUTPUT_FILES]
+    write_model wrote) says whether the plate is one file, one with a simpler surface, two
+    halves or pieces that fit the printer's bed; ``keys``, how many keys join the pieces."""
+    cut = bool(stl and stl.get("pieces"))
+    out = []
+    for f in OUTPUT_FILES:
+        if f == "model" and stl:
+            out.append(model_file_line(stl))
+            if keys:
+                out.append(i18n.t("pipeline.file_keys", file=i18n.t("pipeline.keys_file"), n=keys))
+        else:
+            out.append(i18n.t(f"pipeline.file_{f}_pieces" if cut and f in ("parts", "crop") else f"pipeline.file_{f}"))
+    return out
 
 
 def model_file_line(stl: dict) -> str:
     """The plate's STL in words: one body, one body with a simpler surface (output.max_triangles),
-    or two halves (output.split_over_max) and why."""
+    two halves (output.split_over_max) and why, or pieces that fit the printer's bed."""
     d, files = stl.get("definition") or {}, stl.get("files") or []
+    if stl.get("pieces"):
+        return i18n.t("pipeline.file_model_pieces", first=files[0], last=files[-1], n=len(files))
     most = i18n.whole(d.get("max_triangles") or 0)
     if len(files) == 2 and len(stl.get("halves") or []) == 2:
         first, second = (h["bounds_mm"] for h in stl["halves"])
@@ -142,7 +161,8 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     """--plate: the window, in mm on the page, that fills a plate of exactly ``o.plate_mm``
     at the tactile scale ``o.scale``. It is centred where the picked window (--crop) is,
     or on the page, and moved inside the page if it would stick out. Its height leaves
-    room for the margins (Braille title, north symbols, coordinates) on the plate."""
+    room for the margins (Braille title, north symbols, coordinates) on the plate, unless
+    they go in a box in a corner of the map (``info.layout``): then the map fills the plate."""
     w, h = o.plate_mm
     if not o.scale:
         raise ValueError("--plate needs --scale, the scale of the tactile map (for example --scale 1000)")
@@ -159,8 +179,12 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
         x0, y0, x1, y1 = o.crop_mm
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     title = plate_title(o, cfg, o.scale)  # as build() writes it
-    mg = margins(cfg, w, title, o.geo, o.region_mm, o.scale / 1000)  # 1:1000 = 1 m on the ground per mm
-    map_h = h - mg.top - mg.bottom
+    metres_per_mm = o.scale / 1000  # 1:1000 = 1 m on the ground per mm
+    if info_box(cfg, w, h, title, o.geo, o.region_mm, metres_per_mm) is not None:
+        map_h = h
+    else:
+        mg = margins(cfg, w, title, o.geo, o.region_mm, metres_per_mm)
+        map_h = h - mg.top - mg.bottom
     if map_h < MIN_PLATE_MAP_MM:
         raise ValueError(f"a {w:g} by {h:g} mm plate leaves no room for the map: the Braille title, north symbols "
                          f"and coordinates take {mg.top + mg.bottom:g} mm of its height")
@@ -196,12 +220,18 @@ def _set_size(cfg: Config, o: BuildOptions, scene_width_pt: float, sg: SizeSugge
     return "suggested"
 
 
-def write_model(t: TactileModel, out: Path, name: str, cfg: Config) -> dict:
+def write_model(t: TactileModel, out: Path, name: str, cfg: Config, prefix: str = "") -> dict:
     """The plate's STL, at most ``output.max_triangles`` triangles where it can be done: a coarser
-    definition, then (``output.split_over_max``) two halves, ``NAME_1.stl`` and ``NAME_2.stl``."""
-    solid, definition = solid_within(t, cfg.max_triangles)
-    for old in out.glob(f"{name}_[12].stl"):
+    definition, then (``output.split_over_max``) two halves, ``NAME_1.stl`` and ``NAME_2.stl``.
+    A plate larger than the printer's bed is written in pieces instead (pieces.py),
+    ``NAME_A1.stl``, ``NAME_A2.stl``..., each within ``output.max_triangles``; ``prefix`` goes
+    before the name cut under each piece (``L`` for the legend's)."""
+    for old in out.glob(f"{name}_*.stl"):
         old.unlink()
+    plan = pieces.plan_for(t, cfg, prefix)
+    if plan is not None:
+        return _write_pieces(t, out, name, cfg, plan, prefix)
+    solid, definition = solid_within(t, cfg.max_triangles)
     if not cfg.max_triangles or definition["triangles"] <= cfg.max_triangles or not cfg.split_over_max:
         return {**write_stl(solid, out / f"{name}.stl", printable=True), "definition": definition, "files": [f"{name}.stl"]}
     (out / f"{name}.stl").unlink(missing_ok=True)
@@ -213,11 +243,70 @@ def write_model(t: TactileModel, out: Path, name: str, cfg: Config) -> dict:
             "bounds_mm": [min(h["bounds_mm"][k] for h in halves) for k in range(3)] + [max(h["bounds_mm"][k] for h in halves) for k in range(3, 6)]}
 
 
-def _write_model(t: TactileModel, out: Path, name: str, parts_dir: str, cfg: Config) -> tuple[dict, list[dict]]:
-    stl = write_model(t, out, name, cfg)
+def _write_pieces(t: TactileModel, out: Path, name: str, cfg: Config, plan: pieces.Pieces, prefix: str) -> dict:
+    """The plate in pieces that fit the printer's bed, one STL each (``write_model``), with the
+    pockets of the keys cut into their underside."""
+    kept: dict = {}
+    pocket = pieces.pockets(plan, cfg) if plan.keys else None
+
+    def largest(solid) -> int:  # the definition is chosen on the largest piece, as it will be written
+        kept["solids"] = pieces.cut(pieces.carve(solid, plan, cfg, pocket), plan)
+        return max(s.num_tri() for s in kept["solids"])
+
+    (out / f"{name}.stl").unlink(missing_ok=True)
+    _, definition = solid_within(t, cfg.max_triangles, largest, len(plan.pieces))
+    rows = []
+    for piece, solid in zip(plan.pieces, kept["solids"]):
+        if solid.is_empty():
+            continue
+        file = f"{name}_{piece.name}.stl"
+        rows.append({**write_stl(pieces.label(solid, piece, cfg, prefix), out / file), "name": piece.name, "file": file,
+                     "size_mm": [round(v, 1) for v in piece.size]})
+    return {"triangles": sum(r["triangles"] for r in rows), "open_edges": sum(r["open_edges"] for r in rows),
+            "genus": max(r["genus"] for r in rows), "volume_mm3": round(sum(r["volume_mm3"] for r in rows), 3),
+            "status": "; ".join(sorted({r["status"] for r in rows})), "definition": definition,
+            "files": [r["file"] for r in rows], "pieces": {**plan.as_dict(), "files": rows, "label": cfg.pieces.label,
+                                                           "move_mm": cfg.pieces.move_mm, "prefix": prefix},
+            "bounds_mm": [min(r["bounds_mm"][k] for r in rows) for k in range(3)]
+            + [max(r["bounds_mm"][k] for r in rows) for k in range(3, 6)]}
+
+
+def _write_model(t: TactileModel, out: Path, name: str, parts_dir: str, cfg: Config,
+                 prefix: str = "") -> tuple[dict, list[dict]]:
+    stl = write_model(t, out, name, cfg, prefix)
     colours = class_colours(cfg, "forest")
-    parts = write_parts(build_parts(t, cfg.top_skin_mm, colours), out / parts_dir, t.plain_title or name)
-    return stl, parts
+    title = t.plain_title or name
+    every = build_parts(t, cfg.top_skin_mm, colours)
+    shutil.rmtree(out / parts_dir, ignore_errors=True)  # no part of an earlier build stays beside these
+    plan = stl.get("pieces")
+    if not plan:
+        return stl, write_parts(every, out / parts_dir, title)
+    # One folder of parts for each piece (parts/A1, parts/A2...), cut where the plate is cut, with the
+    # same pockets for the keys underneath (in the base).
+    p = pieces.plan_for(t, cfg, prefix)
+    pocket = pieces.pockets(p, cfg) if p.keys else None
+    cut = [pieces.cut(pieces.carve(part.solid, p, cfg, pocket), p) for part in every]
+    rows = []
+    for i, piece in enumerate(p.pieces):
+        mine = [replace(part, solid=pieces.label(cut[k][i], piece, cfg, prefix) if part.kind == "base" else cut[k][i])
+                for k, part in enumerate(every) if not cut[k][i].is_empty()]
+        if mine:
+            rows += [{**r, "file": f"{piece.name}/{r['file']}", "piece": piece.name}
+                     for r in write_parts(mine, out / parts_dir / piece.name, f"{title}, {piece.name}")]
+    return stl, rows
+
+
+def write_keys(out: Path, cfg: Config, *stls: dict) -> dict | None:
+    """The keys that join the pieces of the plates written (``stls``, what write_model wrote):
+    one per pocket, lying flat in one STL (``chiavette.stl``, ``keys.stl`` in English); None,
+    and no file, when no plate is in pieces with keys."""
+    for old in KEY_FILES:
+        (out / old).unlink(missing_ok=True)
+    n = sum(len((s.get("pieces") or {}).get("keys") or []) for s in stls)
+    if not n:
+        return None
+    file = i18n.t("pipeline.keys_file")
+    return {**write_stl(pieces.keys_solid(n, cfg), out / file), "file": file, "count": n, **pieces.key_info(cfg)}
 
 
 def write_settings(cfg: Config, path: Path, pdf_name: str) -> None:
@@ -256,6 +345,11 @@ def rebuild_command(o: BuildOptions) -> str:
     return " ".join(cmd)
 
 
+def _stl_files(stl: dict) -> list[dict]:
+    """What write_model wrote, one entry per file when the plate is in pieces."""
+    return stl["pieces"]["files"] if stl.get("pieces") else [stl]
+
+
 def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: list[dict] = (), unknown: float = 0.0) -> list[str]:
     """Signs that the input, not the map, is the problem: a model that disagrees with the
     PDF, a window that could hardly be checked, an STL that is not closed, symbols known
@@ -288,17 +382,20 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
 PROGRESS_STEPS = ("settings", "page", "symbols", "size", "model", "legend", "check", "files", "validate")
 
 
-def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dict:
+def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
+          progress_lang: Callable[[], str] | None = None) -> dict:
     """Build the tactile model and every file of it in ``o.out``. ``progress``, if given,
-    is called with one line in the build's language at each step ("Passo 2 di 9: …")."""
+    is called with one line at each step ("Passo 2 di 9: …"), in the language ``progress_lang()``
+    says at that step (the app's interface, which can change during a build), else in the build's."""
     t0 = time.perf_counter()
     o.out.mkdir(parents=True, exist_ok=True)
     steps = [s for s in PROGRESS_STEPS if s != "validate" or o.validate]
 
     def step(name: str) -> None:
         if progress:
-            progress(i18n.t("progress.step", n=steps.index(name) + 1, total=len(steps),
-                            what=i18n.t(f"progress.{name}")))
+            code = progress_lang() if progress_lang else i18n.language()
+            progress(i18n.text_in(code, "progress.step", n=steps.index(name) + 1, total=len(steps),
+                                  what=i18n.text_in(code, f"progress.{name}")))
 
     # 1. Configuration: symbol rules, tactile classes and every setting (+ settings files).
     cfg = load_config(o.config, o.heights, o.settings, o.overrides)
@@ -323,8 +420,10 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     size_lines = describe_size(suggestion, cfg, cfg.width_mm, size_source)
     if o.plate_mm:
         x0, y0, x1, y1 = o.crop_mm
-        size_lines.append(i18n.t("size.plate_fixed", w=i18n.num(o.plate_mm[0]), h=i18n.num(o.plate_mm[1]),
-                                 scale=f"{o.scale:g}", ww=i18n.num(x1 - x0, ".1f"), wh=i18n.num(y1 - y0, ".1f")))
+        filled = abs((y1 - y0) * cfg.map_scale / o.scale - o.plate_mm[1]) < 0.05  # the information in a box on the map
+        size_lines.append(i18n.t("size.plate_fixed_box" if filled else "size.plate_fixed", w=i18n.num(o.plate_mm[0]),
+                                 h=i18n.num(o.plate_mm[1]), scale=f"{o.scale:g}", ww=i18n.num(x1 - x0, ".1f"),
+                                 wh=i18n.num(y1 - y0, ".1f")))
     write_settings(cfg, o.out / "settings_used.toml", o.pdf.name)
 
     # 5. Tactile model and legend at print scale; one body and one part per layer each.
@@ -342,7 +441,8 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     stl, parts = _write_model(t, o.out, "model", "parts", cfg)
     step("legend")
     legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures, you=bool(t.positions))  # as the textures came out on the map
-    legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg)
+    legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg, prefix="L")
+    keys = write_keys(o.out, cfg, stl, legend_stl)  # chiavette.stl: the keys of both, if in pieces
 
     # 6. Can it be read by touch?
     step("check")
@@ -353,13 +453,20 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
     colours = class_colours(cfg, m.background_class)
     source = i18n.t("pipeline.source", pdf=o.pdf.name, page=o.page + 1) + (
         f", {describe_window(o.crop_mm)}" if o.crop_mm else "")
-    reader, notes = describe(t, cfg, check.summary, source, output_files(stl), m.items, size_lines,
-                             check_points(list(o.geo), cfg.map_scale), relief)
+    cut = stl.get("pieces")  # the plate in pieces that fit the printer's bed (pieces.py), or None
+    reader, notes = describe(t, cfg, check.summary, source, output_files(stl, keys["count"] if keys else 0), m.items, size_lines,
+                             check_points(list(o.geo), cfg.map_scale), relief, cut, legend_stl.get("pieces"))
     write_description(reader, o.out / "description.txt")  # for whoever reads the plate
     write_description(notes, o.out / "build_notes.txt")  # for whoever makes and prints it
+    for old in o.out.glob("*.png"):  # the crop picture's name depends on the language
+        if old.name in CROP_FILES:
+            old.unlink()
+    crop_file = i18n.t("pipeline.crop_file")
+    crop_image(scene, t, cut if o.region_mm is None else None).save(o.out / crop_file)
     if t.relief:
         terraces_image(t, colours).save(o.out / "relief_levels.png")
-    relief_image(t, colours).save(o.out / "relief_preview.png")
+    plate = relief_image(t, colours)
+    (plate_pieces_image(plate, t, cut) if cut else plate).save(o.out / "relief_preview.png")
     relief_image(legend, colours).save(o.out / "legend_preview.png")
     check_image(t, check.problems).save(o.out / "tactile_check.png")
     write_layers_svg(t, colours, o.out / "layers.svg")
@@ -408,6 +515,9 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
         "layers": layer_summary(t),
         "textures": {cls: asdict(use) for cls, use in sorted(t.textures.items())},
         "stl": stl,
+        "pieces": cut,
+        "keys": keys,
+        "crop_image": crop_file,
         "parts": parts,
         "legend_stl": legend_stl,
         "legend_parts": legend_parts,
@@ -420,7 +530,9 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None) -> dic
         "outlines": m.outlines,
         "unknown_share": round(unknown, 4),
         "readable": unknown <= cfg.recognition.max_unknown_share,
-        "warnings": input_warnings(validation, cfg, [stl, legend_stl, *parts, *legend_parts], inventory, unknown),
+        "warnings": input_warnings(validation, cfg, [*_stl_files(stl), *_stl_files(legend_stl), *([keys] if keys else []),
+                                                     *parts, *legend_parts],
+                                   inventory, unknown),
         "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note, "maker": cfg.maker_used,
                         "maker_rules": sum(1 for r in cfg.rules_in_use if r.maker)},
         "seconds": round(time.perf_counter() - t0, 2),
@@ -461,6 +573,7 @@ def build_legend_sample(o: LegendOptions) -> dict:
     classes, sources = classes_in_map(classify(scene, cfg), cfg)
     legend = build_legend(classes, cfg, o.title)
     stl, parts = _write_model(legend, o.out, "legend", "parts", cfg)
+    keys = write_keys(o.out, cfg, stl)
     (o.out / "legend.txt").write_text(
         legend_text(classes, cfg, legend, sources) + "\n" + i18n.t("legend_sample.made_from", pdf=o.pdf.name) + "\n"
         + i18n.t("legend_sample.files") + "\n",
@@ -468,7 +581,7 @@ def build_legend_sample(o: LegendOptions) -> dict:
     )
     relief_image(legend, class_colours(cfg, "forest")).save(o.out / "legend_preview.png")
     report = {"pdf": str(o.pdf), "classes": classes, "sources": {k: sorted(v) for k, v in sources.items()},
-              "legend_stl": stl, "parts": parts,
+              "legend_stl": stl, "parts": parts, "keys": keys,
               "size_mm": [round(legend.width_mm, 1), round(legend.height_mm, 1)]}
     write_json(report, o.out / "legend_report.json")
     return report

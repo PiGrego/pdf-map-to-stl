@@ -51,6 +51,20 @@ CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
 CAPS = ("round", "flat", "square")
 NARROW_TEXTURE = ("smaller", "full_height", "lowered")
+# The few values some settings take: checked here, and offered as a list in the app ("All settings", allsettings.py).
+BLEND_FRAMES = ("lines", "outline")
+RELIEF_LOWS = ("water",)
+RELIEF_SHAPES = ("steps", "smooth")
+ROSE_POINTS = (4, 8)
+NORTH_STYLES = ("rose", "symbol", "line", "arrow")
+MAP_EDGES = ("margins", "none")
+INFO_LAYOUTS = ("auto", "box", "strip")
+CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
+PIN_SHAPES = ("cone", "pin")
+DESCRIPTION_STYLES = ("full", "short")
+START_SHAPES = ("fixed", "rect", "poly")
+START_PRESETS = ("simple", "detailed")
+LEGEND_LAYOUTS = ("stacked", "beside")
 
 
 @dataclass(frozen=True)
@@ -374,7 +388,52 @@ class SizeRules:
     max_mm: float = 1000.0  # ...and at most this
     detail_share: float = 0.9  # share of passages and parts that must meet the tactile rules
     ignore_below_mm: float = 0.15  # narrower details on the PDF page are drawing artefacts
-    bed_mm: float = 256.0  # printer bed: larger plates are flagged (print in tiles)
+    bed_mm: float | tuple = 256.0  # the printer's bed: one number (square) or (width, depth); larger plates come out in pieces
+
+    @property
+    def bed(self) -> tuple[float, float]:
+        """The printer's bed, width and depth in mm."""
+        if isinstance(self.bed_mm, (int, float)):
+            return float(self.bed_mm), float(self.bed_mm)
+        return float(self.bed_mm[0]), float(self.bed_mm[1])
+
+
+@dataclass(frozen=True)
+class InfoRules:
+    """Where the title, the north, the scale bar, the coordinates and the QR code go (model3d.info_box;
+    8 December 2026: "vorrei che la tavoletta delle informazioni nella mappa, che adesso occupa un'intera
+    striscia, occupasse un riquadro, perchè sennò nelle mappe grandi sprechiamo un sacco di spazio")."""
+
+    layout: str = "auto"  # "strip": in strips as wide as the plate, above and below the map; "box": in a box in a
+    # corner of the map, which fills the rest of the plate; "auto": the box on plates at least box_from_mm wide
+    box_from_mm: float = 250.0  # "auto": a box from this width up, strips on narrower plates
+    corner: str = "top_left"  # the corner tried first; if a position point is there, the next free one
+    box_width_mm: float = 0.0  # 0 = the box that takes least room, at most half the plate wide
+    box_title_lines: int = 2  # box_width_mm = 0: the title on at most this many lines, where some width allows it
+
+
+@dataclass(frozen=True)
+class PieceRules:
+    """A plate larger than the printer's bed comes out in pieces that each fit it (pieces.py;
+    7 December 2026: "così da avere già i modelli divisi")."""
+
+    enabled: bool = True  # false: one file, however big the plate
+    margin_mm: float = 5.0  # kept free on each side of the bed: a piece is at most the bed minus twice this
+    move_mm: float = 15.0  # a cut that would cross Braille, letters or a symbol of the margins moves up to this far
+    label: bool = True  # each piece's name (A1, A2, ...) cut into its underside, mirrored, to put the pieces together
+    label_mm: float = 8.0  # height of those letters
+    label_depth_mm: float = 0.36  # how deep they are cut (whole layers, like every height)
+    # Butterfly keys that hold the pieces together (7 December 2026: "il top sarebbe una feature negativa tra pezzi,
+    # e poi stampo la "chiavetta" che li collega"; "basterebbe un incavo di 0.6"): a pocket cut into the underside
+    # across each cut, half in each piece, and a key printed apart (chiavette.stl) that fits into it.
+    keys: bool = True  # false: the pieces are only put side by side
+    keys_per_cut: int = 2  # keys along each edge two pieces share
+    key_mm: float = 16.0  # a key's length across the cut, half in each piece
+    key_width_mm: float = 10.0  # its width at the two ends
+    key_waist_mm: float = 6.0  # ...and in the middle, on the cut: narrower, so it holds the pieces together
+    key_depth_mm: float = 0.6  # how deep the pockets are cut from below (whole layers)
+    key_gap_mm: float = 0.1  # the key is this much smaller than its pocket on every side, and this much thinner
+    key_edge_mm: float = 15.0  # no key's middle nearer than this to the corner of a piece
 
 
 @dataclass(frozen=True)
@@ -490,6 +549,10 @@ class AppRules:
     validate: bool = True  # compare each build with the PDF (a few seconds more; warns about odd maps)
     open_folder: bool = True  # after Export, open the folder in the file explorer
     centre_from_name: bool = True  # a coordinate at the end of the PDF's name fills in "Middle of the map"
+    # The language of the app's pages and messages until one is chosen at the top of a page ("Interface
+    # language", remembered for the whole app); "" = the language the app starts in (--lang, else
+    # output.language). Never the plate's: that is "Language of the model" on page 1 (output.language).
+    interface_language: str = ""
 
 
 @dataclass(frozen=True)
@@ -600,6 +663,8 @@ class Config:
     smoothing: Smoothing = field(default_factory=Smoothing)
     generalize: Generalize = field(default_factory=Generalize)
     size: SizeRules = field(default_factory=SizeRules)
+    pieces: PieceRules = field(default_factory=PieceRules)
+    info: InfoRules = field(default_factory=InfoRules)
     position: PositionRules = field(default_factory=PositionRules)
     relief: ReliefRules = field(default_factory=ReliefRules)
     scale_bar: ScaleBarRules = field(default_factory=ScaleBarRules)
@@ -700,6 +765,15 @@ class Config:
                 return None
             cls = tc.merge_into
         return None
+
+    def wants_box(self, width_mm: float) -> bool:
+        """``info.layout``: whether the title, north, scale bar, coordinates and QR code go in a box
+        on a map this wide (``model3d.info_box`` checks that it fits), or in strips. Never with the
+        north as a line: it runs along the whole north edge."""
+        if self.features.north_symbol and self.features.north_style == "line":
+            return False
+        i = self.info
+        return i.layout == "box" or (i.layout == "auto" and width_mm >= i.box_from_mm - 1e-6)
 
     def role(self, cls: str) -> str:
         """Role of a class on the model: ``ignore`` when it is not shown."""
@@ -812,7 +886,7 @@ def _section(kind, d: dict, name: str):
     return kind(**d)
 
 
-TOP_SECTIONS = ("output", "size", "position", "scale_bar", "relief", "features", "smoothing", "generalize", "tactile", "validate",
+TOP_SECTIONS = ("output", "size", "pieces", "info", "position", "scale_bar", "relief", "features", "smoothing", "generalize", "tactile", "validate",
                 "recognition", "braille", "letters", "description", "app", "print", "texture", "class", "symbol")
 
 
@@ -878,7 +952,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     if not 0 < generalize_rules.narrow_texture_min_scale <= 1:
         raise ValueError("generalize.narrow_texture_min_scale is a share between 0 and 1, "
                          f"not {generalize_rules.narrow_texture_min_scale!r}")
-    if generalize_rules.blend_frame not in ("lines", "outline"):
+    if generalize_rules.blend_frame not in BLEND_FRAMES:
         raise ValueError(f"generalize.blend_frame is \"lines\" or \"outline\", not {generalize_rules.blend_frame!r}")
     if not 0 < generalize_rules.border_height <= 1:
         raise ValueError("generalize.border_height is a share of the texture's height, above 0 and at most 1, "
@@ -896,7 +970,9 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
         features=_features(data.get("features", {})),
         smoothing=smoothing,
         generalize=generalize_rules,
-        size=_section(SizeRules, data.get("size", {}), "size"),
+        size=_size(data.get("size", {})),
+        pieces=_pieces(data.get("pieces", {})),
+        info=_info(data.get("info", {})),
         position=_position(data.get("position", {})),
         relief=_relief(data.get("relief", {})),
         scale_bar=_scale_bar(data.get("scale_bar", {})),
@@ -997,13 +1073,56 @@ def _scale_bar(d: dict) -> ScaleBarRules:
     return b
 
 
+def _size(d: dict) -> SizeRules:
+    s = _section(SizeRules, d, "size")
+    bed = s.bed_mm
+    if isinstance(bed, (list, tuple)) and len(bed) == 1:
+        bed = bed[0]
+    if isinstance(bed, bool) or not (isinstance(bed, (int, float)) or (
+            isinstance(bed, (list, tuple)) and len(bed) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in bed))):
+        raise ValueError(f"size.bed_mm is the printer's bed in mm: one number, or [width, depth], not {s.bed_mm!r}")
+    bed = float(bed) if isinstance(bed, (int, float)) else (float(bed[0]), float(bed[1]))
+    if min(bed if isinstance(bed, tuple) else (bed,)) <= 0:
+        raise ValueError(f"size.bed_mm must be above 0, not {s.bed_mm!r}")
+    return replace(s, bed_mm=bed)
+
+
+def _pieces(d: dict) -> PieceRules:
+    r = _section(PieceRules, d, "pieces")
+    if min(r.margin_mm, r.move_mm, r.label_depth_mm) < 0 or r.label_mm <= 0:
+        raise ValueError("pieces: margin_mm, move_mm and label_depth_mm are 0 or more, label_mm above 0")
+    if isinstance(r.keys_per_cut, bool) or not isinstance(r.keys_per_cut, int) or r.keys_per_cut < 0:
+        raise ValueError(f"pieces.keys_per_cut is a whole number, 0 or more, not {r.keys_per_cut!r}")
+    if min(r.key_mm, r.key_width_mm, r.key_waist_mm, r.key_depth_mm) <= 0 or min(r.key_gap_mm, r.key_edge_mm) < 0:
+        raise ValueError("pieces: key_mm, key_width_mm, key_waist_mm and key_depth_mm are above 0, "
+                         "key_gap_mm and key_edge_mm 0 or more")
+    if r.key_waist_mm > r.key_width_mm:
+        raise ValueError("pieces.key_waist_mm (the middle of a key) is at most key_width_mm (its ends)")
+    if 2 * r.key_gap_mm >= r.key_waist_mm or r.key_gap_mm >= r.key_depth_mm:
+        raise ValueError("pieces.key_gap_mm leaves no key: it must be less than half key_waist_mm and less than key_depth_mm")
+    return r
+
+
+def _info(d: dict) -> InfoRules:
+    r = _section(InfoRules, d, "info")
+    if r.layout not in INFO_LAYOUTS:
+        raise ValueError(f"info.layout is \"auto\", \"box\" or \"strip\", not {r.layout!r}")
+    if r.corner not in CORNERS:
+        raise ValueError(f"info.corner is \"top_left\", \"top_right\", \"bottom_left\" or \"bottom_right\", not {r.corner!r}")
+    if r.box_from_mm < 0 or r.box_width_mm < 0:
+        raise ValueError("info.box_from_mm and info.box_width_mm are 0 or more")
+    if isinstance(r.box_title_lines, bool) or not isinstance(r.box_title_lines, int) or r.box_title_lines < 1:
+        raise ValueError(f"info.box_title_lines is a whole number, 1 or more, not {r.box_title_lines!r}")
+    return r
+
+
 def _relief(d: dict) -> ReliefRules:
     r = _section(ReliefRules, d, "relief")
-    if r.low != "water":
+    if r.low not in RELIEF_LOWS:
         raise ValueError(f"relief.low can only be \"water\" for now, not {r.low!r}")
     if r.step_mm <= 0 or r.max_levels < 1:
         raise ValueError("relief.step_mm must be above 0 and relief.max_levels at least 1")
-    if r.shape not in ("steps", "smooth"):
+    if r.shape not in RELIEF_SHAPES:
         raise ValueError(f"relief.shape is \"steps\" or \"smooth\", not {r.shape!r}")
     if r.round_mm < 0 or r.mesh_mm <= 0:
         raise ValueError("relief.round_mm must be 0 or more and relief.mesh_mm above 0")
@@ -1017,18 +1136,18 @@ def _features(d: dict) -> Features:
     f = _section(Features, d, "features")
     if f.rose_low_mm <= 0 or f.rose_letter_mm <= 0:
         raise ValueError("features.rose_low_mm and features.rose_letter_mm are above 0")
-    if f.rose_points not in (4, 8):
+    if f.rose_points not in ROSE_POINTS:
         raise ValueError(f"features.rose_points is 4 or 8, not {f.rose_points!r}")
-    if f.north_style not in ("rose", "symbol", "line", "arrow"):
+    if f.north_style not in NORTH_STYLES:
         raise ValueError(f"features.north_style is \"rose\", \"symbol\", \"line\" or \"arrow\", not {f.north_style!r}")
-    if f.map_edge not in ("margins", "none"):
+    if f.map_edge not in MAP_EDGES:
         raise ValueError(f"features.map_edge is \"margins\" or \"none\", not {f.map_edge!r}")
     return f
 
 
 def _position(d: dict) -> PositionRules:
     pr = _section(PositionRules, d, "position")
-    if pr.pin_shape not in ("cone", "pin"):
+    if pr.pin_shape not in PIN_SHAPES:
         raise ValueError(f"position.pin_shape is \"cone\" or \"pin\", not {pr.pin_shape!r}")
     if min(pr.pin_mm, pr.pin_height_mm, pr.second_pin_mm, pr.second_pin_height_mm) <= 0 or not 0 < pr.pin_top_mm <= pr.pin_mm or pr.clear_mm < 0:
         raise ValueError("position: the pins' sizes are above 0, pin_top_mm is at most pin_mm, clear_mm is not negative")
@@ -1049,7 +1168,7 @@ def _position(d: dict) -> PositionRules:
 
 def _description(d: dict) -> DescriptionRules:
     r = _section(DescriptionRules, d, "description")
-    if r.style not in ("full", "short"):
+    if r.style not in DESCRIPTION_STYLES:
         raise ValueError(f"description.style is \"full\" or \"short\", not {r.style!r}")
     if not (0 < r.overview_cover <= 1 and 0 < r.overview_near <= 1 and 0 < r.overview_only <= 1) or r.overview_max_places < 1 or r.overview_spread < 1:
         raise ValueError("description: overview_near, overview_cover and overview_only are above 0 and at most 1, "
@@ -1059,12 +1178,14 @@ def _description(d: dict) -> DescriptionRules:
 
 def _app(d: dict) -> AppRules:
     r = _section(AppRules, d, "app")
-    if r.start_shape not in ("fixed", "rect", "poly"):
+    if r.start_shape not in START_SHAPES:
         raise ValueError(f"app.start_shape is fixed, rect or poly, not {r.start_shape!r}")
-    if r.start_preset not in ("simple", "detailed"):
+    if r.start_preset not in START_PRESETS:
         raise ValueError(f"app.start_preset is simple or detailed, not {r.start_preset!r}")
     if not r.map_folders or min(r.keep_builds, r.max_pages, r.first_symbols) < 1:
         raise ValueError("app.map_folders needs at least one folder; app.keep_builds, app.max_pages and app.first_symbols are at least 1")
+    if r.interface_language and r.interface_language not in i18n.languages():
+        raise ValueError(f"app.interface_language is empty or one of {', '.join(i18n.languages())}, not {r.interface_language!r}")
     return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
 
 
@@ -1091,7 +1212,7 @@ def _letters(d: dict) -> LetterSpec:
         raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
     if min(spec.gap_mm, spec.stem_gap_mm, spec.space_mm) < 0 or spec.line_spacing_mm < spec.height_mm:
         raise ValueError("letters: the gaps are not negative, line_spacing_mm is at least height_mm")
-    if spec.legend_layout not in ("stacked", "beside"):
+    if spec.legend_layout not in LEGEND_LAYOUTS:
         raise ValueError(f"letters.legend_layout is \"stacked\" or \"beside\", not {spec.legend_layout!r}")
     if spec.legend_height_mm <= 0 or spec.edge_layers < 0:
         raise ValueError("letters: legend_height_mm is above 0, edge_layers is not negative")
@@ -1288,7 +1409,9 @@ def settings_dict(cfg: Config) -> dict:
             "max_triangles": cfg.max_triangles, "split_over_max": cfg.split_over_max,
             "legend_min_area_mm2": cfg.legend_min_area_mm2,
         },
-        "size": asdict(cfg.size),
+        "size": {**asdict(cfg.size), "bed_mm": list(cfg.size.bed_mm) if isinstance(cfg.size.bed_mm, tuple) else cfg.size.bed_mm},
+        "pieces": asdict(cfg.pieces),
+        "info": asdict(cfg.info),
         "position": asdict(cfg.position),
         "relief": {**asdict(cfg.relief), "classes": list(cfg.relief.classes), "context_mm": list(cfg.relief.context_mm)},
         "scale_bar": asdict(cfg.scale_bar),

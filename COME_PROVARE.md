@@ -51,11 +51,18 @@ Serve un computer con Windows e la connessione a internet.
 5. Premi "Costruisci". Ci vogliono uno o due minuti. Quando è pronta, la pagina dice "Fatta."
    e al posto della mappa si vede la tavoletta.
 6. Premi "Salva i file" e scegli una cartella. Dentro ci sono:
-   - `model.stl`: la tavoletta da stampare. Se è troppo grande per un file solo, è divisa
-     in due metà, `model_1.stl` e `model_2.stl`;
+   - `model.stl`: la tavoletta da stampare. Se è più grande del piatto della stampante,
+     esce in pezzi che ci stanno, `model_A1.stl`, `model_A2.stl`… (righe A, B… dall'alto,
+     colonne 1, 2… da sinistra; sotto ogni pezzo c'è il suo nome). Il piatto si scrive in
+     "Altre opzioni", "Piatto della stampante" (di partenza 256 × 256 mm; 180 per la A1 mini);
+   - `chiavette.stl` (solo per una tavoletta in pezzi): le chiavette a farfalla che tengono
+     uniti i pezzi. Sotto i pezzi, a cavallo di ogni taglio, ci sono gli incavi: metti i pezzi
+     a faccia in giù, premi una chiavetta in ogni incavo e gira la tavoletta (ce n'è una per
+     incavo);
    - `parts`: la stessa tavoletta, un file per strato, per darle più colori;
    - `legend.stl`: la legenda tattile;
-   - `description.txt`: il testo per chi legge la tavoletta.
+   - `description.txt`: il testo per chi legge la tavoletta;
+   - `ritaglio.png`: la parte della mappa scelta, con i tagli dei pezzi.
 
 ## 3. Cambiare altezze e texture
 
@@ -63,6 +70,15 @@ Serve un computer con Windows e la connessione a internet.
 tua stampante (di partenza 0,4 e 0,12 mm). Per ogni strato (edifici, prato, acqua…) puoi cambiare
 l'altezza e la texture; sotto "Altro" anche il motivo, il bordo e "Unisci a…", che fa di
 due strati uno solo. Premi "Aggiorna", poi torna alla prima pagina e premi "Salva i file".
+
+"Tutte le regolazioni" (in fondo a "Regola", e in "Altre opzioni" della prima pagina) apre una
+finestra con ogni regolazione del programma: il valore di partenza e che cosa fa. Cerca con una
+parola, cambia quello che vuoi e premi "Ricostruisci". Le regolazioni cambiate sono segnate, e
+ognuna si riporta al valore di partenza con un pulsante. Valgono solo per quella mappa.
+
+"Lingua dell'interfaccia", in cima a ogni pagina, cambia le scritte di tutte le pagine aperte:
+"Italiano" o "English". Il programma se la ricorda. Non cambia la lingua della tavoletta (Braille,
+legenda, descrizione): quella è "Lingua del modello", in "Altre opzioni" della prima pagina.
 
 ## 4. Stampare la tavoletta e la legenda
 
@@ -77,9 +93,10 @@ La tavoletta è fatta per l'ugello e lo strato scritti in "Regola" (di partenza 
 - ventola al massimo;
 - 4 o 5 strati pieni sopra ("top shell layers").
 
-Con un colore solo apri `model.stl`. Con più colori importa insieme tutti i file della
-cartella `parts` e rispondi "Sì" quando chiede se caricarli come un oggetto solo con più
-parti. La tavoletta di partenza è di 170 × 170 mm: sta sul piatto della A1 mini (180 × 180).
+Con un colore solo apri `model.stl` (o i pezzi, uno alla volta). Con più colori importa
+insieme tutti i file della cartella `parts` (per una tavoletta in pezzi, quelli di una
+cartella, per esempio `parts/A1`) e rispondi "Sì" quando chiede se caricarli come un oggetto
+solo con più parti. La tavoletta di partenza è di 170 × 170 mm: sta sul piatto della A1 mini (180 × 180).
 
 **La legenda** è `legend.stl`: stampala con le stesse regolazioni e dalla a chi legge
 insieme alla tavoletta. Ha un esempio di ogni cosa che c'è sulla tavoletta, e solo di

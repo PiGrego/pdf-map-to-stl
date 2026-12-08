@@ -5,6 +5,7 @@ in tests/test_app_pages.py.
 """
 
 import json
+import re
 import threading
 import time
 from dataclasses import replace
@@ -19,6 +20,7 @@ from sample_map import CROP_MM, NAVILE, ROOT
 from pdf_map_to_stl.app import EXPORT_TOP, build_options, make_server
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import name_parts
+from pdf_map_to_stl.pipeline import CROP_FILES, KEY_FILES
 
 NAVILE_ID = "samples/Navile 1-5000 44.53571, 11.34964.pdf"
 
@@ -80,6 +82,47 @@ def test_page_1_is_the_area_page_in_app_mode(app):
     assert '"map_centre": "44.53571, 11.34964"' in html  # from the map's name: "Middle of the map" is filled in
 
 
+def _page_data(html: str, name: str) -> dict:
+    """The data a page was written with (``const PAGE = {...};``, on one line)."""
+    return json.loads(re.search(rf"const {name} = (\{{.*\}});", html).group(1))
+
+
+def test_the_interface_language_changes_the_pages_never_the_plate(app):
+    """ "a toggle for switching italiano to english of all the interface" ... "Only the interface" (8 December 2026)."""
+    call, state, _ = app
+    try:
+        page = _page_data(call(f"/zona?map={quote(NAVILE_ID)}"), "PAGE")
+        assert page["lang"] == page["plate_lang"] == "it" and page["text"]["build"] == "Costruisci"
+        with pytest.raises(HTTPError) as e:  # only a language there are texts for
+            call("/api/ui_lang", {"lang": "xx"})
+        assert e.value.code == 400
+        assert call("/api/ui_lang", {"lang": "en"}) == {"lang": "en"}
+        assert state.memory("__app__")["ui_lang"] == "en"  # for the whole app, every map
+
+        html = call(f"/zona?map={quote(NAVILE_ID)}")
+        page, data = _page_data(html, "PAGE"), _page_data(html, "APP")
+        assert page["lang"] == "en" and page["text"]["build"] == "Build"
+        assert page["plate_lang"] == "it"  # "Language of the model" starts from the plate's language, not the switch's
+        assert data["ui"] == {"lang": "en", "label": "Interface language", "names": {"it": "Italiano", "en": "English"}}
+        assert data["version"].startswith("Program version")
+        window = _page_data(call(f"/regolazioni?map={quote(NAVILE_ID)}&preset=detailed"), "DATA")
+        assert window["lang"] == "en" and window["text"]["heading"] == "All settings" and window["ui"]["lang"] == "en"
+        with pytest.raises(HTTPError) as e:  # the server's messages too
+            call("/api/job?id=nothing")
+        assert "no longer there" in json.loads(e.value.read())["error"]
+
+        # Until one is chosen on a page: app.interface_language, else the language the app started in.
+        state.remember("__app__", ui_lang=None)
+        assert state.ui_lang() == "it"
+        state.rules = replace(state.rules, interface_language="en")
+        assert state.ui_lang() == "en"
+    finally:
+        state.rules = replace(state.rules, interface_language="")
+        call("/api/ui_lang", {"lang": "it"})
+    with pytest.raises(ValueError, match="interface_language"):
+        load_config(overrides=('app.interface_language="xx"',))
+
+
 @pytest.mark.slow
 def test_build_update_tile_and_export(app):
     call, state, tmp = app
@@ -117,12 +160,23 @@ def test_build_update_tile_and_export(app):
     assert _wait(call, tile)["state"] == "done"
     assert json.loads((state.job(tile).out / "report.json").read_text(encoding="utf-8"))["region_mm"] == [10, 10, 40, 40]
 
+    # "All settings" changes a setting and builds again; "Update" in page 2 keeps it (saved key by key).
+    job4 = call("/api/settings", {"job": job2, "changes": {"pieces.key_gap_mm": 0.15}, "reset": [], "save": True,
+                                  "build": True})["job"]
+    assert _wait(call, job4)["state"] == "done"
+    job5 = call("/api/rebuild", {"job": job4, "toml": toml})["job"]
+    assert _wait(call, job5)["state"] == "done"
+    used = (state.job(job5).out / "settings_used.toml").read_text(encoding="utf-8")
+    assert "key_gap_mm = 0.15" in used and "height_mm = 0.6" in used.split("[class.forest]")[1].split("[class.")[0]
+
     # Export into a folder (the page asks for it in Windows' own window).
     folder = call("/api/export", {"job": job2, "folder": str(tmp / "export")})["folder"]
     names = {p.name for p in (tmp / "export").iterdir()}
     assert len(names) == 1 and folder.endswith(next(iter(names)))
     top = {p.name for p in (tmp / "export" / next(iter(names))).iterdir()}
-    assert set(EXPORT_TOP) <= top and "dettagli" in top
+    assert set(EXPORT_TOP) - set(CROP_FILES) - set(KEY_FILES) <= top and "dettagli" in top
+    assert not top & set(KEY_FILES)  # one plate, no pieces: no keys to print
+    assert len(top & set(CROP_FILES)) == 1  # the picture of the chosen part of the map, named in the build's language
     assert (tmp / "export" / next(iter(names)) / "dettagli" / "build_notes.txt").exists()
 
 
@@ -140,6 +194,29 @@ def test_one_build_at_a_time_and_clear_errors(app):
     with pytest.raises(HTTPError) as e:
         call("/api/job?id=nothing")
     assert e.value.code == 404 and "non c'è più" in json.loads(e.value.read())["error"]
+
+
+def test_all_settings_are_saved_for_the_map_and_its_plate(app):
+    call, state, _ = app
+    html = call(f"/regolazioni?map={quote(NAVILE_ID)}&preset=simple")  # from page 1, before a build
+    assert "/*__DATA__*/null" not in html and '"preset": "simple"' in html and '"name": "Navile"' in html
+    change = {"map": NAVILE_ID, "preset": "simple", "changes": {"pieces.key_gap_mm": 0.15}, "reset": []}
+    detailed = state.saved_settings(NAVILE_ID, "detailed")
+    file = call("/api/settings", {**change, "save": False})["toml"]  # "Save as a file": only the file
+    assert "key_gap_mm = 0.15" in file and "--settings simple --settings settings.toml" in file
+    assert state.saved_settings(NAVILE_ID, "simple") == ""
+    assert call("/api/settings", {**change, "save": True}) == {"saved": True}
+    assert "key_gap_mm = 0.15" in state.saved_settings(NAVILE_ID, "simple")
+    assert state.saved_settings(NAVILE_ID, "detailed") == detailed  # each plate its own
+    with pytest.raises(HTTPError) as e:
+        call("/api/settings", {**change, "changes": {"pieces.key_gap_mm": 5}, "save": True})
+    assert e.value.code == 400 and "non vanno" in json.loads(e.value.read())["error"]
+    assert "key_gap_mm = 0.15" in state.saved_settings(NAVILE_ID, "simple")  # nothing saved
+    call("/api/settings", {**change, "changes": {}, "reset": ["pieces.key_gap_mm"], "save": True})
+    assert "key_gap_mm" not in state.saved_settings(NAVILE_ID, "simple")
+    with pytest.raises(HTTPError) as e:
+        call("/regolazioni?map=pyproject.toml")
+    assert e.value.code == 404
 
 
 def test_a_dropped_pdf_joins_the_list(app):

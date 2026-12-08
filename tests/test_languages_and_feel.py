@@ -2,6 +2,7 @@
 that include their texture, rounded Braille dots and trees."""
 
 import re
+import threading
 import tomllib
 from importlib import resources
 
@@ -43,6 +44,35 @@ def test_the_default_language_is_italian_and_english_is_one_setting_away():
     load_config()
     with pytest.raises(ValueError, match="output.language"):
         load_config(overrides=["output.language=xx"])
+
+
+def test_a_build_keeps_its_language_while_the_app_reads_settings_in_another():
+    """In the app a build (the plate's language) and the server (the interface's) run at once. Reading the settings
+    for a page (AppState.design, pick.picker_data: load_config) used to switch a build halfway to the other language,
+    and the plate came out with words of both (seen on 8 December 2026)."""
+    load_config()  # Italian, in this thread: the server's
+    words, ready, go = [], threading.Event(), threading.Event()
+
+    def build_in_english():
+        i18n.set_language("en")  # what load_config does at the start of a build with output.language = "en"
+        ready.set()
+        go.wait(10)
+        words.append((i18n.language(), i18n.t("app.busy")))
+
+    build = threading.Thread(target=build_in_english)
+    build.start()
+    assert ready.wait(10)
+    load_config()  # meanwhile, a page asks for the settings
+    i18n.set_language("it")
+    go.set()
+    build.join(10)
+    assert words == [("en", "A build is already running: wait until it ends.")]
+    assert i18n.language() == "it"
+    other = []  # a thread that has not chosen one speaks the main thread's language (--lang, the app's start)
+    later = threading.Thread(target=lambda: other.append(i18n.language()))
+    later.start()
+    later.join(10)
+    assert other == ["it"]
 
 
 def test_legend_labels_follow_the_language():

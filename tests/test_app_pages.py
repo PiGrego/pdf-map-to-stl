@@ -4,11 +4,18 @@
   button is released; the right button and a double click close a polygon;
 * "Only the map" switches off everything besides the map;
 * the app: page 1 builds the plate with progress lines and opens page 2, which has
-  "Update", "Export" and "Back to the area".
+  "Update", "Export" and "Back to the area";
+* "All settings", a window of its own from both pages: search, changed settings, back to the
+  starting value, the keyboard and axe (where axe-playwright-python is installed);
+* "Interface language" at the top of the pages: every open page follows, nothing typed is lost,
+  the plate's language ("Language of the model") does not change.
 """
 
+import json
 import threading
 from dataclasses import replace
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 import pytest
 from sample_map import NAVILE, ROOT
@@ -19,6 +26,10 @@ from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.pick import write_picker
 
 sync_api = pytest.importorskip("playwright.sync_api")
+try:
+    from axe_playwright_python.sync_playwright import Axe
+except ImportError:  # the accessibility rules are checked where it is installed
+    Axe = None
 
 
 @pytest.fixture(scope="module")
@@ -169,7 +180,7 @@ def _build(p, name="Costruisci"):
 
 def _adjust(context, p):
     with context.expect_page() as other:
-        p.get_by_role("button", name="Regola").click()
+        p.locator("#tuneBtn").click()  # "Regola" (by its name it would also be "Tutte le regolazioni")
     q = other.value
     q.wait_for_load_state("load")
     return q
@@ -185,9 +196,11 @@ def _small(p):
 def test_one_page_with_the_few_things_that_matter(context, app_url):
     p = _open(context, app_url)
     assert not p.locator("#cmdSection").is_visible()
-    assert [t.split(" ")[0] for t in _tabs(p)] == ["Mappa", "Dettagliata", "Braille", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
+    assert [t.split(" ")[0] for t in _tabs(p)] == ["Italiano", "English",  # "Interface language" (8 December 2026)
+                                                   "Mappa", "Dettagliata", "Braille", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
     words = p.evaluate("() => document.body.innerText.trim().split(/\\s+/).length")
-    assert words < 36, p.evaluate("() => document.body.innerText")  # it was 94; three sample maps since 5 December 2026
+    assert words < 40, p.evaluate("() => document.body.innerText")  # it was 94; three sample maps since 5 December 2026,
+    # "Lingua dell'interfaccia: Italiano English" since 8 December 2026
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
     assert p.evaluate("() => buildOptions().preset") == "detailed" and p.evaluate("() => mode") == "fixed"
     assert p.locator("#resultBox").is_hidden() and p.locator("#preview").is_hidden()
@@ -259,8 +272,8 @@ def test_build_preview_adjust_and_update(context, app_url):
     q = _adjust(context, p)
     assert q.locator("h1").text_content() == "Regola"
     names = _tabs(q)
-    assert names[:2] == ["Ugello (mm)", "Strato (mm)"]  # the printer first (5 December 2026)
-    names = names[2:]
+    assert names[:4] == ["Italiano", "English", "Ugello (mm)", "Strato (mm)"]  # the interface's language (8 December
+    names = names[4:]  # 2026), then the printer (5 December 2026)
     first_pattern = next(i for i, n in enumerate(names) if n.startswith("Regola motivo e bordo: "))
     fields, patterns = names[:first_pattern], names[first_pattern:names.index("Aggiorna")]
     assert all(", altezza in millimetri" in n or n.endswith((", texture", ", forma")) for n in fields)
@@ -419,3 +432,183 @@ def test_text_can_be_read_in_dark_mode(browser, app_url):
     q = _adjust(context, p)
     assert q.locator("a:visible").count() == 0  # the link that was dark blue on black is gone
     context.close()
+
+
+def _ui_lang(app_url, code):
+    """Back to an interface language, whatever a test did: the server remembers it for the whole app."""
+    url = urlparse(app_url)
+    req = Request(f"{url.scheme}://{url.netloc}/api/ui_lang?{url.query}", data=json.dumps({"lang": code}).encode(),
+                  headers={"Content-Type": "application/json"})
+    with urlopen(req, timeout=30) as r:
+        r.read()
+
+
+def test_the_interface_language_changes_every_page_never_the_plate(context, app_url):
+    """ "a toggle for switching italiano to english of all the interface"; "Only the interface" (8 December 2026)."""
+    p = _open(context, app_url)
+    try:
+        p.click("#more > summary")
+        p.fill("#plateName", "Prova lingua")  # typed, not built yet: it stays
+        assert p.locator("#lang").input_value() == "it"
+        w = _all_settings(context, p)
+        w.fill("#search", "key_gap")
+        gap = w.get_by_label("key_gap_mm", exact=True)
+        gap.fill("0,15")  # not saved yet: it stays
+        gap.press("Tab")
+        switch = p.get_by_role("group", name="Lingua dell'interfaccia")
+        assert switch.get_by_role("button", name="Italiano").get_attribute("aria-pressed") == "true"
+        english = switch.get_by_role("button", name="English")
+        assert english.get_attribute("aria-pressed") == "false" and english.get_attribute("lang") == "en"
+        english.focus()
+        with p.expect_navigation(), w.expect_navigation():  # every open page follows
+            p.keyboard.press("Enter")
+        p.wait_for_function("() => document.getElementById('page').complete")
+        w.wait_for_load_state("load")
+        assert p.locator("h1").text_content() == "Tactile map" == p.title()
+        assert p.evaluate("() => document.documentElement.lang") == "en"
+        assert p.evaluate("() => [document.activeElement.textContent, document.activeElement.getAttribute('aria-pressed')]") == [
+            "English", "true"]  # the focus is back where it was, on the language now in use
+        assert p.locator("#plateName").input_value() == "Prova lingua" and p.locator("#more").get_attribute("open") is not None
+        assert p.locator("#lang").input_value() == "it" and p.evaluate("() => buildOptions().lang") == "it"  # the plate's: Italian
+        assert w.locator("h1").text_content() == "All settings" == w.title()
+        assert gap.input_value() == "0.15" and w.locator("#pending").text_content() == "To save: 1."
+        assert w.locator("#search").input_value() == "key_gap" and gap.is_visible()
+        if Axe:
+            for page in (p, w):
+                found = Axe().run(page).response["violations"]
+                assert not found, [(v["id"], v["nodes"][0]["target"]) for v in found]
+
+        with p.expect_navigation(), w.expect_navigation():  # from the window, back to Italian
+            w.get_by_role("button", name="Italiano").click()
+        p.wait_for_function("() => document.getElementById('page').complete")
+        w.wait_for_load_state("load")
+        assert p.locator("h1").text_content() == "Mappa tattile" and w.locator("h1").text_content() == "Tutte le regolazioni"
+        assert gap.input_value() == "0,15" and p.locator("#plateName").input_value() == "Prova lingua"
+    finally:
+        _ui_lang(app_url, "it")
+
+
+@pytest.mark.slow
+def test_adjust_speaks_the_interface_language_the_plate_keeps_its_own(context, app_url):
+    p = _open(context, app_url)
+    try:
+        p.get_by_label("Dettagliata").check()
+        p.click("#more > summary")
+        _small(p)
+        _build(p)
+        q = _adjust(context, p)
+        layers = "() => [...document.querySelectorAll('#quickRows > span:not(.head)')].map(s => s.textContent)"
+        italian = q.evaluate(layers)
+        assert "edificio" in italian
+        with q.expect_navigation(), p.expect_navigation():
+            q.get_by_role("button", name="English").click()
+        q.wait_for_load_state("load")
+        p.wait_for_function("() => document.getElementById('page').complete")
+        assert q.locator("h1").text_content() == "Adjust" and q.evaluate("() => document.documentElement.lang") == "en"
+        english = q.evaluate(layers)  # the layers by their names in English, the plate's legend still Italian
+        assert "building" in english and len(english) == len(italian) and not set(english) & {"edificio", "strada"}
+        assert q.get_by_label("building, height in millimetres").is_visible()
+        assert p.evaluate("() => built") == q.evaluate("() => APP.job") and p.locator("#resultBox").is_visible()
+        assert p.locator("#lang").input_value() == "it"
+        if Axe:
+            found = Axe().run(q).response["violations"]
+            assert not found, [(v["id"], v["nodes"][0]["target"]) for v in found]
+        p.get_by_role("button", name="Build").click()  # a build now: its progress in English, the plate in Italian
+        p.wait_for_function(r"() => /^Step \d/.test(document.getElementById('buildProgress').textContent)", timeout=60_000)
+        p.wait_for_selector("#resultBox:not([hidden])", timeout=180_000)
+        assert p.evaluate("() => buildOptions().lang") == "it"
+    finally:
+        _ui_lang(app_url, "it")
+
+
+def _all_settings(context, p):
+    with context.expect_page() as other:
+        p.get_by_role("button", name="Tutte le regolazioni").click()
+    w = other.value
+    w.wait_for_load_state("load")
+    return w
+
+
+def test_every_setting_in_a_window_of_its_own(context, app_url):
+    p = _open(context, app_url)  # "dall'interfaccia sarebbe top aprire una finestra con tutti tutti i settings" (7 December 2026)
+    p.get_by_label("Dettagliata").check()  # the map may remember the other plate
+    p.click("#more > summary")
+    w = _all_settings(context, p)
+    assert w.locator("h1").text_content() == "Tutte le regolazioni" == w.title()
+    assert w.locator("#sub").text_content().endswith("tavoletta dettagliata")
+    names = _tabs(w)  # the groups closed: a few stops
+    assert names[:4] == ["Italiano", "English", "Cerca", "Solo quelle cambiate"]
+    assert names[-3:] == ["Salva per questa mappa", "Salva come file", "Chiudi"]
+    groups = names[4:-3]
+    assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[2] == "Pezzi e chiavette (14)"
+    assert groups[3] == "Riquadro delle informazioni (5)" and len(groups) == 20
+    assert w.locator("#count").text_content().startswith("Regolazioni: ") and w.locator("h2").count() == 21
+
+    w.fill("#search", "chiavett")  # a word: only the settings that say it, their groups open
+    shown = w.evaluate("() => ENTRIES.filter(e => !e.row.hidden).map(e => e.key)")
+    assert shown and all(k.startswith("pieces.") for k in shown)
+    w.wait_for_function("() => document.getElementById('found').textContent.startsWith('Trovate: ')")
+    gap = w.get_by_label("key_gap_mm", exact=True)
+    assert gap.is_visible() and gap.input_value() == "0,1"  # written the Italian way
+    where = w.locator("#send").bounding_box()
+    gap.fill("0,15")  # typed with a comma: 0.15
+    gap.press("Tab")
+    assert abs(w.locator("#send").bounding_box()["y"] - where["y"]) < 2  # "To save: 1" does not move the button clicked
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.key_gap_mm').now") == 0.15
+    describe = "id => document.getElementById(id).getAttribute('aria-describedby').split(' ').map(x => document.getElementById(x).innerText).join(' ')"
+    said = w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')")
+    assert "chiavetta è più piccola" in said and "Di partenza: 0,1 · cambiata" in said
+    assert "Pezzi e chiavette (14; cambiate: 1)" in w.locator("#groups").inner_text()
+    assert w.locator("#pending").text_content() == "Da salvare: 1."
+    w.fill("#search", "")
+    w.check("#onlyChanged")  # only what is changed: here, and by the slow tests before this one (page 2 saved them)
+    shown = w.evaluate("() => ENTRIES.filter(e => !e.row.hidden).map(e => e.key)")
+    assert shown == w.evaluate("() => ENTRIES.filter(isChanged).map(e => e.key)") and "pieces.key_gap_mm" in shown
+    w.get_by_role("button", name="Riporta al valore di partenza: key_gap_mm, 0,1").click()  # the visible words first (axe)
+    assert gap.input_value() == "0,1" and w.evaluate("() => document.activeElement.id") == gap.get_attribute("id")
+    assert w.locator("#pending").text_content() == "" and w.locator("#found").text_content() != "x"
+    gap.fill("boh")  # not a number: said, and not used
+    gap.press("Enter")
+    assert gap.get_attribute("aria-invalid") == "true" and "Scrivi un numero" in w.locator(".setting .warn:not(:empty)").inner_text()
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.key_gap_mm').now") == 0.1
+    w.uncheck("#onlyChanged")
+    language = w.get_by_label("language", exact=True)  # page 1 chooses it: shown, not changed here
+    assert language.is_disabled() and "Si sceglie nella pagina della mappa" in w.evaluate(f"() => ({describe})('{language.get_attribute('id')}')")
+    if Axe:
+        w.evaluate("() => GROUPS.forEach(g => show(g, true))")  # every field
+        found = Axe().run(w).response["violations"]
+        assert not found, [(v["id"], v["nodes"][0]["target"]) for v in found]
+
+
+@pytest.mark.slow
+def test_all_settings_build_again_and_adjust_keeps_them(context, app_url):
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    _small(p)
+    _build(p)
+    q = _adjust(context, p)
+    w = _all_settings(context, q)  # from page 2, for the plate built
+    assert w.get_by_role("button", name="Ricostruisci").is_visible()
+    w.fill("#search", "chiavett")
+    w.get_by_label("keys_per_cut", exact=True).fill("3")
+    first = p.evaluate("() => built")
+    w.get_by_role("button", name="Ricostruisci").click()
+    w.wait_for_function("j => DATA.job !== j || document.getElementById('status').textContent.startsWith('Non')",
+                        arg=first, timeout=180_000)
+    assert w.evaluate("() => DATA.job") != first, w.locator("#status").text_content()
+    w.wait_for_function("() => document.getElementById('status').textContent.startsWith('Fatto')")
+    q.wait_for_function("j => APP.job !== j", arg=first, timeout=60_000)  # page 2 shows the new plate
+    q.wait_for_load_state("load")
+    p.wait_for_function("j => built !== j", arg=first)  # page 1 too
+    assert p.evaluate("() => built") == q.evaluate("() => APP.job") == w.evaluate("() => DATA.job")
+    assert w.get_by_label("keys_per_cut", exact=True).input_value() == "3"
+    # "Update" in page 2 does not take it away.
+    second = q.evaluate("() => APP.job")
+    q.get_by_role("button", name="Aggiorna").click()
+    q.wait_for_function("j => APP.job !== j", arg=second, timeout=180_000)
+    q.wait_for_load_state("load")
+    new = q.evaluate("() => APP.job")
+    q.get_by_role("button", name="Tutte le regolazioni").click()  # the same window, now for the new plate
+    w.wait_for_url(lambda u: new in u)
+    w.wait_for_load_state("load")
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.keys_per_cut').value") == 3

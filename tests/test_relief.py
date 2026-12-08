@@ -103,7 +103,8 @@ def test_relief_on_a_flat_map_says_why_it_is_not_shown(tmp_path):
                            validate=False, overrides=("relief.enabled=true",)))
     assert r["relief"]["levels"] == 0 and r["relief"]["note"]
     assert r["stl"]["genus"] == 0 and r["stl"]["open_edges"] == 0
-    assert "PENDENZE" in (tmp_path / "description.txt").read_text(encoding="utf-8")
+    assert "PENDENZE" in (tmp_path / "build_notes.txt").read_text(encoding="utf-8")  # why, for whoever builds it
+    assert "PENDENZE" not in (tmp_path / "description.txt").read_text(encoding="utf-8")  # nothing to feel: not said (7 December 2026)
 
 
 # Smooth slopes (relief.shape = "smooth"): a model 100 x 60 mm, water at the bottom, contour

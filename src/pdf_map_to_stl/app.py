@@ -7,8 +7,13 @@
 * **Page 2, the plate** (``tuner_template.html``): the 3D view, heights and textures of
   each layer, "Update", the test tile, "Export" to a folder chosen in Windows' own
   window, and "Back to the area".
+* **All settings** (``allsettings.py``, ``/regolazioni``): a window with every setting, opened
+  from both pages, for this map and this plate.
 
-Each map remembers its area, its details and its settings (``app.memory_dir``). The
+Each map remembers its area, its details and its settings (``app.memory_dir``): page 2 and
+"All settings" add theirs to the same settings, key by key (``allsettings.merge_settings``).
+"Interface language", at the top of each page, changes the words of every page and message
+(``AppState.ui_lang``, remembered for the whole app), never the plate's language. The
 server answers only this computer (127.0.0.1) and only requests carrying the secret code
 it put in the address it opened. Settings are in ``[app]`` (docs/SETTINGS.md).
 """
@@ -35,16 +40,23 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import pymupdf
 
-from . import i18n
-from .config import AppRules, load_config
+from . import allsettings, i18n
+from .config import AppRules, load_config, parse_override
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
-from .pipeline import BuildOptions, build
+from .pipeline import CROP_FILES, KEY_FILES, BuildOptions, build
 
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
 # What Export puts at the top of the chosen folder; everything else goes in "details".
-EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt")
+EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt", *CROP_FILES, *KEY_FILES)
+
+
+def export_top(name: str) -> bool:
+    """A file Export puts at the top: the plate, its halves or its pieces (model_1.stl,
+    model_A1.stl...) and the keys that join them, the legend, the description and the picture of
+    the chosen part of the map."""
+    return name in EXPORT_TOP or bool(re.fullmatch(r"(model|legend)_\w+\.stl", name))
 
 
 @dataclass
@@ -61,6 +73,7 @@ class Job:
     error: str = ""
     readable: bool = True  # false: too much of the map is of unknown colours, the plate would be wrong
     unknown: int = 0  # kinds of symbols the program does not know (page "Adjust" asks what they are)
+    pieces: dict | None = None  # the plate in pieces that fit the printer's bed: {"n", "rows", "columns"}
 
 
 class AppState:
@@ -78,6 +91,32 @@ class AppState:
         self.lock = threading.Lock()
         self.pages: dict[str, dict] = {}  # map id -> picker data (the page picture is slow to draw)
         self.page_counts: dict[tuple, int] = {}  # (path, modified) -> number of pages
+
+    # ------------------------------------------------------------ the interface's language
+    def ui_lang(self) -> str:
+        """The language of the pages and of the messages: the one chosen at the top of a page
+        (remembered for the whole app), else ``app.interface_language``, else the one the app started
+        in. Never the plate's: that is "Language of the model" on page 1 (``output.language``)."""
+        for code in (self.memory("__app__").get("ui_lang"), self.rules.interface_language, self.lang):
+            if code in i18n.languages():
+                return code
+        return i18n.DEFAULT
+
+    def t(self, key: str, **values) -> str:
+        """A message in the interface's language (a build changes the current language to the plate's)."""
+        return i18n.text_in(self.ui_lang(), key, **values)
+
+    def switch(self, code: str) -> dict:
+        """What the switch at the top of each page shows: the languages, each by its own name (Italian
+        first, then the others), and the one in use."""
+        order = sorted(i18n.languages(), key=lambda c: (c != i18n.DEFAULT, c))
+        return {"lang": code, "label": i18n.text_in(code, "app.interface_language"),
+                "names": {c: i18n.catalogue(c)["meta.name"] for c in order}}
+
+    def texts(self, section: str, code: str) -> dict[str, str]:
+        """The texts of a page (``[pick]``, ``[tuner]``) in a language, with English where it has none."""
+        cat = {**i18n.catalogue(i18n.FALLBACK), **i18n.catalogue(code)}
+        return {k.removeprefix(f"{section}."): v for k, v in cat.items() if k.startswith(f"{section}.")}
 
     # ------------------------------------------------------------ maps
     def folders(self) -> list[Path]:
@@ -112,12 +151,12 @@ class AppState:
         """The PDF of a map id, only inside the map folders."""
         p = (self.root / map_id).resolve()
         if p.suffix.lower() != ".pdf" or not p.is_file() or not any(p.parent == f for f in self.folders()):
-            raise LookupError(i18n.t("app.no_map"))
+            raise LookupError(self.t("app.no_map"))
         return p
 
     def add_pdf(self, name: str, data: bytes) -> str:
         if not data.startswith(b"%PDF"):
-            raise ValueError(i18n.t("app.not_pdf"))
+            raise ValueError(self.t("app.not_pdf"))
         folder = self.folders()[0]
         folder.mkdir(parents=True, exist_ok=True)
         # Letters, figures, spaces, - . and , stay: a name may carry its scale and middle
@@ -153,7 +192,7 @@ class AppState:
         pdf = self.map_path(map_id)
         with self.lock:
             if self.running is not None:
-                raise RuntimeError(i18n.t("app.busy"))
+                raise RuntimeError(self.t("app.busy"))
             stamp = time.strftime("%Y%m%d-%H%M%S")
             jid = f"{stamp}-{secrets.token_hex(3)}"
             out = self.root / self.rules.work_dir / pdf.stem.replace(" ", "_") / f"{stamp}-{kind}"
@@ -173,8 +212,10 @@ class AppState:
                 path.write_text(job.settings, encoding="utf-8")
                 settings += (str(path),)
             report = build(build_options(pdf, job.options, job.out, settings, job.region, self.rules.validate),
-                           progress=job.lines.append)
+                           progress=job.lines.append, progress_lang=self.ui_lang)  # lines in the interface's language
             job.unknown, job.readable = report["unknown_symbols"], report["readable"]
+            cut = report.get("pieces")
+            job.pieces = {"n": len(cut["files"]), "rows": cut["rows"], "columns": cut["columns"]} if cut else None
             job.state = "done"
         except Exception as e:  # noqa: BLE001 - any failure is shown on the page; details stay in the terminal
             job.error = str(e) or type(e).__name__
@@ -206,30 +247,50 @@ class AppState:
         mem = self.memory(map_id)
         text = mem.get("settings_of", {}).get(preset, mem.get("settings", "") if preset == "detailed" else "")
         if text and mem.get("design_of", {}).get(preset) != self.design(preset):
-            known = re.search(r"^\[recognition\]\n(?:.*\n?)*", text, re.MULTILINE)
+            known = re.search(r"^\[recognition\]\n(?:(?!\[).*\n?)*", text, re.MULTILINE)  # up to the next section
             return known.group(0) if known and "class" in known.group(0) else ""
         return text
 
+    def save_settings(self, map_id: str, preset: str, text: str) -> None:
+        """The settings of this map and this plate, from page 2 or "All settings", with the design they belong to."""
+        mem = self.memory(map_id)
+        self.remember(map_id, settings_of={**mem.get("settings_of", {}), preset: text},
+                      design_of={**mem.get("design_of", {}), preset: self.design(preset)})
+
+    def page_one(self, job: Job) -> dict:
+        """What page 1 chose for this build, as settings (key -> value): "All settings" shows them."""
+        o = build_options(self.map_path(job.map), job.options, job.out)
+        out = {".".join(path): value for path, value in map(parse_override, o.overrides)}
+        if o.title is not None:
+            out["output.title"] = o.title
+        if o.map_scale:
+            out["output.map_scale"] = o.map_scale
+        if o.width_mm:
+            out["output.width_mm"] = o.width_mm
+        return out
+
+    def settings_header(self) -> str:
+        return i18n.catalogue(self.ui_lang()).get("allsettings.toml_header", "")
+
     def job(self, jid: str) -> Job:
         if jid not in self.jobs:
-            raise LookupError(i18n.t("app.no_job"))
+            raise LookupError(self.t("app.no_job"))
         return self.jobs[jid]
 
     def export(self, job: Job, folder: str | None) -> str | None:
         """Copy a finished build into a new folder inside ``folder`` (asked with Windows'
         own window if not given). Returns the new folder, or None if none was chosen."""
         if not job.readable:
-            raise ValueError(i18n.t("app.unreadable"))
-        folder = folder or ask_folder(i18n.t("app.dialog_title"))
+            raise ValueError(self.t("app.unreadable"))
+        folder = folder or ask_folder(self.t("app.dialog_title"))
         if not folder:
             return None
         name = name_parts(Path(job.map).stem)[0] + (" tessera" if job.kind == "tile" else "")
-        dest = Path(folder) / i18n.t("app.export_folder", name=name, date=time.strftime("%Y-%m-%d %H.%M"))
-        details = dest / i18n.t("app.export_details")
+        dest = Path(folder) / self.t("app.export_folder", name=name, date=time.strftime("%Y-%m-%d %H.%M"))
+        details = dest / self.t("app.export_details")
         details.mkdir(parents=True, exist_ok=True)
         for item in job.out.iterdir():
-            top = item.name in EXPORT_TOP or item.name in ("model_1.stl", "model_2.stl")  # a plate cut in two halves
-            target = (dest if top else details) / item.name
+            target = (dest if export_top(item.name) else details) / item.name
             if item.is_dir():
                 shutil.copytree(item, target, dirs_exist_ok=True)
             else:
@@ -261,6 +322,9 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
             overrides.append(f"relief.step_mm={float(o['slope_step']):g}")
     if o.get("writing") in LETTERS_SHOW:
         overrides.append(f"letters.show={o['writing']}")
+    if o.get("bed"):  # the printer's bed: a larger plate comes out in pieces that fit it
+        w, d = (float(v) for v in o["bed"])
+        overrides.append(f"size.bed_mm=[{w:g}, {d:g}]")
     plate = tuple(float(v) for v in o["plate"]) if o.get("mode") == "fixed" and o.get("plate") else None
     crop = tuple(float(v) for v in o["crop"]) if o.get("crop") else None
     return BuildOptions(
@@ -322,8 +386,15 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self) -> bytes:
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_UPLOAD_BYTES:
-            raise ValueError(i18n.t("app.bad_request"))
+            raise ValueError(self.state.t("app.bad_request"))
         return self.rfile.read(n)
+
+    def _file_header(self, preset: str, data: dict) -> str:
+        """The first lines of the settings: for the file of a simple plate, how to use it."""
+        header = self.state.settings_header()
+        if not data.get("save") and preset == "simple":
+            header += "\n" + i18n.catalogue(self.state.ui_lang()).get("allsettings.file_simple", "")
+        return header
 
     def _page_url(self, job: Job) -> str:
         return f"/tavoletta?job={job.id}&t={self.state.token}"
@@ -340,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 maps = st.maps()
                 if not maps:
-                    self._html(f"<!doctype html><meta charset=utf-8><p>{i18n.t('app.no_maps')}</p>")
+                    self._html(f"<!doctype html><meta charset=utf-8><p>{st.t('app.no_maps')}</p>")
                     return
                 last = st.memory("__app__").get("last_map")
                 first = last if any(m["id"] == last for m in maps) else maps[0]["id"]
@@ -353,22 +424,40 @@ class Handler(BaseHTTPRequestHandler):
                 if map_id not in st.pages:
                     st.pages[map_id] = picker_data(pdf)
                 st.remember("__app__", last_map=map_id)
-                app = {"token": st.token, "maps": st.maps(), "map": map_id,
+                # The page's words in the interface's language; "Language of the model" starts from the
+                # language the app started in (output.language), whatever the interface's (plate_lang).
+                ui = st.ui_lang()
+                page = {**st.pages[map_id], "lang": ui, "plate_lang": st.lang, "text": st.texts("pick", ui)}
+                app = {"token": st.token, "maps": st.maps(), "map": map_id, "ui": st.switch(ui),
                        "memory": st.memory(map_id).get("state"), "north_deg": st.north_deg,
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
                        "start_preset": st.rules.start_preset, "start_writing": st.start_writing,
-                       "version": i18n.version_text(),
+                       "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"),
                        "map_centre": name_parts(pdf.stem)[2] if st.rules.centre_from_name else None}
-                self._html(picker_html(st.pages[map_id], app))
+                self._html(picker_html(page, app))
+            elif url.path == "/regolazioni":  # "All settings": from page 2 (job=) or page 1 (map=, preset=)
+                jid = (q.get("job") or [""])[0]
+                if jid:
+                    job = st.job(jid)
+                    map_id, preset, chosen = job.map, preset_of(job.options), st.page_one(job)
+                else:
+                    map_id = unquote((q.get("map") or [""])[0])
+                    st.map_path(map_id)
+                    preset, chosen = preset_of({"preset": (q.get("preset") or [""])[0]}), None
+                ui = st.ui_lang()
+                data = allsettings.page_data(ui, preset, st.saved_settings(map_id, preset), chosen)
+                data.update(token=st.token, job=jid or None, map=map_id, name=name_parts(Path(map_id).stem)[0], ui=st.switch(ui))
+                self._html(allsettings.page_html(data))
             elif url.path == "/tavoletta":
                 job = st.job((q.get("job") or [""])[0])
                 html = (job.out / "tuner.html").read_text(encoding="utf-8")
-                app = {"token": st.token, "job": job.id}
+                ui = st.ui_lang()  # the page's words: those of the interface, not the plate's (tuner.py, "words")
+                app = {"token": st.token, "job": job.id, "lang": ui, "text": st.texts("tuner", ui), "ui": st.switch(ui)}
                 self._html(html.replace("/*__APP_DATA__*/null", json.dumps(app)))
             elif url.path == "/api/job":
                 job = st.job((q.get("id") or [""])[0])
                 self._json({"state": job.state, "lines": job.lines, "error": job.error, "page": self._page_url(job),
-                            "unknown": job.unknown, "readable": job.readable})
+                            "unknown": job.unknown, "readable": job.readable, "pieces": job.pieces})
             elif url.path == "/api/preview":
                 job = st.job((q.get("job") or [""])[0])
                 self._send(200, (job.out / "relief_preview.png").read_bytes(), "image/png")
@@ -396,16 +485,40 @@ class Handler(BaseHTTPRequestHandler):
                 map_id = data["map"]
                 job = st.start("build", map_id, data["options"], st.saved_settings(map_id, preset_of(data["options"])))
                 st.remember(map_id, state=data.get("state"), options=data["options"])
-            elif url.path == "/api/rebuild":
+                if data["options"].get("bed"):  # the printer's bed is the same for every map: the last one used
+                    st.remember("__app__", bed=data["options"]["bed"])
+            elif url.path == "/api/rebuild":  # page 2's settings, over those "All settings" changed
                 base = st.job(data["job"])
-                saved = st.memory(base.map).get("settings_of", {})
                 which = preset_of(base.options)
-                st.remember(base.map, settings_of={**saved, which: data.get("toml", "")},
-                            design_of={**st.memory(base.map).get("design_of", {}), which: st.design(which)})
-                job = st.start("build", base.map, base.options, data.get("toml", ""))
+                text = allsettings.merge_settings(st.saved_settings(base.map, which), data.get("toml", ""), st.settings_header())
+                st.save_settings(base.map, which, text)
+                job = st.start("build", base.map, base.options, text)
             elif url.path == "/api/tile":
                 base = st.job(data["job"])
-                job = st.start("tile", base.map, base.options, data.get("toml", ""), tuple(data["region"]))
+                text = allsettings.merge_settings(st.saved_settings(base.map, preset_of(base.options)), data.get("toml", ""),
+                                                  st.settings_header())
+                job = st.start("tile", base.map, base.options, text, tuple(data["region"]))
+            elif url.path == "/api/settings":  # "All settings": save the changes (and build again), or only the file
+                base = st.job(data["job"]) if data.get("job") else None
+                map_id = base.map if base else data["map"]
+                which = preset_of(base.options if base else data)
+                st.map_path(map_id)
+                text = allsettings.apply_changes(st.saved_settings(map_id, which), data.get("changes") or {},
+                                                 data.get("reset") or [], which, st.ui_lang(), self._file_header(which, data))
+                if not data.get("save"):
+                    self._json({"toml": text})
+                    return
+                st.save_settings(map_id, which, text)
+                if not (data.get("build") and base):
+                    self._json({"saved": True})
+                    return
+                job = st.start("build", map_id, base.options, text)
+            elif url.path == "/api/ui_lang":  # "Interface language" at the top of a page: for the whole app
+                if data.get("lang") not in i18n.languages():
+                    raise ValueError(st.t("app.bad_request"))
+                st.remember("__app__", ui_lang=data["lang"])
+                self._json({"lang": data["lang"]})
+                return
             elif url.path == "/api/export":
                 job = st.job(data["job"])
                 self._json({"folder": st.export(job, data.get("folder"))})
@@ -415,13 +528,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json({"job": job.id})
         except (KeyError, TypeError, json.JSONDecodeError):
-            self._json({"error": i18n.t("app.bad_request")}, 400)
+            self._json({"error": st.t("app.bad_request")}, 400)
         except LookupError as e:
             self._json({"error": str(e)}, 404)
         except RuntimeError as e:
             self._json({"error": str(e)}, 409)
         except ValueError as e:
-            self._json({"error": str(e) or i18n.t("app.bad_request")}, 400)
+            self._json({"error": str(e) or st.t("app.bad_request")}, 400)
 
 
 def make_server(lang: str | None = None, port: int = 0, root: Path | None = None,

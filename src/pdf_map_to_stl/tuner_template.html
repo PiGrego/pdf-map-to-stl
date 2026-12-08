@@ -91,6 +91,10 @@
   .quick { display: grid; grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.4fr); gap: 8px 10px; align-items: center; margin: 12px 0; }
   .quick .head { color: var(--muted); font-size: 14px; } .quick select { grid-column: auto; width: 100%; }
   .app #view { order: -1; } #other { margin-top: 16px; } #other > summary { cursor: pointer; padding: 4px 0; }
+  /* "Interface language", at the top: the one in use is the coloured button. */
+  .uilang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; margin: 4px 0 8px; }
+  .uilang button { padding: 3px 10px; }
+  .uilang button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
@@ -116,6 +120,7 @@
 
   <main id="controls" tabindex="-1">
     <h1 data-t="heading"></h1>
+    <div id="uiLang" class="uilang" role="group" aria-labelledby="uiLangLabel" hidden><span id="uiLangLabel"></span></div>
     <p class="sub" id="source"></p>
     <p class="hint" id="intro" data-t="intro"></p>
     <div id="appSave" hidden>
@@ -131,6 +136,7 @@
       <div class="buttons" id="quickButtons"></div>
     </div>
     <details id="other" hidden><summary data-t="app_other"></summary><div id="otherBox"></div></details>
+    <div class="buttons" id="allBox" hidden><button type="button" id="allSettings" data-t="app_all_settings"></button></div>
 
     <div id="symbolsBox" hidden>
       <h2 id="symbolsTitle"></h2>
@@ -238,6 +244,25 @@
 // ============================================================== form (no dependencies)
 const MODEL = /*__MODEL_DATA__*/null;
 const APP = /*__APP_DATA__*/null;  // set when the page is the second page of the app (app.py)
+// In the app the page speaks the interface's language ("Interface language" at the top), whatever the
+// plate's: its texts from the server (APP.text); the layers' names, the textures in words, the tactile
+// check and the symbols to ask about from MODEL.words (tuner.py), written in every language.
+if (APP && APP.lang) {
+  const W = (MODEL.words || {})[APP.lang];
+  if (W) {
+    for (const c of MODEL.classes) {
+      c.label = W.labels[c.class] ?? c.label;
+      if (c.merge_into) c.merge_label = W.labels[c.merge_into] ?? c.merge_label;
+      c.texture_text = W.textures[c.class] ?? c.texture_text;
+    }
+    for (const t of MODEL.texture_library) t.text = W.library[t.name] ?? t.text;
+    for (const o of MODEL.class_options) o.label = W.options[o.class] ?? o.label;
+    MODEL.symbols.forEach((s, i) => { s.label = W.labels[s.class] ?? s.label; s.words = W.symbols[i] ?? s.words; });
+    Object.assign(MODEL, { check_lines: W.check_lines, config: W.config, text: W.text });
+  }
+  MODEL.lang = APP.lang;
+  if (APP.text) MODEL.text = APP.text;
+}
 // Texts in the page's language (locales/<lang>.toml, section [tuner]).
 const T = (key, values = {}) => (MODEL.text[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 document.documentElement.lang = MODEL.lang;
@@ -770,19 +795,82 @@ async function exportJob(job, status) {
     status.textContent = r.folder ? T("app_exported", { folder: r.folder }) : T("app_export_cancelled");
   } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
 }
-let tileJob = null;
-async function appTile(region) {
+let tileJob = null, tileRegion = null, running = null;  // the test tile built; a build this page follows
+async function appTile(region, started = null) {  // started: a tile already building (before a change of language)
   const status = $("tileStatus");
   $("appTileExport").hidden = true;
   view("showTile", region);
   status.textContent = T("app_tile_building");
   try {
-    const { job } = await api("/api/tile", { job: APP.job, region, toml: toml() });
+    const job = started || (await api("/api/tile", { job: APP.job, region, toml: toml() })).job;
+    running = { kind: "tile", job, region };
     await follow(job);
-    tileJob = job;
+    [tileJob, tileRegion] = [job, region];
     status.textContent = T("app_tile_ready", { w: fmt(region[2] - region[0]), h: fmt(region[3] - region[1]) });
     $("appTileExport").hidden = false;
   } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
+  running = null;
+}
+async function rebuilding(start) {  // "Update": the plate built again, then this page shows it and tells the first
+  const status = $("appStatus");
+  $("appRebuild").disabled = true;
+  status.textContent = T("app_rebuilding");
+  try {
+    const job = await start();
+    running = { kind: "rebuild", job };
+    const done = await follow(job);
+    new BroadcastChannel("pdf-map-to-stl").postMessage({ from: APP.job, job });
+    location.href = done.page + (done.page.includes("?") ? "&" : "?") + "updated=1";
+  } catch (e) { running = null; status.textContent = T("app_failed", { text: e.message }); $("appRebuild").disabled = false; }
+}
+// "Interface language", at the top of each page of the app: the words of every page and message, never the
+// plate's language. The server remembers it; every open page reloads in it, and keep() first saves what this
+// page would lose (its fields are in localStorage already). The page that changed it gets the focus back on it.
+function languageSwitch(ui, keep, say) {
+  const box = $("uiLang"), channel = new BroadcastChannel("pdf-map-to-stl");
+  const reload = () => { keep(); const u = new URL(location.href); u.searchParams.delete("updated"); location.replace(u); };
+  $("uiLangLabel").textContent = ui.label;
+  for (const [code, name] of Object.entries(ui.names)) {
+    const b = Object.assign(document.createElement("button"), { type: "button", lang: code, textContent: name });
+    b.setAttribute("aria-pressed", String(code === ui.lang));
+    b.addEventListener("click", async () => {
+      if (code === ui.lang) return;
+      try { await api("/api/ui_lang", { lang: code }); } catch (e) { say(e.message); return; }
+      channel.postMessage({ by: "lang", lang: code });
+      try { sessionStorage.setItem("pdf-map-to-stl:ui-focus", "1"); } catch (e) { /* the focus starts from the top */ }
+      reload();
+    });
+    box.append(b);
+  }
+  box.hidden = false;
+  channel.addEventListener("message", e => { if (e.data.by === "lang" && e.data.lang !== ui.lang) reload(); });
+  try {
+    if (sessionStorage.getItem("pdf-map-to-stl:ui-focus")) box.querySelector("[aria-pressed=true]").focus();
+    sessionStorage.removeItem("pdf-map-to-stl:ui-focus");
+  } catch (e) { /* not kept */ }
+}
+const KEPT = "pdf-map-to-stl:tuner:" + (APP && APP.job);
+const TILE_FIELDS = ["tileX0", "tileY0", "tileX1", "tileY1"];
+function keepPage() {  // before a change of language: the tile, the sections open, a build going on
+  try {
+    sessionStorage.setItem(KEPT, JSON.stringify({ tile: TILE_FIELDS.map(id => $(id).value), tileJob, tileRegion, running,
+      open: [...document.querySelectorAll("details[open]")].map(d => d.id).filter(Boolean) }));
+  } catch (e) { /* not kept */ }
+}
+function restorePage() {
+  let k = null;
+  try { k = JSON.parse(sessionStorage.getItem(KEPT)); sessionStorage.removeItem(KEPT); } catch (e) { return; }
+  if (!k) return;
+  TILE_FIELDS.forEach((id, i) => { $(id).value = k.tile[i] ?? ""; });
+  for (const id of k.open) if ($(id)) $(id).open = true;
+  if (k.running && k.running.kind === "rebuild") rebuilding(async () => k.running.job);
+  else if (k.running) appTile(k.running.region, k.running.job);
+  else if (k.tileJob) {
+    [tileJob, tileRegion] = [k.tileJob, k.tileRegion];
+    $("appTileExport").hidden = false;
+    $("tileStatus").textContent = T("app_tile_ready", { w: fmt(tileRegion[2] - tileRegion[0]), h: fmt(tileRegion[3] - tileRegion[1]) });
+  }
+  if (k.tileRegion || k.running) addEventListener("load", () => view("showTile", (k.running || {}).region || k.tileRegion));
 }
 if (APP) {
   $("appSave").hidden = false;
@@ -794,14 +882,7 @@ if (APP) {
   $("appRebuild").addEventListener("click", async () => {
     const status = $("appStatus"), bad = badPatterns();
     if (bad.length) { status.textContent = T("bad_pattern", { label: bad.join(", ") }); return; }
-    $("appRebuild").disabled = true;
-    status.textContent = T("app_rebuilding");
-    try {
-      const { job } = await api("/api/rebuild", { job: APP.job, toml: toml() });
-      const done = await follow(job);
-      new BroadcastChannel("pdf-map-to-stl").postMessage({ from: APP.job, job });
-      location.href = done.page + (done.page.includes("?") ? "&" : "?") + "updated=1";
-    } catch (e) { status.textContent = T("app_failed", { text: e.message }); $("appRebuild").disabled = false; }
+    rebuilding(async () => (await api("/api/rebuild", { job: APP.job, toml: toml() })).job);
   });
   // The map's page updates itself; this window is closed with a button (it was opened by "Adjust").
   $("appClose").addEventListener("click", () => {
@@ -812,12 +893,19 @@ if (APP) {
   if (new URLSearchParams(location.search).has("updated"))  // after the reload, so that it is read out
     setTimeout(() => { $("appStatus").textContent = T("app_updated"); }, 600);
   $("appTileExport").addEventListener("click", () => exportJob(tileJob, $("tileStatus")));
+  $("allSettings").addEventListener("click", () => window.open(`/regolazioni?job=${encodeURIComponent(APP.job)}&t=${APP.token}`,
+                                                               "regolazioni"));
+  // "All settings" built the plate again: this page shows the new one.
+  new BroadcastChannel("pdf-map-to-stl").addEventListener("message", e => {
+    if (e.data.by === "all" && e.data.from === APP.job)
+      location.href = `/tavoletta?job=${encodeURIComponent(e.data.job)}&t=${APP.token}&updated=1`;
+  });
 }
 
 function quickForm() {  // the app: only height and texture of what is on the plate; the same fields, moved
   document.body.classList.add("app");
   $("quickRows").before($("printerTitle"), $("printerBox"));  // nozzle and layer at the top (5 December 2026)
-  const main = $("controls"), rest = [...main.children].filter(e => e.tagName !== "H1" && !["quick", "other"].includes(e.id));
+  const main = $("controls"), rest = [...main.children].filter(e => e.tagName !== "H1" && !["uiLang", "quick", "other", "allBox"].includes(e.id));
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
   $("quickRows").innerHTML = ["app_layer", "app_mm", "texture"].map(k => `<span class="head" aria-hidden="true">${esc(T(k))}</span>`).join("");
   for (const c of [...CLASSES].filter(x => x.on_model && x.enabled).sort((a, b) => a.height_mm - b.height_mm)) {
@@ -846,13 +934,18 @@ function quickForm() {  // the app: only height and texture of what is on the pl
   const unknown = MODEL.symbols.some(s => s.state === "unknown");
   for (const e of rest) if (e.id !== "appSave" && !(e.id === "symbolsBox" && unknown)) $("otherBox").append(e);
   if (unknown) $("quick").before($("symbolsBox"));
-  main.append($("other"));
+  main.append($("other"), $("allBox"));
+  $("allBox").hidden = false;  // every setting, in a window of its own (/regolazioni)
   $("app").append($("view"));  // the picture after the fields, also for the Tab key
   document.querySelector(".skip").hidden = $("appSave").hidden = $("hud").hidden = true;
 }
 buildForm();
 changed(true);
-if (APP) quickForm();
+if (APP) {
+  quickForm();
+  restorePage();
+  languageSwitch(APP.ui, keepPage, t => { $("appStatus").textContent = t; });
+}
 // A "?" that explains the control before it. The text opens with the mouse over it, with
 // the keyboard on it, or with a click or Enter (then it stays); Esc closes it. The control
 // is described by the text, so a screen reader reads it there too.
