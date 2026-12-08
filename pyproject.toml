@@ -33,7 +33,7 @@ version = { attr = "pdf_map_to_stl.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-pdf_map_to_stl = ["*.html", "locales/*.toml"]
+pdf_map_to_stl = ["*.html", "locales/*.toml", "locales/settings/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

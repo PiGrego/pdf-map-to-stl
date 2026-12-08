@@ -18,7 +18,8 @@ page are drawing artefacts and are not counted.
 When the map scale is known (``--map-scale``, or read from the page: "1:5000"), the
 tactile scale is rounded to a round number (1:900, 1:1000); otherwise the width is
 rounded up to 10 mm. The plate is kept between ``size.min_mm`` and ``size.max_mm`` on its
-longer side. A plate wider than ``size.bed_mm`` does not fit the printer bed in one piece.
+longer side. A plate larger than the printer's bed (``size.bed_mm``, less ``pieces.margin_mm`` on each
+side) does not fit it in one piece: it comes out in pieces (pieces.py).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from shapely.ops import unary_union
 from .compose import MapModel
 from .config import Config
 from .geometry import polygons
+from .pieces import fits, usable_bed
 from .scene import PT_TO_MM
 
 ROUND_SCALES = (100, 150, 200, 250, 300, 400, 500, 600, 700, 750, 800, 900, 1000,
@@ -120,14 +122,17 @@ def suggest_size(m: MapModel, cfg: Config) -> SizeSuggestion:
     elif longest < s.min_mm:
         k = min(s.min_mm / page_w, (s.min_mm - margins) / page_h)  # the longer side reaches min_mm
         limited = "min"
-    # The largest size that fits the printer bed in one piece (a round scale, if known).
-    bed = min(s.bed_mm / page_w, (s.bed_mm - margins) / page_h)
+    # The largest size that fits the printer bed in one piece, as it is or turned (a round scale, if known).
+    uw, ud = usable_bed(cfg)
+    bed = max(min(uw / page_w, (ud - margins) / page_h), min(ud / page_w, (uw - margins) / page_h))
     if cfg.map_scale:
         bed = cfg.map_scale / min([r for r in ROUND_SCALES if r >= cfg.map_scale / bed], default=cfg.map_scale / bed)
 
     def share(e: float) -> float:
         return float(np.mean(need <= e * (1 + 1e-9))) if len(need) else 1.0
 
+    if cfg.wants_box(page_w * k):  # the title and the north in a box on the map (info.layout): no margins
+        margins = 0.0
     return SizeSuggestion(page_w * k, page_h * k, page_h * k + margins, k,
                           cfg.map_scale / k if cfg.map_scale else 0.0, needed, len(need), share(k), limited,
                           bed, share(bed))
@@ -159,10 +164,11 @@ def describe_size(sg: SizeSuggestion, cfg: Config, used_width_mm: float, source:
         lines.append(t("size.built_suggested") if source == "suggested"
                      else t("size.built_at", w=num(used_width_mm, ".0f"), source=source))
     plate_h = used_width_mm / sg.width_mm * sg.height_mm + (sg.plate_height_mm - sg.height_mm)
-    if max(used_width_mm, plate_h) > s.bed_mm:
+    if not fits(used_width_mm, plate_h, usable_bed(cfg)):
         page_w = sg.width_mm / sg.enlarge
         bed_w = page_w * sg.bed_enlarge
         option = f"--scale {cfg.map_scale / sg.bed_enlarge:.0f}" if cfg.map_scale else f"--width {math.floor(bed_w)}"
-        lines.append(t("size.bed", bed=num(s.bed_mm), option=option, w=num(bed_w, ".0f"),
-                       share=num(100 * sg.bed_share, ".0f")))
+        bw, bd = s.bed
+        lines.append(t("size.bed" if cfg.pieces.enabled else "size.bed_whole", bed=num(bw) if bw == bd else f"{num(bw)} × {num(bd)}",
+                       margin=num(cfg.pieces.margin_mm), option=option, w=num(bed_w, ".0f"), share=num(100 * sg.bed_share, ".0f")))
     return lines

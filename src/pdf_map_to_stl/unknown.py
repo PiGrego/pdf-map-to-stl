@@ -45,7 +45,8 @@ def symbol_key(p) -> dict:
     return key
 
 
-def _words(key: dict, rgb: tuple[int, int, int]) -> str:
+def symbol_words(key: dict, rgb: tuple[int, int, int]) -> str:
+    """What a kind of symbol looks like, in the current language: "area, colour green"."""
     n = i18n.num
     what = {"fill": lambda: i18n.t("unknown.fill"), "stroke": lambda: i18n.t("unknown.stroke", w=n(key["width_mm"])),
             "dots": lambda: i18n.t("unknown.dots", d=n(key["dot_mm"]), p=n(key["pitch_mm"]))}[key["kind"]]()
@@ -93,7 +94,7 @@ def unknown_symbols(m: MapModel, cfg: Config, pdf: Path, page_number: int = 0) -
             area = sum(c.prim.geom.area for c in items) * PT_TO_MM**2
             label = cfg.classes[items[0].source].legend_label
             out.append({"key": dict(key), "state": state, "class": items[0].source, "label": label, "count": len(items),
-                        "area_mm2": round(area, 1), "words": _words(dict(key), example.rgb), "colour": hex_rgb(example.rgb),
+                        "area_mm2": round(area, 1), "words": symbol_words(dict(key), example.rgb), "colour": hex_rgb(example.rgb),
                         "image": _picture(page, example.geom)})
     return sorted(out, key=lambda s: -s["area_mm2"])
 

@@ -141,8 +141,14 @@ A tactile map can be printed from 100 mm to 1000 mm across; the right size depen
 the map's detail. By default every build uses the **suggested size**: the one at which
 90 % of the map's passages are at least 3 mm wide and its raised parts at least 1 mm,
 rounded to a round tactile scale. The map scale is read from the page ("Scala 1: 5000")
-or given with `--map-scale`. When the plate is larger than the printer bed, the build
-also says which `--scale` fits the bed and how much detail that keeps.
+or given with `--map-scale`. When the plate is larger than the printer's bed (`size.bed_mm`,
+256 mm; 180 for an A1 mini), it comes out in **pieces** that fit it, `model_A1.stl`,
+`model_A2.stl`… (rows A, B… from the top, columns 1, 2… from the left; each name cut under
+its piece, and butterfly keys printed apart, `chiavette.stl`, that fit into pockets under the
+cuts and hold the pieces together), and the build also says which `--scale` fits the bed in one piece and how much
+detail that keeps. Every build also writes a picture of the chosen part of the map
+(`ritaglio.png`, or `crop.png` in English) with the cuts of the pieces; see `[pieces]` in
+[docs/SETTINGS.md](docs/SETTINGS.md).
 
 ```
 pdf-map-to-stl size "maps\my map.pdf" --crop 70,190,120,227     the suggestion only, in seconds
@@ -180,7 +186,9 @@ on your computer.
 
 **Language.** Everything a reader touches or hears (the Braille on the plates, the
 legend, `description.txt`) and every page and message is in Italian by default, or in
-English with `--lang en` (`output.language`). Braille follows the code of the language:
+English with `--lang en` (`output.language`). In the app, **Interface language** at the top of
+each page changes the words of every page (Italiano or English) and never the plate's language,
+which is **Language of the model** under Other options. Braille follows the code of the language:
 Italian Braille has its own accented letters and punctuation. The texts are in
 `src/pdf_map_to_stl/locales/`: copy `en.toml` to add a language.
 
@@ -208,6 +216,12 @@ page then shows and saves the new one. Under **Other**: pattern and border of ea
 **Join to…** (a layer becomes part of another, for example walls joined to private areas), a
 test tile to try by touch. If the map has symbols the program does not know, the window shows
 each with a picture and asks what it is; the map remembers it.
+
+**All settings** (at the end of **Adjust**, and in **Other options** on the first page) opens a
+window with every setting of the program, its starting value and what it does, in Italian or in
+English: search for a word, change what you need, **Rebuild**. Changed settings are marked, each
+can be put back to its starting value, and they are kept for that map and that plate only, together
+with those of **Adjust**. **Save as a file** gives them as a `settings.toml` for the terminal way.
 
 If the colours of most of the area are unknown, the plate would be wrong (a river shown as green):
 the page says so and saves nothing until **Adjust** has been told what they are.

@@ -27,6 +27,7 @@ import math
 import re
 import struct
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path
@@ -44,7 +45,7 @@ from shapely.ops import unary_union
 
 from . import braille, i18n, letters
 from .compose import MapModel
-from .config import GROOVES, Config, PrintRules, Texture
+from .config import CORNERS, GROOVES, Config, PrintRules, Texture
 from .generalize import generalize
 from .geo import GeoPoint, pins, qr_link, qr_matrix
 from .geometry import areal, polygons
@@ -137,6 +138,7 @@ class TactileModel:
     letters: list[str] = field(default_factory=list)  # what is also, or only, written in raised letters
     surface: Surface | None = None  # smooth slopes (relief.shape = "smooth"): the ground's height at every point
     printer: PrintRules | None = None  # [print]: domes cut flat, heights in layers (None: as before 5 December 2026)
+    info_box: dict = field(default_factory=dict)  # the box of the information (info.layout): corner, x_mm, y_mm, w_mm, h_mm
 
     def tactile_layers(self) -> list[Layer]:
         """Terrain and object layers (the map's content, without textures and Braille)."""
@@ -402,6 +404,75 @@ def letter_coordinates(text: str, point: int, room_mm: float, spec: letters.Lett
     return [line for part in (head + " ".join(words[:2]), " ".join(words[2:])) for line in letters.wrap(part, room_mm, spec)]
 
 
+BOX_MIN_MM = 60.0  # info.box_width_mm = 0: the narrowest box tried...
+BOX_STEP_MM = 5.0  # ...then this much wider each time, up to half the map's width
+
+
+@dataclass
+class InfoBox:
+    """The information in a box in a corner of the map (``info.layout``; 8 December 2026: "occupasse un
+    riquadro, perchè sennò nelle mappe grandi sprechiamo un sacco di spazio"): the two bands of
+    ``margins``, laid out ``width`` mm wide, the top one (title, north, scale bar) over the bottom one
+    (coordinates, QR code)."""
+
+    margins: Margins
+    width: float
+
+    @property
+    def height(self) -> float:
+        return self.margins.top + self.margins.bottom
+
+
+def info_box(cfg: Config, w: float, h: float, title: str | None, geo: tuple[GeoPoint, ...] = (),
+             region: tuple[float, float, float, float] | None = None,
+             metres_per_mm: float | None = None) -> InfoBox | None:
+    """The box of a map ``w`` by ``h`` mm, or None: the information goes in strips above and below the
+    map (``margins``), as on test tiles. A box where ``Config.wants_box`` asks for one, something goes
+    in it and it is at most half the map high. Its width (``info.box_width_mm = 0``): of the widths up
+    to half the map's, the one whose box has the same scale bar as the strip would, the title on at
+    most ``info.box_title_lines`` lines, and the least area; the first two give way only where no width
+    has them. One north symbol only: the box is one place."""
+    if region is not None or not cfg.wants_box(w):
+        return None
+    c = replace(cfg, features=replace(cfg.features, second_north_symbol=False))
+    if cfg.info.box_width_mm > 0:
+        widths = [float(cfg.info.box_width_mm)] if cfg.info.box_width_mm <= w + 1e-6 else []
+    else:
+        widths = [float(v) for v in np.arange(BOX_MIN_MM, w / 2 + 1e-6, BOX_STEP_MM)]
+    strip_bar = margins(c, w, title, geo, None, metres_per_mm).bar
+    best, best_key = None, None
+    for bw in widths:
+        box_ = InfoBox(margins(c, bw, title, geo, None, metres_per_mm), bw)
+        if box_.height <= 0:
+            return None  # nothing to put in it: the map fills the plate
+        if box_.height > h / 2 + 1e-6:
+            continue
+        bar = box_.margins.bar
+        key = ((bar.metres if bar else 0) != (strip_bar.metres if strip_bar else 0),
+               max(0, len(box_.margins.title_lines or box_.margins.letter_lines) - cfg.info.box_title_lines),
+               round(box_.width * box_.height, 6))
+        if best_key is None or key < best_key:
+            best, best_key = box_, key
+    return best
+
+
+def box_corner(cfg: Config, w: float, h: float, ib: InfoBox,
+               points: list[tuple[float, float]] = ()) -> tuple[str, tuple[float, float, float, float]] | None:
+    """Where the box goes on a map ``w`` by ``h`` mm (mm from its bottom-left corner): in ``info.corner``,
+    else in the next corner where no position point (``points``, with their pins, the room kept round
+    them and the line of the box) would be under it; None if every corner has one."""
+    pr = cfg.position
+    reach = max(pr.pin_mm, 2 * pr.second_pin_mm) / 2 + pr.clear_mm + cfg.window_edge_mm
+    first = CORNERS.index(cfg.info.corner)
+    for corner in CORNERS[first:] + CORNERS[:first]:
+        x0 = 0.0 if corner.endswith("left") else w - ib.width
+        y0 = h - ib.height if corner.startswith("top") else 0.0
+        rect = (x0, y0, x0 + ib.width, y0 + ib.height)
+        if not any(box(*rect).intersects(Point(p).buffer(reach, 8)) for p in points):
+            return corner, rect
+    return None
+
+
 def build_layers(
     m: MapModel,
     cfg: Config,
@@ -414,7 +485,8 @@ def build_layers(
 
     Layout, following the tactile orienteering guidebook: the Braille title (and scale)
     at the top left, north symbols at the top-right and bottom-left corners, in margins
-    above and below the map. ``region`` (x0, y0, x1, y1 in map mm, origin bottom-left)
+    above and below the map; on a large plate (``info.layout``) all of it in a box in one
+    corner of the map instead, with one north symbol (``info_box``). ``region`` (x0, y0, x1, y1 in map mm, origin bottom-left)
     keeps only that rectangle, for a small test tile (no margins). ``title`` is the
     Braille title text ("" = none). ``geo`` are position points: pins on the map, and
     their coordinates in Braille in the bottom margin (geo.py).
@@ -431,6 +503,20 @@ def build_layers(
         frame = frame.intersection(box(*region))
         if frame.is_empty:
             raise ValueError(f"region {region} lies outside the {w:.1f} x {h:.1f} mm model")
+    x0, y0, x1, y1 = frame.bounds  # the plate's map part (a box cut out of it does not change it)
+    w, h = x1 - x0, y1 - y0
+    metres_per_mm = PT_TO_MM * cfg.map_scale / scale / 1000 if cfg.map_scale else None  # ground m per model mm
+
+    # The information in a box in a corner (info.layout): cut out of the map before anything is put on it.
+    ib, corner, box_rect = info_box(cfg, w, h, title, geo, region, metres_per_mm), "", None
+    if ib is not None:
+        points = [_to_model(Point(m.scene.page_point(p.x_mm, p.y_mm)), rect, scale).coords[0] for p in geo]
+        where = box_corner(cfg, w, h, ib, [(px - x0, py - y0) for px, py in points])
+        if where is None:  # a point in every corner: strips
+            ib = None
+        else:
+            corner, box_rect = where
+            frame = frame.difference(affinity.translate(box(*box_rect), x0, y0))
 
     layers = _map_layers(m, cfg, rect, scale, frame)
     layers, report = _generalize(layers, cfg)
@@ -447,25 +533,30 @@ def build_layers(
                 and cfg.classes[tc.same_as].role == "terrain"):
             joined_lines[tc.same_as].append(lyr.geom)
     layers = _steps_stop_at_walls(join_small(join_layers(layers, cfg), cfg), cfg)
-    x0, y0, x1, y1 = frame.bounds
-    w, h = x1 - x0, y1 - y0
     for layer in layers:
         _shift(layer, -x0, -y0)
 
     # Margins: top (title + north symbol), bottom (north symbol, coordinates). Not on test tiles.
+    # With a box, the same two bands one over the other in it, and no margins.
     spec = cfg.braille
-    metres_per_mm = PT_TO_MM * cfg.map_scale / scale / 1000 if cfg.map_scale else None  # ground m per model mm
-    mg = margins(cfg, w, title, geo, region, metres_per_mm)
-    north, lines, geo_lines, geo_x, top, bottom = mg.north, mg.title_lines, mg.geo_lines, mg.geo_x, mg.top, mg.bottom
+    mg = margins(cfg, w, title, geo, region, metres_per_mm) if ib is None else ib.margins
+    north, lines, geo_lines, geo_x = mg.north, mg.title_lines, mg.geo_lines, mg.geo_x
+    top, bottom = (mg.top, mg.bottom) if ib is None else (0.0, 0.0)
     for layer in layers:
         _shift(layer, 0, bottom)
     total_h = bottom + h + top
+    # Where the bands are drawn: ox, the left edge of both; band_w, their width; top_y, the top edge of the
+    # top one; low_y, the top edge of the bottom one, whose bottom edge is low_y - mg.bottom.
+    if ib is None:
+        ox, band_w, top_y, low_y = 0.0, w, total_h, bottom
+    else:
+        ox, band_w, top_y, low_y = box_rect[0], ib.width, box_rect[3], box_rect[1] + mg.bottom
     dots: list[tuple[float, float]] = []
-    let, raised_letters, y_title = cfg.letters, [], total_h - EDGE_PAD_MM - mg.line_h
+    let, raised_letters, y_title = cfg.letters, [], top_y - EDGE_PAD_MM - mg.line_h
     for i, line in enumerate(mg.letter_lines):
-        raised_letters.append(letters.shape(line, let, mg.letter_x, y_title - mg.letter_down - i * let.line_spacing_mm))
+        raised_letters.append(letters.shape(line, let, ox + mg.letter_x, y_title - mg.letter_down - i * let.line_spacing_mm))
     for i, line in enumerate(mg.geo_letters):
-        raised_letters.append(letters.shape(line, let, geo_x, bottom - EDGE_PAD_MM - i * let.line_spacing_mm))
+        raised_letters.append(letters.shape(line, let, ox + geo_x, low_y - EDGE_PAD_MM - i * let.line_spacing_mm))
 
     def write_label(text: str, x: float, yc: float) -> None:  # in Braille, or in letters if there is no Braille
         if let.braille:
@@ -474,9 +565,9 @@ def build_layers(
             raised_letters.append(letters.shape(text, let, x, yc + let.height_mm / 2))
 
     for i, line in enumerate(lines):
-        dots += braille.dot_centres(line, spec, EDGE_PAD_MM, total_h - EDGE_PAD_MM - mg.line_h - i * spec.line_spacing_mm)
+        dots += braille.dot_centres(line, spec, ox + EDGE_PAD_MM, y_title - i * spec.line_spacing_mm)
     for i, line in enumerate(geo_lines):
-        dots += braille.dot_centres(line, spec, geo_x, bottom - EDGE_PAD_MM - i * spec.line_spacing_mm)
+        dots += braille.dot_centres(line, spec, ox + geo_x, low_y - EDGE_PAD_MM - i * spec.line_spacing_mm)
 
     plate = box(0, 0, w, total_h)
     c = min(cfg.orientation_corner_mm, w / 3, total_h / 3)
@@ -590,9 +681,16 @@ def build_layers(
         # meets it, so the margin is not taken for a street (blind readers, 5 December 2026).
         # It reaches DRAPE_OVERLAP_MM into the map: the patterns the map's edge cuts would only touch
         # it, and a slicer that welds near points would find the file open there.
+        # With a box: along its sides that face the map, inside it.
         e, o = cfg.window_edge_mm, DRAPE_OVERLAP_MM
-        band = unary_union([b for b, on in ((box(0, bottom + h - o, w, bottom + h + e), mg.top > e),
-                                             (box(0, bottom - e, w, bottom + o), mg.bottom > e)) if on]).intersection(plate)
+        if ib is None:
+            band = unary_union([b for b, on in ((box(0, bottom + h - o, w, bottom + h + e), mg.top > e),
+                                                 (box(0, bottom - e, w, bottom + o), mg.bottom > e)) if on]).intersection(plate)
+        else:
+            bx0, by0, bx1, by1 = box_rect
+            inner = box(bx0 - 1 if bx0 <= 1e-6 else bx0 + e, by0 - 1 if by0 <= 1e-6 else by0 + e,
+                        bx1 + 1 if bx1 >= w - 1e-6 else bx1 - e, by1 + 1 if by1 >= total_h - 1e-6 else by1 - e)
+            band = box(bx0 - o, by0 - o, bx1 + o, by1 + o).difference(inner).intersection(plate)
         if not band.is_empty:
             layers.append(Layer("map edge", "edge", cfg.window_edge_height_mm, band))
     positions, pr = [], cfg.position
@@ -618,58 +716,62 @@ def build_layers(
                           "braille_lines": mg.geo_point_lines[i - 1] if mg.geo_point_lines else 0})
     layers = [lyr for lyr in layers if not lyr.geom.is_empty]
     if north:
-        style, right = cfg.features.north_style, w - EDGE_PAD_MM - c
+        # the right edge of the top band, short of the cut corner where it reaches the plate's top-right corner
+        corner_cut = c if ox + band_w >= w - 1e-6 and top_y >= total_h - 1e-6 else 0.0
+        style, right, y_top = cfg.features.north_style, ox + band_w - EDGE_PAD_MM - corner_cut, top_y - EDGE_PAD_MM
         if style == "line":
-            glyphs = [box(EDGE_PAD_MM, total_h - EDGE_PAD_MM - NORTH_LINE_MM, right, total_h - EDGE_PAD_MM)]
+            glyphs = [box(ox + EDGE_PAD_MM, y_top - NORTH_LINE_MM, right, y_top)]
         elif style == "arrow":
             x = right - _arrow_label_room(cfg) - ARROW_W_MM / 2
-            glyphs = [north_arrow(x, total_h - EDGE_PAD_MM)]
-            write_label(i18n.t("position.north_letter"), x + ARROW_W_MM / 2 + BAR_GAP_MM, total_h - EDGE_PAD_MM - ARROW_H_MM / 2)
+            glyphs = [north_arrow(x, y_top)]
+            write_label(i18n.t("position.north_letter"), x + ARROW_W_MM / 2 + BAR_GAP_MM, y_top - ARROW_H_MM / 2)
         elif style == "rose":  # an N in letters on the north tip ("con la N sulla punta", 6 December 2026)
             x, n_spec = right - ROSE_MM / 2, rose_letters(cfg)
-            raised_letters.append(letters.shape("N", n_spec, x - letters.width_mm("N", n_spec) / 2, total_h - EDGE_PAD_MM))
-            star, light = north_rose(x, total_h - EDGE_PAD_MM - cfg.features.rose_letter_mm - ROSE_LETTER_GAP_MM,
+            raised_letters.append(letters.shape("N", n_spec, x - letters.width_mm("N", n_spec) / 2, y_top))
+            star, light = north_rose(x, y_top - cfg.features.rose_letter_mm - ROSE_LETTER_GAP_MM,
                                      cfg.features.rose_points, cfg.printer.min_raised_mm, cfg.printer.min_ridge_mm)
             layers.append(Layer("north low", "north", cfg.features.rose_low_mm, star))  # the dark halves, lower
             glyphs = [light]
         else:
-            glyphs = [north_symbol(w - EDGE_PAD_MM - NORTH_W_MM / 2 - c, total_h - EDGE_PAD_MM)]
+            glyphs = [north_symbol(right - NORTH_W_MM / 2, y_top)]
         if mg.second_north:
-            glyphs.append(north_symbol(EDGE_PAD_MM + NORTH_W_MM / 2, bottom - EDGE_PAD_MM))
+            glyphs.append(north_symbol(ox + EDGE_PAD_MM + NORTH_W_MM / 2, low_y - EDGE_PAD_MM))
         layers.append(Layer("north", "north", cfg.north_height_mm, unary_union(glyphs)))
     qr_info = {}
     if mg.qr:
         q, pr = mg.qr, cfg.position
-        y_top = bottom - EDGE_PAD_MM - q["down"]
-        outer = box(q["x"], y_top - q["block"], q["x"] + q["block"], y_top)
+        y_top, qx = low_y - EDGE_PAD_MM - q["down"], ox + q["x"]
+        outer = box(qx, y_top - q["block"], qx + q["block"], y_top)
         layers.append(Layer("qr frame", "qr_frame", pr.qr_frame_height_mm, outer.difference(outer.buffer(-pr.qr_frame_mm))))
-        m = pr.qr_module_mm
-        x0 = q["x"] + pr.qr_frame_mm + pr.qr_quiet_modules * m
-        y0 = y_top - pr.qr_frame_mm - pr.qr_quiet_modules * m
-        dark = [box(x0 + c * m, y0 - (r + 1) * m, x0 + (c + 1) * m, y0 - r * m)
-                for r, row in enumerate(q["matrix"]) for c, v in enumerate(row) if v]
+        # (names of their own: x0, y0 and m are the map's, used again below for the slopes)
+        mod = pr.qr_module_mm
+        qx0 = qx + pr.qr_frame_mm + pr.qr_quiet_modules * mod
+        qy0 = y_top - pr.qr_frame_mm - pr.qr_quiet_modules * mod
+        dark = [box(qx0 + col * mod, qy0 - (r + 1) * mod, qx0 + (col + 1) * mod, qy0 - r * mod)
+                for r, row in enumerate(q["matrix"]) for col, v in enumerate(row) if v]
         n = len(q["matrix"])
-        corner = [box(x0 + c0 * m, y0 - (r0 + 7) * m, x0 + (c0 + 7) * m, y0 - r0 * m) for r0, c0 in ((0, 0), (0, n - 7), (n - 7, 0))]
-        corners = unary_union(dark).intersection(unary_union(corner))
+        finders = [box(qx0 + c0 * mod, qy0 - (r0 + 7) * mod, qx0 + (c0 + 7) * mod, qy0 - r0 * mod)
+                   for r0, c0 in ((0, 0), (0, n - 7), (n - 7, 0))]
+        corners = unary_union(dark).intersection(unary_union(finders))
         if pr.qr_corner_height_mm > pr.qr_height_mm and not corners.is_empty:  # the three corner squares higher
             layers.append(Layer("qr", "qr", pr.qr_height_mm, unary_union(dark).difference(corners)))
             layers.append(Layer("qr corners", "qr", pr.qr_corner_height_mm, corners))
         else:
             layers.append(Layer("qr", "qr", pr.qr_height_mm, unary_union(dark)))
-        write_label(q["label"], q["label_x"], y_top - _label_height(cfg) / 2)
+        write_label(q["label"], ox + q["label_x"], y_top - _label_height(cfg) / 2)
         if q["letters"]:
-            raised_letters.append(letters.shape(q["label"], let, q["label_x"], y_top - _label_height(cfg) - QR_LETTERS_GAP_MM))
-        qr_info = {"link": q["link"], "size_mm": round(q["side"], 1), "x_mm": round(q["x"], 1), "letters": q["letters"],
+            raised_letters.append(letters.shape(q["label"], let, ox + q["label_x"], y_top - _label_height(cfg) - QR_LETTERS_GAP_MM))
+        qr_info = {"link": q["link"], "size_mm": round(q["side"], 1), "x_mm": round(qx, 1), "letters": q["letters"],
                    "corners_higher": pr.qr_corner_height_mm > pr.qr_height_mm,
                    "y_mm": round(y_top - q["block"], 1), "modules": len(q["matrix"])}
     bar_info = {}
     if mg.bar:
-        y_top = total_h - mg.bar_y if mg.bar_where in ("top", "beside") else mg.bar_y
-        shape, label_dots = scale_bar_shapes(mg.bar, cfg, mg.bar_x, y_top)
+        y_top = top_y - mg.bar_y if mg.bar_where in ("top", "beside") else low_y - mg.bottom + mg.bar_y
+        shape, label_dots = scale_bar_shapes(mg.bar, cfg, ox + mg.bar_x, y_top)
         layers.append(Layer("scale bar", "scale_bar", cfg.scale_bar.height_mm, shape))
         dots += label_dots
         if not let.braille:
-            write_label(mg.bar.label, _bar_label_x(mg.bar, cfg, mg.bar_x), y_top - max(cfg.scale_bar.tick_mm, _label_height(cfg)) / 2)
+            write_label(mg.bar.label, _bar_label_x(mg.bar, cfg, ox + mg.bar_x), y_top - max(cfg.scale_bar.tick_mm, _label_height(cfg)) / 2)
         titled = lines or mg.letter_lines
         where = ("bottom_left" if mg.bar_where == "bottom" else "beside_title" if mg.bar_where == "beside"
                  else "under_coordinates" if mg.bar_where == "under_coordinates"
@@ -714,6 +816,8 @@ def build_layers(
         w, total_h, cfg.base_mm, scale, layers, plate, (0.0, bottom, w, bottom + h), dots, spec,
         " / ".join(lines) if let.braille else (title or ""), c, report.as_dict(), positions, terraces, bar_info, qr_info, textures,
         [*mg.letter_lines, *mg.geo_letters], surface, cfg.printer,
+        {"corner": corner, "x_mm": round(box_rect[0], 2), "y_mm": round(box_rect[1], 2), "w_mm": round(ib.width, 2),
+         "h_mm": round(ib.height, 2)} if ib is not None else {},
     )
 
 
@@ -1710,22 +1814,25 @@ def object_solid(geom: BaseGeometry, z0: float, z1: float, profile: str = "flat"
 DEFINITIONS = ((ROUND_STEP_MM, 1.0, 0.0), (0.2, 1.0, 0.0), (0.2, 1.0, 0.03), (0.2, 2.0, 0.06), (0.5, 3.0, 0.06))
 
 
-def solid_within(t: TactileModel, max_triangles: int) -> tuple[Manifold, dict]:
+def solid_within(t: TactileModel, max_triangles: int, measure: Callable[[Manifold], int] | None = None,
+                 files: int = 1) -> tuple[Manifold, dict]:
     """The model's solid with at most ``max_triangles`` triangles where it can be done (0 = no
     limit): as defined, then with the rounded edges of the patterns in fewer, taller steps
     (about one printed layer of 0.2 mm, then fewer) and a coarser smooth relief
-    (``DEFINITIONS``). Counted as written: ready to print (``printable_mesh``). The solid, and
+    (``DEFINITIONS``). Counted as written: ready to print (``printable_mesh``). A plate written
+    in ``files`` pieces (pieces.py) counts its largest piece (``measure``). The solid, and
     which definition it got."""
     for level, (step, times, simplify) in enumerate(DEFINITIONS):
         coarse = t if times == 1 or t.surface is None else replace(t, surface=replace(t.surface, mesh_mm=t.surface.mesh_mm * times))
         last = level == len(DEFINITIONS) - 1
         flat = flat_solid(coarse, step, simplify)
-        if coarse.surface is not None and max_triangles and not last and flat.simplify(MERGE_MM).num_tri() > max_triangles:
+        if (coarse.surface is not None and max_triangles and not last
+                and flat.simplify(MERGE_MM).num_tri() > max_triangles * files):
             # Smooth slopes only add triangles, so this definition cannot fit; and draping a model this large can need
             # more memory than the computer has (the whole Giardini Margherita, 6 December 2026: 22 million triangles).
             continue
         solid = printable_mesh(on_the_ground(flat, coarse))[0]
-        n = solid.num_tri()
+        n = measure(solid) if measure else solid.num_tri()
         if not max_triangles or n <= max_triangles or last:
             return solid, {"level": level, "round_step_mm": step, "relief_mesh_mm": coarse.surface.mesh_mm if coarse.surface else None,
                            "pattern_outline_mm": simplify, "triangles": n, "max_triangles": max_triangles}

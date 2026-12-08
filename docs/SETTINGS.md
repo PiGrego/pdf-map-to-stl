@@ -14,6 +14,17 @@ values for one build:
 | a settings file | `--settings my_settings.toml` | your own set of changes; only the values you want to change |
 | one value | `--set class.canopy.enabled=true` | trying one change |
 | the tuner | `tuner.html` → `settings.toml` | heights, switches, textures and shapes, with a 3D view |
+| the app | "Tutte le regolazioni" (All settings) | any setting below, for one map and one plate, with its starting value and what it does |
+
+In the app, the window **All settings** (`allsettings.py`) is made from this file: a setting added
+to `config/default.toml` shows up in it by itself. What it does is said in
+`src/pdf_map_to_stl/locales/settings/it.toml` and `en.toml`, one short text per key, the same for
+every class and every texture (a test checks every setting has one in each language). Its changes
+are saved with the map, key by key with those of page 2 ("Adjust"). Not there: the `[[symbol]]`
+rules and `recognition.known` (page 2, "Symbols"). Settings chosen on page 1 at every build (the
+language, the writing, the details, the slopes, the printer's bed, the name, the scale, the width)
+and those of the whole app (`[app]`, `position.north_deg`, `position.blank_share`) are shown
+but changed where they belong.
 
 They are applied in order: the config file, then each `--settings` (in the order given),
 then each `--set`. A later value wins. `--settings` and `--set` can be repeated.
@@ -73,8 +84,9 @@ How it is found, on the map as drawn (before any generalisation):
 4. The plate (map plus about 60 mm for the title and north symbols) is kept between
    `min_mm` and `max_mm` on its longer side. When the maximum decides, `build_notes.txt`
    says how big the map would need to be, and what share of the details survive.
-5. If the plate is larger than `bed_mm`, `build_notes.txt` also gives the `--scale` (or
-   `--width`) that fits the printer bed in one piece, and the share of details at that size.
+5. If the plate is larger than the printer's bed (`bed_mm`, less `pieces.margin_mm` on each
+   side), it comes out in pieces that fit it (`[pieces]`), and `build_notes.txt` also gives the
+   `--scale` (or `--width`) that fits the bed in one piece, and the share of details at that size.
 
 On the Navile sample: the 50 × 37 mm part used by the tests gets 1:900 (map 278 mm wide,
 90 % of 373 details), or 1:1000 to fit a 256 mm bed (88 %); the whole A4 page would need
@@ -86,7 +98,92 @@ about 1040 × 1470 mm at 1:1012, and is capped at 1000 mm (68 % of its details).
 | `max_mm` | `1000` | ...and at most this |
 | `detail_share` | `0.9` | share of passages and parts that must meet the tactile rules |
 | `ignore_below_mm` | `0.15` | details narrower than this on the PDF page are drawing artefacts, not counted |
-| `bed_mm` | `256` | printer bed; larger plates get a one-piece alternative, or print in tiles with `--region` |
+| `bed_mm` | `256` | the printer's bed in mm: one number for a square bed, or `[width, depth]` (Bambu Lab X1 and P1: 256; A1 mini: 180). A larger plate comes out in pieces that fit it (`[pieces]`). In the app: "Piatto della stampante", in "Altre opzioni", the same for every map (the last one used) |
+
+### `[pieces]`: a plate larger than the printer's bed, in pieces
+
+"Dare la dimensione dell'area che si vuole renderizzare 3D ma allo stesso tempo l'area di
+stampa (così da avere già i modelli divisi)" (7 December 2026). The plate is built whole, so
+the slopes, the patterns and the lines go on from one piece to the next; then it is cut
+straight across into rows and columns of **equal pieces**, each at most the bed less
+`margin_mm` on every side (256 → 246 mm), as few as the bed allows as it is or turned by a
+quarter. A cut that would cross the Braille, the raised letters, the north symbols, the
+scale bar, the QR code or a position pin moves up to `move_mm` to the nearest gap (half a
+millimetre from them), as long as every piece still fits; `build_notes.txt` says which cuts
+moved, and which could not.
+
+Pieces are named like the squares of a chessboard read from the top left: rows A, B, C…
+from the top, columns 1, 2, 3… from the left. The files are `model_A1.stl`,
+`model_A2.stl`…, each closed and each within `output.max_triangles` (so a plate in pieces
+keeps more detail than one file would); `parts/A1/`, `parts/A2/`… hold each piece's layers
+for a multi-colour print. A legend larger than the bed is cut the same way (`legend_A1.stl`…,
+its names starting with L). `description.txt` tells the reader in one line ("La tavoletta è
+in 4 pezzi da accostare: 2 righe da 2."); `build_notes.txt` has a PIECES section with the
+size of each piece; `relief_preview.png` and the picture of the chosen part of the map
+(`ritaglio.png` in Italian, `crop.png` in English) show the cuts and the names. Page 1 of
+the app says before building how many pieces a plate of known size makes, and draws the cuts
+on the map.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | `false`: one file, however big the plate |
+| `margin_mm` | `5` | kept free on each side of the bed: a piece is at most the bed minus twice this |
+| `move_mm` | `15` | how far a cut may move off Braille, letters or a symbol of the margins |
+| `label` | `true` | each piece's name cut into its underside, mirrored so it reads when the piece is turned over, in the middle of the piece (left out on a piece too small for it) |
+| `label_mm` | `8` | height of those letters |
+| `label_depth_mm` | `0.36` | how deep they are cut (a whole number of layers, `[print]`) |
+| `keys` | `true` | butterfly keys hold the pieces together (below); `false`: the pieces are only put side by side |
+| `keys_per_cut` | `2` | keys along each edge two pieces share, each in its own share of the edge, as near its middle as it can be |
+| `key_mm` | `16` | a key's length across the cut, half in each piece |
+| `key_width_mm` | `10` | its width at the two ends |
+| `key_waist_mm` | `6` | its width in the middle, on the cut: narrower, so it holds the pieces together (sides at about 14 degrees, as woodworkers' bow ties) |
+| `key_depth_mm` | `0.6` | how deep the pockets are cut from below (whole layers). No pocket where less than 0.4 mm of plate would be left over it (`model3d.MIN_FLOOR_MM`): under the water, cut 0.6 mm from the top of the 1.8 mm base, 0.6 are left |
+| `key_gap_mm` | `0.1` | the key is this much smaller than its pocket on every side, and this much thinner (rounded down to whole layers: 0.48 mm). Printed and tried on 7 December 2026: "0.1 va bene, la chiavetta forza un pochino" (a slightly forced fit). Raise it (0.15, 0.2) if the keys do not go in on another printer, lower it if they are loose |
+| `key_edge_mm` | `15` | no key's middle nearer than this to the corner of a piece |
+
+**Keys** ("il top sarebbe una feature negativa tra pezzi, e poi stampo la "chiavetta" che li
+collega"; "basterebbe un incavo di 0.6", Gregorio, 7 December 2026). Across each cut,
+`keys_per_cut` pockets shaped like a bow tie (a butterfly key, two dovetails joined at the
+narrow end) are cut into the underside of the plate, half in each piece, so the top stays as
+it is for the reader. A pocket is never under the Braille, the letters or a symbol of the
+margins (as the cuts), never on a piece's name, never within `key_edge_mm` of a piece's corner,
+and never where too little plate would be left over it; where a key cannot go, it is tried
+further along its share of the edge, and `build_notes.txt` says which edges have fewer keys.
+The keys are printed apart, all in one file (`chiavette.stl`, `keys.stl` in English), lying
+flat, one per pocket; `build_notes.txt` (PIECES) says how many and where each pocket is, and
+the pictures show them as small bow ties on the cuts. To put the pieces together, lay them
+face down, press a key into each pocket, then turn the plate over. The pocket's ceiling is
+printed as a bridge of at most 10 mm, which an FDM printer prints without supports. The
+parts in `parts/A1/`… have the same pockets, in the base. `description.txt` does not mention
+them. Sources: docs/FONTI.md.
+
+### `[info]`: the box of the information
+
+"Vorrei che la tavoletta delle informazioni nella mappa, che adesso occupa un'intera striscia,
+occupasse un riquadro, perchè sennò nelle mappe grandi sprechiamo un sacco di spazio" (8 December
+2026). The title, the north, the scale bar, the coordinates and the QR code go either in **strips**
+as wide as the plate, above and below the map, or in a **box** in one corner of the map: the title,
+the north and the scale bar at its top (as in the top strip), the coordinates and the QR code under
+them (as in the bottom strip), and the map on all the rest of the plate, beside and under the box.
+One north symbol only. A low line (`features.map_edge`, `output.window_edge_*`) runs inside the box
+along its sides that face the map. The guides group the title and the like in one place, usually
+the top left, and close a legend on the map with a line (docs/FONTI.md).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `layout` | `"auto"` | `"auto"`: a box on plates at least `box_from_mm` wide, strips on narrower ones (on a 170 mm plate a 14 cm box would leave a sliver of map); `"box"`: always a box where one fits; `"strip"`: always strips, as before |
+| `box_from_mm` | `250` | `"auto"`: a box from this plate width up |
+| `corner` | `"top_left"` | the corner tried first; if a position point (with its pin and the room kept round it) is under the box there, the next free one of `top_left`, `top_right`, `bottom_left`, `bottom_right`; none free: strips |
+| `box_width_mm` | `0` | 0: of the widths from 60 mm up to half the plate's, every 5 mm, the box with the same scale bar as the strips would have, the title on at most `box_title_lines` lines and, among those, the least area; or this width |
+| `box_title_lines` | `2` | the title on at most this many lines in the box (where no width allows it, on as few as fit) |
+
+A box is never more than half the map high: where it would be, strips. With the north as a line
+(`features.north_style = "line"`) always strips: the line runs along the whole north edge. A fixed
+plate (`--plate`, "Fixed size" on page 1) with a box shows the map on all of it. The cuts between
+pieces and their keys keep off the whole box, so it stays in one piece. `description.txt` says
+where the box is and what is in it, and where each thing is in it; `build_notes.txt` gives its
+size. On a 340 x 340 mm plate at 1:1000 with a position point the box is 140 x 77 mm: the strips
+took 340 x 77.
 
 The map scale comes from `--map-scale`, else `output.map_scale`, else the page itself
 ("Scala 1: 5000", "1:4 000"; `output.read_map_scale`). It sets the tactile scale in the
@@ -149,6 +246,7 @@ Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on th
 | `validate` | `true` | compare each build with the PDF; a few seconds more, and it warns about unusual maps |
 | `open_folder` | `true` | after Export, open the folder in the file explorer |
 | `centre_from_name` | `true` | a coordinate at the end of the PDF's name, as a web map copies it (`Navile 1-5000 44.53571, 11.34964.pdf`), fills in "Middle of the map" when the map has no remembered one: the coordinate that comes with the map travels in its name. The list of maps, the plate's title and the saved folder leave it out. `false` = the field starts empty |
+| `interface_language` | `""` | the language of the app's pages (the area page, "Adjust", "All settings") and of its messages, until one is chosen with "Interface language" at the top of a page: `"it"`, `"en"`, or `""` for the language the app starts in (`--lang`, else `output.language`). The choice made on a page is remembered for the whole app and every open page follows it. It never changes the plate's language ("Language of the model" on page 1, `output.language`: Braille, legend, description). The lines that say how far a build has gone are in the interface's language too; what a build itself writes (its errors, `build_notes.txt`) is in the plate's |
 
 The server answers only this computer (127.0.0.1), and only requests that carry the
 secret code of the address it opened.
@@ -188,7 +286,10 @@ with water (lakes, canals) are the lowest, and the ground rises at every contour
 away from them, except where a slope tick on the map says it falls. This fits a park or
 a hillside that slopes one way, with hills inside closed contours; a valley between two
 hills without slope ticks can come out upside down. Check `relief_levels.png` (darker =
-higher) and the SLOPES section of `description.txt`.
+higher) and the SLOPES section of `build_notes.txt`. The reader's `description.txt` only says how
+the ground rises and how high, in round numbers ("Il terreno sale piano a ogni curva di
+livello: 3 curve, fino a 11,5 mm sopra il punto più basso.", 7 December 2026: what a reader
+needs, without settings and file names).
 
 Contour lines that are interrupted, or end at the window's edge, are joined across the
 gap or to the edge; every join goes 0.02 mm past the line or edge it meets, so that the
@@ -535,10 +636,10 @@ A low result means something is wrong with the input, not with the map.
 | `map_scale` | `0` | scale of the printed map (or `--map-scale`); 0 = unknown |
 | `read_map_scale` | `true` | when the scale is unknown, read it from the page ("1:5000") |
 | `scale_from_name` | `true` | ...but first from the file name: `1-4000` is 1:4000 (a colon cannot be in a Windows file name), as in `Santa Viola 1-4000 44.504955, 11.298010.pdf`. The title and the list of maps leave it out. `false` = only `map_scale` and the page |
-| `legend_max_height_mm` | `200` | the legend plate wraps into columns above this height |
+| `legend_max_height_mm` | `200` | the legend plate wraps into columns above this height, and above the printer's bed less its margins (`size.bed_mm`, `pieces.margin_mm`: 170 on an A1 mini), so it is not cut in pieces (with `pieces.enabled = false`, only this height) |
 | `legend_min_area_mm2` | `9` | a ground class is in the legend only if a piece of it this large (3 x 3 mm) is on the plate: nothing in the legend that the reader cannot find |
 | `max_triangles` | `1000000` | the plate's STL has at most this many triangles, so the slicer opens it easily (5 December 2026). Above, the program tries coarser definitions, one after the other: the rounded edges of the patterns in steps of 0.2 mm (two for a 0.4 mm dot: what 0.2 mm layers print anyway) instead of 0.08; then the outlines of dots and ridges drawn with fewer corners (moving by at most 0.03 mm, then 0.06); then the smooth relief in larger triangles; then one step. With smooth slopes, a definition that has too many triangles already on a flat plate is skipped without bending it on the slopes (bending only adds triangles; on the whole Giardini Margherita it needed more memory than the computer had, 6 December 2026). `report.json` (`stl.definition`) says which one the plate got. `0` = no limit |
-| `split_over_max` | `true` | if even the coarsest definition has more triangles, the plate is cut in two halves across its longer side, `model_1.stl` and `model_2.stl` (left or bottom first), each closed; `build_notes.txt` says so and why. Opened together they make the whole plate; they are not tiles to print on their own. `false` = one file anyway |
+| `split_over_max` | `true` | if even the coarsest definition has more triangles, the plate is cut in two halves across its longer side, `model_1.stl` and `model_2.stl` (left or bottom first), each closed; `build_notes.txt` says so and why. Opened together they make the whole plate; they are not tiles to print on their own. `false` = one file anyway. A plate larger than the printer's bed comes out in pieces instead (`[pieces]`), each within `max_triangles` |
 
 Fixed layout, not settings: 5 mm margins, north symbols 7 × 20 mm, legend samples
 16 × 10 mm, legend frames 0.8 mm wide and 0.6 mm high.

@@ -7,21 +7,27 @@ text another language does not have yet. Each language also has its Braille code
 question mark.
 
 The language of a build is ``output.language`` (default "it"), or ``--lang`` on the
-command line. To add a language: copy ``locales/en.toml`` to ``locales/<code>.toml``,
-translate the texts (keep the ``{placeholders}``), add the class labels of the
+command line. Each thread has its own current language: in the app a build (the plate's
+language) and the server answering the pages (the interface's) run at the same time, and
+one must not change the other's words. A thread that has not chosen one uses the language
+chosen last in the main thread (``--lang``, the app's start). To add a language: copy ``locales/en.toml`` to ``locales/<code>.toml`` and
+``locales/settings/en.toml`` (what each setting does, for the app's window "All settings") to
+``locales/settings/<code>.toml``, translate the texts (keep the ``{placeholders}``), add the class labels of the
 legend in ``config/default.toml`` (``label = { en = "...", <code> = "..." }``) and, if
 its Braille code differs from English, its table in ``braille.py``.
 """
 
 from __future__ import annotations
 
+import threading
 import tomllib
 from functools import cache
 from importlib import resources
 
 FALLBACK = "en"
 DEFAULT = "it"
-_current = DEFAULT
+_main = DEFAULT  # the main thread's language: also that of the threads that have not chosen one
+_thread = threading.local()  # the language each other thread has chosen (a build, a request of the app)
 
 
 def _locales():
@@ -52,18 +58,22 @@ def catalogue(code: str) -> dict[str, str]:
 
 
 def set_language(code: str) -> None:
-    global _current
+    """The current language of this thread (and, from the main thread, of every thread that has not chosen one)."""
+    global _main
     if code not in languages():
         raise ValueError(f"unknown language {code!r}: available {', '.join(languages())} (output.language, --lang)")
-    _current = code
+    _thread.code = code
+    if threading.current_thread() is threading.main_thread():
+        _main = code
 
 
 def language() -> str:
-    return _current
+    """The current language of this thread."""
+    return getattr(_thread, "code", _main)
 
 
-def _text(key: str) -> str | None:
-    text = catalogue(_current).get(key)
+def _text(key: str, code: str) -> str | None:
+    text = catalogue(code).get(key)
     return catalogue(FALLBACK).get(key) if text is None else text
 
 
@@ -73,20 +83,28 @@ def t(key: str, **values) -> str:
     A text that depends on a count is a table with a form for one and a form for the
     other numbers, ``key = { one = "{n} parte", other = "{n} parti" }``; the value ``n``
     chooses the form."""
-    text = _text(key)
+    return text_in(language(), key, **values)
+
+
+def text_in(code: str, key: str, **values) -> str:
+    """The text ``key`` in the language ``code``, whatever the current one: the app's pages and
+    messages speak the interface's language (``app.interface_language``), a build the plate's."""
+    text = _text(key, code)
     if text is None and "n" in values:
-        text = _text(f"{key}.{'one' if values['n'] == 1 else 'other'}")
+        text = _text(f"{key}.{'one' if values['n'] == 1 else 'other'}", code)
     if text is None:
-        raise KeyError(f"no text {key!r} in locales/{_current}.toml or locales/{FALLBACK}.toml")
+        raise KeyError(f"no text {key!r} in locales/{code}.toml or locales/{FALLBACK}.toml")
     return text.format(**values) if values else text
 
 
-def version_text() -> str:
+def version_text(code: str | None = None) -> str:
     """"Versione del programma: 0.3.0, del 5 dicembre 2026.": which version made a plate, for
-    whoever reports a problem (the foot of the app's first page, build_notes.txt)."""
+    whoever reports a problem (the foot of the app's first page, build_notes.txt), in the
+    language ``code`` (the current one if not given)."""
     from . import __date__, __version__
+    code = code or language()
     year, month, day = (int(p) for p in __date__.split("-"))
-    return t("version.line", version=__version__, day=day, month=t(f"version.month_{month}"), year=year)
+    return text_in(code, "version.line", version=__version__, day=day, month=text_in(code, f"version.month_{month}"), year=year)
 
 
 def whole(n: int) -> str:

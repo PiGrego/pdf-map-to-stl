@@ -48,14 +48,16 @@ and a tactile legend, and checks what is still too fine. Pixels are used only to
    ▼
  tactile model (mm) ──▶ model.stl (one body)
    │
-   ├─ parts.py          parts/*.stl    (one STL per layer, aligned, non-overlapping)
+   ├─ pieces.py         model_A1.stl… (a plate larger than the printer's bed, cut into pieces that fit it)
+   │                    chiavette.stl / keys.stl (butterfly keys; their pockets under the cuts)
+   ├─ parts.py          parts/*.stl    (one STL per layer, aligned, non-overlapping; parts/A1/… for pieces)
    ├─ legend.py         legend.stl     (tactile key: samples + Braille labels)
    ├─ tactile_check.py  can it be read by touch? thin parts, gaps, height steps…
    ├─ describe.py       description.txt (for the reader: holding, legend, overview, where)
    │                    and build_notes.txt (automatic changes, check, files)
    ├─ config.py         settings_used.toml (every setting the build used)
    ├─ preview.py    relief_preview.png, legend_preview.png, tactile_check.png,
-   │                relief_levels.png (slopes)
+   │                relief_levels.png (slopes), ritaglio.png / crop.png (the chosen part of the map)
    ├─ tuner.py      tuner.html   (heights, switches, textures, shapes → settings.toml)
    ├─ report.py     symbols.csv, layers.svg, report.json
    └─ validate.py   classes.png, validation_errors.png (agreement with the rendered PDF)
@@ -66,9 +68,18 @@ from every symbol in a map (`build_legend_sample`); read it first. `cli.py` only
 arguments.
 `pick.py` is separate: it renders the page so the user can choose a crop. `app.py`
 serves both pages from a small local web server. Page 1 (`pick_template.html`) chooses
-the area and builds; page 2 (`tuner_template.html`) tunes, updates and exports. The same
+the area and builds; page 2 (`tuner_template.html`) tunes, updates and exports. A third
+window, "All settings" (`allsettings.py` + `allsettings_template.html`, route `/regolazioni`),
+shows every setting of the config for one map and plate, built from the config itself, and
+saves the changes key by key with those of page 2. "Interface language", at the top of the
+three, is the language of their words and of the server's messages (`AppState.ui_lang`,
+remembered in the app's memory as `ui_lang`; `app.interface_language`), never the plate's: page 1
+gets its texts at each request, page 2 its texts from the server and the rest of its words
+(layer names, textures, tactile check, symbols) from `words`, which `tuner.py` writes in every
+language. Changing it tells every open page (a `BroadcastChannel`), and each reloads, keeping
+what it would lose in `sessionStorage`. The same
 templates are the pages of the terminal way, without the app's buttons. `build` reports
-each step to a `progress` callback.
+each step to a `progress` callback, in the interface's language when the app asks for it.
 
 ## Modules
 
@@ -89,15 +100,17 @@ each step to a `progress` callback.
 | `letters.py` | text → raised capitals in mm, drawn as strokes (no font needed) | `shape`, `width_mm`, `wrap` |
 | `legend.py` | the tactile legend plate and its text | `build_legend`, `classes_in_map` |
 | `parts.py` | one STL per layer for slicers, with a README | `build_parts`, `write_parts` |
+| `pieces.py` | a plate larger than the printer's bed, cut into equal pieces that fit it, named A1, A2…, cuts kept off the Braille; butterfly keys across the cuts (pockets underneath, keys printed apart) | `plan`, `cut`, `label`, `carve`, `keys_solid` |
 | `tactile_check.py` | readability-by-touch checks | `check_model` |
 | `describe.py` | the reader's description and the operator's build notes | `describe`, `reader_text`, `notes_text`, `automatic_changes` |
 | `validate.py` | pixel check against the PDF | `validate` |
 | `preview.py`, `report.py` | images, CSV, SVG, JSON | |
 | `tuner.py` + `tuner_template.html` | interactive tuner: heights, switches, textures, shapes | `write_tuner` |
-| `i18n.py` + `locales/*.toml` | languages: every text (Braille labels, description, pages, messages) per language; `braille.BRAILLE_CODES` holds each language's Braille cells | `t`, `num`, `set_language` |
+| `i18n.py` + `locales/*.toml` | languages: every text (Braille labels, description, pages, messages) per language; `braille.BRAILLE_CODES` holds each language's Braille cells; the current language is each thread's own (a build in the app keeps the plate's while the server answers in the interface's) | `t`, `text_in`, `num`, `set_language` |
 | `pick.py` + `pick_template.html` | interactive area picker: rectangle, polygon or fixed-size plate | `write_picker`, `picker_data`, `picker_html` |
 | `unknown.py` | the symbols to ask about in page 2 (unrecognised, guessed, told), each with a picture from the map | `unknown_symbols`, `class_options` |
 | `app.py` | the program in the browser: a local server for the two pages, builds with progress, update, test tile, export, what each map remembers | `run_app`, `make_server`, `build_options` |
+| `allsettings.py` + `allsettings_template.html` + `locales/settings/*.toml` | the window "All settings": every setting with its starting value and what it does (one text per key and language), saved key by key | `page_data`, `apply_changes`, `merge_settings` |
 
 ## Key decisions
 

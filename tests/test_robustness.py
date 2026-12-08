@@ -61,7 +61,9 @@ def test_a_build_is_closed_valid_and_the_same_again_from_its_settings(tmp_path):
     # closed, also once an STL reader merges nearby corners (at 1:1000 the base once had 4 edges shared by 4 faces);
     # valid and agreeing with the PDF; and built again from its settings_used.toml, the same files: so a build is the
     # same every time, and the settings it saves give it back.
-    a = build(BuildOptions(NAVILE, crop_mm=CROP_MM, map_scale=5000, scale=1000, out=tmp_path / "a"))
+    # One whole plate: at 1:1000 it is 313 mm, larger than the bed, and since 0.6.0 it would come out in pieces.
+    a = build(BuildOptions(NAVILE, crop_mm=CROP_MM, map_scale=5000, scale=1000, out=tmp_path / "a",
+                           overrides=("pieces.enabled=false",)))
     files = [a["stl"], a["legend_stl"], *a["parts"], *a["legend_parts"]]
     assert all(f["open_edges"] == 0 for f in files), [f.get("file") for f in files if f["open_edges"]]
     for f in sorted((tmp_path / "a" / "parts").glob("*.stl")) + [tmp_path / "a" / "model.stl"]:

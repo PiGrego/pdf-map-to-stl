@@ -200,8 +200,13 @@ def _run(a: argparse.Namespace) -> None:
     m, c = r["model"], r["tactile_check"]
     for line in r["size"]["lines"]:
         print(line)
-    print(tr("cli.model_written", path=out / "model.stl", w=num(m["width_mm"], ".0f"), h=num(m["height_mm"], ".0f"),
+    files = r["stl"]["files"]
+    print(tr("cli.model_written", path=out / files[0], w=num(m["width_mm"], ".0f"), h=num(m["height_mm"], ".0f"),
              top=num(c["total_height_mm"])))
+    if r.get("pieces"):
+        print(tr("cli.pieces_written", n=len(files), first=files[0], last=files[-1], path=out))
+    if r.get("keys"):
+        print(tr("cli.keys_written", n=r["keys"]["count"], path=out / r["keys"]["file"]))
     for p in r["positions"]:
         pins = tr("cli.one_pin") if p["pins"] == 1 else tr("cli.n_pins", n=p["pins"])
         print(tr("cli.position", point=p["point"], pins=pins, text=p["text"]))

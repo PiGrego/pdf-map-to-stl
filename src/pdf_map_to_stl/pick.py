@@ -75,8 +75,14 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         # for "Fixed size": from the file name ("1-4000"), else printed on the page, else typed
         "image_only": image_only(pdf, page_number),  # a picture of a map: the page says so at once
         "relief_step_mm": cfg.relief.step_mm,  # slopes: the height at each contour line the page starts from
+        "bed_mm": list(cfg.size.bed),  # the printer's bed: a larger plate comes out in pieces (pieces.py)
+        "pieces": cfg.pieces.enabled,
+        "pieces_margin_mm": cfg.pieces.margin_mm,
         "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,
+        # the title, north... in a box on the map, no margins, from this plate width up (info.layout); None: never
+        "box_from_mm": (None if cfg.info.layout == "strip" or not cfg.wants_box(float("inf"))
+                        else 0.0 if cfg.info.layout == "box" else cfg.info.box_from_mm),
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)
         "languages": {code: i18n.catalogue(code)["meta.name"] for code in i18n.languages()},
         "text": {k.removeprefix("pick."): v for k, v in i18n.catalogue(i18n.language()).items() if k.startswith("pick.")},

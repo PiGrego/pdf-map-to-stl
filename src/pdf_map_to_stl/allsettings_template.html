@@ -1,0 +1,449 @@
+<!doctype html>
+<!--
+  The window "All settings" of the app (allsettings.py, route /regolazioni in app.py): every setting of
+  config/default.toml for one map and one plate. The data is put where DATA appears below.
+
+  Keyboard and screen reader: each group is a heading with a button that opens it; each setting is a field
+  with its name as label, described by what it does, its starting value and whether it is changed.
+  Numbers are typed with a comma or a dot; lists with ";" between the items.
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutte le regolazioni</title>
+<style>
+  :root {
+    --bg: #f4f4f2; --panel: #ffffff; --text: #1d1d1b; --muted: #55554f; --line: #d6d6cf;
+    --accent: #1a5fb4; --accent-text: #ffffff; --warn: #8a4b00; --field: #ffffff; --changed: #e8f0fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1e; --text: #f0f0ec; --muted: #c2c2bb; --line: #3d3d3a;
+      --accent: #8ab4f8; --accent-text: #10131a; --warn: #f2b45c; --field: #2a2a28; --changed: #26303d;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px 20px 24px; background: var(--panel); }
+  .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2, h3 { margin: 0; font-size: 17px; }
+  h3 { font-size: 16px; font-weight: 600; }
+  .sub, .hint { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; margin: 12px 0 4px; }
+  input[type=search], input[type=text], select { font: inherit; padding: 3px 6px; background: var(--field); color: var(--text);
+    border: 1px solid var(--muted); border-radius: 4px; max-width: 100%; }
+  input[type=search] { width: 20em; }
+  input[type=text] { width: 14em; }
+  input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
+  input:disabled, select:disabled { border-style: dashed; color: var(--muted); }
+  input[aria-invalid=true] { border: 2px solid var(--warn); }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--muted); background: var(--field);
+    color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button[aria-disabled=true] { opacity: .6; cursor: progress; }
+  .group { border-top: 1px solid var(--line); }
+  .group .group { margin-left: 16px; }
+  .opener { display: flex; gap: 8px; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 8px 2px;
+    font-weight: inherit; }
+  .opener::before { content: "▸"; color: var(--muted); }
+  .opener[aria-expanded=true]::before { content: "▾"; }
+  .setting { display: grid; grid-template-columns: minmax(9em, 15em) minmax(0, 1fr); gap: 2px 14px; padding: 8px 6px;
+    border-top: 1px solid var(--line); }
+  .setting > label { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 14px; word-break: break-all; padding-top: 4px; }
+  .control { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .setting p { grid-column: 2; margin: 0; font-size: 14px; }
+  .setting .meta { color: var(--muted); }
+  .setting .warn { color: var(--warn); font-weight: 600; }
+  .setting .warn:empty { display: none; }
+  .setting.changed { background: var(--changed); box-shadow: inset 4px 0 0 var(--accent); }
+  .mark { font-weight: 600; color: var(--text); }
+  .reset { font-size: 14px; padding: 2px 10px; }
+  footer { position: sticky; bottom: 0; max-width: 980px; margin: 0 auto; padding: 8px 20px 12px; background: var(--panel);
+    border-top: 2px solid var(--line); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  footer p { margin: 4px 0 0; font-size: 14px; }
+  /* Nothing under the buttons moves them: a value typed and then "Rebuild" clicked at once changes "To save" and the
+     message line while the mouse button is down, and a click that moved would be lost. */
+  #pending { margin: 0 0 0 8px; } #status { min-height: 1.5em; }
+  #progress { color: var(--muted); }
+  /* "Interface language", at the top: the one in use is the coloured button. */
+  .uilang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; margin: 4px 0 8px; }
+  .uilang button { padding: 3px 10px; }
+  .uilang button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  [hidden] { display: none !important; }
+  @media (max-width: 640px) {
+    .setting { grid-template-columns: 1fr; }
+    .setting p { grid-column: 1; }
+    input[type=search] { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="heading"></h1>
+  <div id="uiLang" class="uilang" role="group" aria-labelledby="uiLangLabel" hidden><span id="uiLangLabel"></span></div>
+  <p class="sub" id="sub"></p>
+  <p class="hint" id="intro"></p>
+  <div class="tools">
+    <div role="search"><label for="search" id="searchLabel"></label> <input type="search" id="search" autocomplete="off"
+      spellcheck="false"></div>
+    <label><input type="checkbox" id="onlyChanged"> <span id="onlyChangedText"></span></label>
+  </div>
+  <p class="hint" id="count"></p>
+  <p class="visually-hidden" id="found" role="status" aria-live="polite"></p>
+  <div id="groups"></div>
+</main>
+<footer>
+  <h2 id="actionsTitle" class="visually-hidden"></h2>
+  <div class="buttons">
+    <button type="button" class="primary" id="send"></button>
+    <button type="button" id="saveFile"></button>
+    <button type="button" id="close"></button>
+    <span id="pending" class="hint"></span>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+  <p id="progress" aria-hidden="true"></p>
+</footer>
+<script>
+const DATA = /*__DATA__*/null;  // allsettings.page_data, and the app's token, job, map and plate (app.py)
+const T = (key, values = {}) => (DATA.text[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+document.documentElement.lang = DATA.lang;
+document.title = $("heading").textContent = T("heading");
+$("sub").textContent = T("sub", { map: DATA.name, preset: T(`preset_${DATA.preset}`) });
+$("intro").textContent = T("intro");
+$("searchLabel").textContent = T("search");
+$("search").placeholder = T("search_hint");
+$("onlyChangedText").textContent = T("only_changed");
+$("actionsTitle").textContent = T("actions");
+$("send").textContent = T(DATA.job ? "rebuild" : "save");
+$("saveFile").textContent = T("save_file");
+$("close").textContent = T("close");
+
+// ---------------------------------------------------------------- values as the page writes and reads them
+const numText = v => DATA.lang === "it" ? String(v).replace(".", ",") : String(v);
+function text(v) {  // as the field shows it: numbers the way the language writes them, lists with ";"
+  if (Array.isArray(v)) return v.map(x => typeof x === "number" ? numText(x) : String(x)).join("; ");
+  return typeof v === "number" ? numText(v) : v == null ? "" : String(v);
+}
+function said(v) {  // as the page says it
+  if (v === true) return T("yes");
+  if (v === false) return T("no");
+  if (v === "" || (Array.isArray(v) && !v.length)) return T("empty");
+  if (v && typeof v === "object" && !Array.isArray(v)) return T("custom");
+  return text(v);
+}
+function number(t) {  // "2,5" and "2.5" are 2.5; anything else is not a number
+  t = t.trim().replace(/\s+/g, "");
+  return /^[-+]?(\d+([.,]\d*)?|[.,]\d+)$/.test(t) ? Number(t.replace(",", ".")) : undefined;
+}
+function read(e) {  // the value in the field; with e.error set when it cannot be read
+  const el = e.field;
+  e.error = "";
+  switch (e.kind) {
+    case "bool": return el.checked;
+    case "choice": return e.choices[Number(el.value)];
+    case "number": {
+      const v = number(el.value);
+      if (v === undefined) e.error = T("bad_number");
+      return v;
+    }
+    case "auto": {
+      if (el.value.trim().toLowerCase() === "auto") return "auto";
+      const v = number(el.value);
+      if (v === undefined) e.error = T("bad_auto");
+      return v;
+    }
+    case "list": {
+      const items = el.value.split(";").map(s => s.trim()).filter(s => s !== ""), nums = items.map(number);
+      const numeric = Array.isArray(e.start) && e.start.length ? e.start.every(x => typeof x === "number")
+        : items.length > 0 && nums.every(n => n !== undefined);
+      if (numeric && nums.some(n => n === undefined)) { e.error = T("bad_list"); return undefined; }
+      return numeric ? nums : items;
+    }
+    default: return el.value;
+  }
+}
+function put(e, v) {
+  if (e.kind === "bool") e.field.checked = !!v;
+  else if (e.kind === "choice") e.field.value = String(Math.max(0, e.choices.findIndex(c => same(c, v))));
+  else e.field.value = text(v);
+}
+
+// ---------------------------------------------------------------- the groups and their settings
+const ENTRIES = [], GROUPS = [];
+const isChanged = e => !e.fixed && !same(e.now, e.start);  // what page 1 chose is not changed here
+const isPending = e => !e.fixed && !same(e.now, e.value);
+function settingRow(e) {
+  const i = ENTRIES.length, id = `f-${i}`, row = document.createElement("div");
+  ENTRIES.push(e);
+  row.className = "setting";
+  let control;
+  if (e.kind === "bool") control = `<input type="checkbox" id="${id}">`;
+  else if (e.kind === "choice") control = `<select id="${id}">${e.choices.map((c, k) =>
+    `<option value="${k}">${esc(c === "" ? T("empty") : said(c))}</option>`).join("")}</select>`;
+  else control = `<input type="text" id="${id}"${e.kind === "number" || e.kind === "auto" ? ' inputmode="decimal"' : ""}
+    autocomplete="off" spellcheck="false">`;
+  row.innerHTML = `<label for="${id}" title="${esc(e.key)}">${esc(e.name)}</label>
+    <div class="control">${control}<button type="button" class="reset" hidden>${esc(T("reset"))}</button></div>
+    <p class="help" id="h-${i}">${esc(e.help)}</p>
+    <p class="meta" id="s-${i}">${esc(T("start", { value: said(e.start) }))}<span class="mark" hidden> · ${esc(T("changed"))}</span></p>
+    ${e.fixed ? `<p class="meta" id="x-${i}">${esc(e.fixed)}</p>` : ""}
+    <p class="warn" id="e-${i}"></p>`;
+  e.row = row;
+  e.field = row.querySelector(`#${id}`);
+  e.field.setAttribute("aria-describedby", [`h-${i}`, `s-${i}`, e.fixed ? `x-${i}` : "", `e-${i}`].filter(Boolean).join(" "));
+  e.field.disabled = !!e.fixed;
+  e.mark = row.querySelector(".mark");
+  e.reset = row.querySelector(".reset");
+  e.errorBox = row.querySelector(`#e-${i}`);
+  e.reset.setAttribute("aria-label", T("reset_aria", { name: e.name, value: said(e.start) }));
+  e.now = e.value;
+  put(e, e.value);
+  const update = () => {
+    const v = read(e);
+    e.bad = !!e.error;
+    if (!e.bad) e.now = v;
+    changed(e);
+  };
+  e.field.addEventListener("change", update);
+  if (e.field.tagName === "INPUT" && e.field.type === "text")
+    e.field.addEventListener("keydown", ev => { if (ev.key === "Enter") update(); });
+  e.reset.addEventListener("click", () => { put(e, e.start); update(); e.field.focus(); });
+  return row;
+}
+function groupBox(g, level, parent) {
+  const n = GROUPS.length, box = document.createElement("div");  // not a landmark: some 50 would be too many
+  const group = { title: g.title, entries: [], subs: [], open: false, parent };
+  GROUPS.push(group);
+  box.className = "group";
+  box.innerHTML = `<h${level}><button type="button" class="opener" id="gb-${n}" aria-expanded="false" aria-controls="gd-${n}"></button></h${level}>
+    <div id="gd-${n}" hidden></div>`;
+  group.box = box;
+  group.button = box.querySelector("button");
+  group.body = box.querySelector(`#gd-${n}`);
+  for (const s of g.settings) {
+    s.where = g.title;
+    group.body.append(settingRow(s));
+    group.entries.push(s);
+  }
+  for (const sub of g.groups || []) {
+    const inner = groupBox(sub, level + 1, group);
+    group.subs.push(inner);
+    group.body.append(inner.box);
+  }
+  group.button.addEventListener("click", () => {
+    group.open = group.button.getAttribute("aria-expanded") !== "true";
+    show(group, group.open);
+  });
+  return group;
+}
+function show(g, on) { g.body.hidden = !on; g.button.setAttribute("aria-expanded", String(on)); }
+const all = g => [...g.entries, ...g.subs.flatMap(all)];
+for (const g of DATA.groups) $("groups").append(groupBox(g, 2, null).box);
+for (const e of ENTRIES) e.haystack = norm(`${e.key} ${e.name} ${e.help} ${e.where}`);
+
+// ---------------------------------------------------------------- what is changed, what is shown
+function counts() {
+  for (const g of GROUPS) {
+    const list = all(g), n = list.filter(isChanged).length;
+    g.button.textContent = T(n ? "group_changed" : "group", { title: g.title, n: list.length, changed: n });
+  }
+  $("count").textContent = T("count", { n: ENTRIES.length, changed: ENTRIES.filter(isChanged).length });
+  const pending = ENTRIES.filter(isPending).length;
+  $("pending").textContent = pending ? T("pending", { n: pending }) : "";
+}
+function changed(e) {
+  const on = isChanged(e);
+  e.row.classList.toggle("changed", on);
+  e.mark.hidden = !on;
+  e.reset.hidden = !on || !!e.fixed;
+  e.errorBox.textContent = e.error || "";
+  if (e.bad) e.field.setAttribute("aria-invalid", "true"); else e.field.removeAttribute("aria-invalid");
+  counts();
+}
+let foundTimer = null;
+function filter() {
+  const words = norm($("search").value).split(/\s+/).filter(Boolean), only = $("onlyChanged").checked;
+  const filtering = words.length > 0 || only;
+  let found = 0;
+  for (const e of ENTRIES) {
+    const hit = words.every(w => e.haystack.includes(w)) && (!only || isChanged(e));
+    e.row.hidden = !hit;
+    found += hit;
+  }
+  for (const g of [...GROUPS].reverse()) {  // the inner groups first
+    g.hits = g.entries.filter(e => !e.row.hidden).length + g.subs.reduce((n, s) => n + s.hits, 0);
+    g.box.hidden = filtering && !g.hits;
+    show(g, filtering ? g.hits > 0 : g.open);
+  }
+  clearTimeout(foundTimer);  // said once the typing stops
+  foundTimer = setTimeout(() => {
+    $("found").textContent = !filtering ? "" : found ? T("found", { n: found }) : T("none_found");
+  }, 500);
+}
+$("search").addEventListener("input", filter);
+$("onlyChanged").addEventListener("change", filter);
+for (const e of ENTRIES) changed(e);
+
+// ---------------------------------------------------------------- saving and building
+async function api(path, body) {
+  const url = `${path}${path.includes("?") ? "&" : "?"}t=${DATA.token}`;
+  const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
+                                                         body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+async function follow(job) {  // the build's progress lines, to see; the end is said
+  for (;;) {
+    const j = await api(`/api/job?id=${job}`);
+    if (j.lines.length) $("progress").textContent = j.lines[j.lines.length - 1];
+    if (j.state === "done") return j;
+    if (j.state === "error") throw new Error(j.error);
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+const say = t => { $("status").textContent = t; };
+function collect() {  // the settings changed in this window: new values, and those back to the start
+  const bad = ENTRIES.filter(e => e.bad);
+  if (bad.length) {
+    say(T("fix_first", { list: bad.map(e => e.key).join(", ") }));
+    for (let g = GROUPS.find(x => x.entries.includes(bad[0])); g; g = g.parent) { g.open = true; show(g, true); }
+    bad[0].field.focus();
+    return null;
+  }
+  const changes = {}, reset = [];
+  for (const e of ENTRIES.filter(isPending)) {
+    if (e.start !== null && e.start !== undefined && same(e.now, e.start)) reset.push(e.key);
+    else changes[e.key] = e.now;
+  }
+  return { job: DATA.job, map: DATA.map, preset: DATA.preset, changes, reset };
+}
+let busy = false, leaving = false, running = null;
+async function send(job = null) {  // job: a build of "Rebuild" going on before a change of language
+  const btn = $("send"), body = job ? {} : collect();
+  if (!body || busy) return;
+  busy = true;
+  btn.setAttribute("aria-disabled", "true");  // the focus stays here, unlike with "disabled"
+  try {
+    if (DATA.job) {
+      await rebuilt(job || (await api("/api/settings", { ...body, save: true, build: true })).job);
+      return;
+    }
+    say(T("saving"));
+    await api("/api/settings", { ...body, save: true });
+    for (const e of ENTRIES) e.value = e.now;
+    counts();
+    say(T("saved"));
+  } catch (err) {
+    say(T("failed", { text: err.message }));
+  } finally {
+    $("progress").textContent = "";
+    busy = false;
+    running = null;
+    btn.removeAttribute("aria-disabled");
+  }
+}
+async function rebuilt(job) {  // the build of "Rebuild" (or one going on before a change of language), until it is done
+  say(T("rebuilding"));
+  running = job;
+  await follow(job);
+  new BroadcastChannel("pdf-map-to-stl").postMessage({ from: DATA.job, job, by: "all" });  // page 1 and "Adjust" follow
+  leaving = true;
+  location.href = `/regolazioni?job=${encodeURIComponent(job)}&t=${DATA.token}&updated=1`;
+}
+$("send").addEventListener("click", () => send());
+$("saveFile").addEventListener("click", async () => {
+  const body = collect();
+  if (!body) return;
+  try {
+    const { toml } = await api("/api/settings", { ...body, save: false });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([toml], { type: "text/plain" }));
+    a.download = "settings.toml";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    say(T("file_saved"));
+  } catch (err) { say(T("failed", { text: err.message })); }
+});
+$("close").addEventListener("click", () => {
+  try { window.opener?.focus(); } catch (e) { /* another page */ }
+  window.close();
+  setTimeout(() => say(T("close_failed")), 300);
+});
+window.addEventListener("beforeunload", ev => {  // changes not saved yet: the browser asks before they are lost
+  if (!leaving && ENTRIES.some(isPending)) { ev.preventDefault(); ev.returnValue = ""; }
+});
+if (new URLSearchParams(location.search).has("updated"))  // after the reload, so that it is read out
+  setTimeout(() => say(T("rebuilt")), 600);
+
+// ---------------------------------------------------------------- the interface's language
+// "Interface language", at the top of each page of the app: the words of every page and message, never the
+// plate's language. The server remembers it; every open page reloads in it, and keep() first saves what this
+// window would lose: the values typed and not saved yet, the search, the groups open, a build going on.
+function languageSwitch(ui, keep, say) {
+  const box = $("uiLang"), channel = new BroadcastChannel("pdf-map-to-stl");
+  const reload = () => { keep(); const u = new URL(location.href); u.searchParams.delete("updated"); location.replace(u); };
+  $("uiLangLabel").textContent = ui.label;
+  for (const [code, name] of Object.entries(ui.names)) {
+    const b = Object.assign(document.createElement("button"), { type: "button", lang: code, textContent: name });
+    b.setAttribute("aria-pressed", String(code === ui.lang));
+    b.addEventListener("click", async () => {
+      if (code === ui.lang) return;
+      try { await api("/api/ui_lang", { lang: code }); } catch (e) { say(e.message); return; }
+      channel.postMessage({ by: "lang", lang: code });
+      try { sessionStorage.setItem("pdf-map-to-stl:ui-focus", "1"); } catch (e) { /* the focus starts from the top */ }
+      reload();
+    });
+    box.append(b);
+  }
+  box.hidden = false;
+  channel.addEventListener("message", e => { if (e.data.by === "lang" && e.data.lang !== ui.lang) reload(); });
+  try {
+    if (sessionStorage.getItem("pdf-map-to-stl:ui-focus")) box.querySelector("[aria-pressed=true]").focus();
+    sessionStorage.removeItem("pdf-map-to-stl:ui-focus");
+  } catch (e) { /* not kept */ }
+}
+const KEPT = `pdf-map-to-stl:all:${DATA.job || `${DATA.map}:${DATA.preset}`}`;
+function keepWindow() {
+  leaving = true;  // what is not saved yet is kept here, so the browser need not ask
+  const typed = {};
+  for (const e of ENTRIES) {
+    if (e.bad) typed[e.key] = { raw: e.field.value };
+    else if (isPending(e)) typed[e.key] = { value: e.now };
+  }
+  try {
+    sessionStorage.setItem(KEPT, JSON.stringify({ typed, search: $("search").value, only: $("onlyChanged").checked,
+      open: GROUPS.map(g => g.open), running }));
+  } catch (e) { /* not kept */ }
+}
+(function restoreWindow() {
+  let k = null;
+  try { k = JSON.parse(sessionStorage.getItem(KEPT)); sessionStorage.removeItem(KEPT); } catch (e) { return; }
+  if (!k) return;
+  for (const e of ENTRIES) {
+    const t = k.typed[e.key];
+    if (!t) continue;
+    if ("raw" in t) e.field.value = t.raw; else put(e, t.value);
+    const v = read(e);
+    e.bad = !!e.error;
+    if (!e.bad) e.now = v;
+    changed(e);
+  }
+  k.open.forEach((on, i) => { if (GROUPS[i]) { GROUPS[i].open = on; show(GROUPS[i], on); } });
+  $("search").value = k.search;
+  $("onlyChanged").checked = k.only;
+  if (k.search || k.only) filter();
+  if (k.running) send(k.running);
+})();
+if (DATA.ui) languageSwitch(DATA.ui, keepWindow, say);
+</script>
+</body>
+</html>

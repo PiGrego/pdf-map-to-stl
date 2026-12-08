@@ -183,6 +183,31 @@ def _script(cfg: Config) -> str:
     return t("describe.in_braille" if cfg.letters.braille else "describe.in_letters")
 
 
+def _box(tm: TactileModel) -> str:
+    """"_box" where the information is in a box (``info.layout``): the variant of a sentence that says so."""
+    return "_box" if tm.info_box else ""
+
+
+def box_lines(tm: TactileModel, cfg: Config) -> list[str]:
+    """The box of the information (``info.layout``): where it is and what it holds; nothing on a plate
+    with the information in strips."""
+    if not tm.info_box:
+        return []
+    what = []
+    if tm.title:
+        what.append(t("box_what.title"))
+    if any(lyr.role == "north" for lyr in tm.layers):
+        what.append(t(f"box_what.{cfg.features.north_style}"))
+    if tm.scale_bar:
+        what.append(t("box_what.bar"))
+    if tm.positions:
+        what.append(t("box_what.coordinates"))
+    if tm.qr:
+        what.append(t("box_what.qr"))
+    listed = ", ".join(what[:-1]) + t("describe.list_and") + what[-1] if len(what) > 1 else "".join(what)
+    return [t("describe.box", corner=t(f"corner.{tm.info_box['corner']}"), what=listed)]
+
+
 def position_lines(tm: TactileModel, cfg: Config) -> list[str]:
     """For the reader: where the position points are, on the plate and on Earth."""
     lines = []
@@ -192,10 +217,10 @@ def position_lines(tm: TactileModel, cfg: Config) -> list[str]:
     if lines:
         split = any(p.get("braille_lines", 1) > 1 for p in tm.positions)
         lines.append(t("describe.coordinates"))
-        lines.append(t("describe.coordinates_in_letters" if not cfg.letters.braille else
-                       "describe.coordinates_split" if split else "describe.coordinates_in_braille"))
+        lines.append(t(("describe.coordinates_in_letters" if not cfg.letters.braille else
+                        "describe.coordinates_split" if split else "describe.coordinates_in_braille") + _box(tm)))
     if tm.qr:
-        lines.append(t("describe.qr", script=_script(cfg)))
+        lines.append(t("describe.qr" + _box(tm), script=_script(cfg)))
         if tm.qr.get("corners_higher"):
             lines.append(t("describe.qr_corners"))
         if tm.qr.get("letters"):
@@ -262,17 +287,86 @@ def overview_lines(cfg: Config, tm: TactileModel, classes: list[str]) -> list[st
     return [t("overview.intro")] + lines if lines else []
 
 
-def relief_lines(relief, cfg: Config, tm: TactileModel) -> list[str]:
-    """The slopes (relief.py) in words."""
-    if relief is None:
+def relief_lines(relief, cfg: Config, tm: TactileModel, notes: bool = False) -> list[str]:
+    """The slopes (relief.py) in words: for the reader, how the ground rises and how high, in
+    round numbers; in the build notes (``notes``), with the settings and how it was inferred
+    (7 December 2026: "less is more"). Slopes switched on but not shown are said only there."""
+    if relief is None or (not tm.relief and not notes):
         return []
     if not tm.relief:
         return [t("relief.not_shown", note=relief.note or t("relief.flat"))]
-    if tm.surface is not None:
-        first = t("relief.smooth", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(tm.surface.top))
-    else:
-        first = t("relief.steps", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(max(dz for _, dz in tm.relief)))
-    return [first, t("relief.direction", ticks=relief.ticks)]
+    top = tm.surface.top if tm.surface is not None else max(dz for _, dz in tm.relief)
+    kind = "smooth" if tm.surface is not None else "steps"
+    if not notes:
+        return [t(f"relief.{kind}", levels=relief.levels, top=num(top, ".1f")), t("relief.direction")]
+    return [t(f"relief.notes_{kind}", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(round(top, 2))),
+            t("relief.notes_direction", ticks=relief.ticks)]
+
+
+def pieces_reader_line(pieces: dict | None) -> list[str]:
+    """For the reader: the plate is in pieces to put together (pieces.py), in one line."""
+    if not pieces:
+        return []
+    n, rows, cols = len(pieces["pieces"]), pieces["rows"], pieces["columns"]
+    key = "row" if rows == 1 else "column" if cols == 1 else "grid"
+    return [t(f"describe.pieces_reader_{key}", n=n, rows=rows, columns=cols)]
+
+
+def keys_notes(pieces: dict | None, legend: dict | None = None) -> list[str]:
+    """For whoever prints it: how many butterfly keys to print, where each pocket is, which edges
+    have fewer keys than pieces.keys_per_cut, and how to put the pieces together."""
+    plates = [(p, prefix) for p, prefix in ((pieces, ""), (legend, "L")) if p and p.get("keys")]
+    missing = [(m, prefix) for p, prefix in ((pieces, ""), (legend, "L")) if p for m in p.get("keys_missing") or []]
+    if not plates:
+        return [t("describe.pieces_keys_none")] if missing else []
+    k, n = plates[0][0]["key"], sum(len(p["keys"]) for p, _ in plates)
+    lines = [t("describe.pieces_keys", n=n, per=k["per_cut"], depth=num(k["depth_mm"]), file=t("pipeline.keys_file"),
+               length=num(k["length_mm"]), width=num(k["width_mm"]), waist=num(k["waist_mm"]), thick=num(k["thick_mm"]),
+               gap=num(k["gap_mm"]))]
+    for p, prefix in plates:
+        edges: dict = {}
+        for key in p["keys"]:
+            edges.setdefault(tuple(key["between"]), []).append(key)
+        for (a, b), keys in edges.items():
+            axis = keys[0]["axis"]
+            at = keys[0]["x_mm"] if axis == "x" else keys[0]["y_mm"]
+            along = [num(key["y_mm"] if axis == "x" else key["x_mm"], ".1f") for key in keys]
+            lines.append(t(f"describe.pieces_key_edge_{axis}", a=prefix + a, b=prefix + b, at=num(at, ".1f"),
+                           where=t("describe.pieces_key_and").join(along)))
+    if missing:
+        lines.append(t("describe.pieces_keys_missing", list="; ".join(
+            t("describe.pieces_keys_missing_one", a=prefix + m["between"][0], b=prefix + m["between"][1], placed=m["placed"],
+              wanted=m["wanted"]) for m, prefix in missing)))
+    return [*lines, t("describe.pieces_keys_how")]
+
+
+def pieces_notes(pieces: dict | None, legend: dict | None = None) -> list[str]:
+    """For whoever prints it: why the plate is in pieces, each piece, the cuts moved off the
+    Braille and those that could not be, and the keys that join them."""
+    legend_line = [t("describe.pieces_legend", n=len(legend["pieces"]), first=legend["files"][0]["file"])] if legend else []
+    if not pieces:
+        return [*legend_line, *keys_notes(None, legend)]
+    (w, h), (bw, bd), (uw, ud) = pieces["plate_mm"], pieces["bed_mm"], pieces["usable_mm"]
+    lines = [t("describe.pieces_bed", w=num(w, ".0f"), h=num(h, ".0f"), bw=num(bw), bd=num(bd), m=num((bw - uw) / 2),
+               n=len(pieces["pieces"]), rows=pieces["rows"], columns=pieces["columns"], uw=num(uw), ud=num(ud))]
+    for f in pieces.get("files", []):
+        lines.append(t("describe.pieces_piece", name=f["name"], w=num(f["size_mm"][0], ".0f"), h=num(f["size_mm"][1], ".0f"),
+                       file=f["file"]))
+
+    def cut(c: dict, at: float) -> str:
+        return t(f"describe.pieces_cut_{c['axis']}", at=num(at, ".1f"))
+
+    if pieces.get("moved"):
+        lines.append(t("describe.pieces_moved", list="; ".join(
+            t("describe.pieces_moved_one", cut=cut(c, c["to_mm"]), was=num(c["from_mm"], ".1f")) for c in pieces["moved"])))
+    if pieces.get("crossing"):
+        lines.append(t("describe.pieces_crossing", move=num(pieces.get("move_mm", 0)),
+                       list="; ".join(cut(c, c["at_mm"]) for c in pieces["crossing"])))
+    if pieces.get("label"):
+        lines.append(t("describe.pieces_label"))
+    keys = keys_notes(pieces, legend)
+    where = t("describe.pieces_where_keys" if pieces.get("keys") else "describe.pieces_where", crop=t("pipeline.crop_file"))
+    return [*lines, *legend_line, *keys, where]
 
 
 def _share(cfg: Config, tm: TactileModel, cls: str, area: float) -> str:
@@ -286,24 +380,28 @@ def _share(cfg: Config, tm: TactileModel, cls: str, area: float) -> str:
 
 def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
     """How to hold the plate and what is in its margins, one sentence per line."""
-    hold = [t("describe.north_up")]
+    hold = [t("describe.north_up"), *box_lines(tm, cfg)]
     for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
-        hold.append(t("describe.edge" if edge == "edge" else "describe.edge_margins"))
+        hold.append(t("describe.edge" if edge == "edge" else "describe.edge_box" if tm.info_box else "describe.edge_margins"))
     if any(lyr.role == "north" for lyr in tm.layers):
         style = cfg.features.north_style
-        hold.append(t(f"describe.north_{style}", script=_script(cfg)) if style != "symbol" else
-                    t("describe.north_symbols" if cfg.features.second_north_symbol else "describe.north_symbol_one"))
+        if tm.info_box:  # one north symbol, in the box (never a line: model3d.info_box)
+            hold.append(t(f"describe.north_{style}_box", script=_script(cfg)))
+        else:
+            hold.append(t(f"describe.north_{style}", script=_script(cfg)) if style != "symbol" else
+                        t("describe.north_symbols" if cfg.features.second_north_symbol else "describe.north_symbol_one"))
     if tm.corner_mm:
         hold.append(t("describe.corner"))
     if tm.title:
         lines = tm.title_lines
         title = lines[0] if len(lines) == 1 else t("describe.then").join(f'"{s}"' for s in lines)
-        hold.append(t("describe.title", title=title, n=len(lines), script=_script(cfg)))
+        hold.append(t("describe.title" + _box(tm), title=title, n=len(lines), script=_script(cfg)))
         if cfg.letters.show == "both":
             hold.append(t("describe.title_letters"))
     if tm.scale_bar:
         b = tm.scale_bar
-        where = t(f"bar.{b['where']}")
+        where = t(f"bar.box_{b['where']}" if tm.info_box and b["where"] in ("under_coordinates", "top_left")
+                  else f"bar.{b['where']}")
         ticks = t("describe.bar_ticks", metres=num(b["metres"] / b["divisions"])) if b["divisions"] > 1 else ""
         hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks, script=_script(cfg)))
     elif cfg.features.scale_bar and not cfg.map_scale:
@@ -313,16 +411,18 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
 
 def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],
              items: list[Classified] | None = None, size_lines: list[str] | None = None,
-             geo_check: list[str] | None = None, relief=None) -> tuple[str, str]:
-    """The two texts: (description.txt for the reader, build_notes.txt for the operator)."""
-    return reader_text(tm, cfg, check, relief), notes_text(tm, cfg, check, source, files, items, size_lines,
-                                                           geo_check or [])
+             geo_check: list[str] | None = None, relief=None, pieces: dict | None = None,
+             legend_pieces: dict | None = None) -> tuple[str, str]:
+    """The two texts: (description.txt for the reader, build_notes.txt for the operator).
+    ``pieces``: how write_model cut the plate to fit the printer's bed (pieces.py), if it did."""
+    return (reader_text(tm, cfg, check, relief, pieces),
+            notes_text(tm, cfg, check, source, files, items, size_lines, geo_check or [], relief, pieces, legend_pieces))
 
 
-def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
+def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None, pieces: dict | None = None) -> str:
     """description.txt: what whoever reads the plate needs, and nothing else."""
     if cfg.description.style == "short":
-        return short_text(tm, cfg)
+        return short_text(tm, cfg, pieces)
     lines = [t("describe.heading", title=tm.plain_title or t("describe.untitled")), "",
              t("describe.reader_plate", w=num(tm.width_mm, ".0f"), h=num(tm.height_mm, ".0f"),
                top=num(check["total_height_mm"]))]
@@ -332,7 +432,7 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
     else:
         lines.append(t("describe.reader_scale_unknown"))
 
-    lines += ["", t("describe.hold_heading")] + _hold_lines(cfg, tm)
+    lines += ["", t("describe.hold_heading")] + pieces_reader_line(pieces) + _hold_lines(cfg, tm)
 
     lines += ["", t("describe.legend_heading")]
     classes = classes_in_model(tm, cfg)
@@ -349,12 +449,13 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None) -> str:
             lines += ["", t("overview.heading")] + overview
     if tm.positions:
         lines += ["", t("describe.where_heading")] + position_lines(tm, cfg)
-    if relief is not None:
-        lines += ["", t("describe.slopes_heading")] + relief_lines(relief, cfg, tm)
+    slopes = relief_lines(relief, cfg, tm)
+    if slopes:
+        lines += ["", t("describe.slopes_heading")] + slopes
     return "\n".join(lines) + "\n"
 
 
-def short_text(tm: TactileModel, cfg: Config) -> str:
+def short_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str:
     """The shortest useful text (``description.style = "short"``): how to hold the plate, who
     the pin is, and what each thing feels like, compared with the others instead of measured."""
     name = tm.plain_title
@@ -362,14 +463,16 @@ def short_text(tm: TactileModel, cfg: Config) -> str:
     if cfg.map_scale:
         lines.append(t("short.scale", metres=num(tactile_scale(cfg, tm) / 100, ".0f")))
     north = any(lyr.role == "north" for lyr in tm.layers)
-    lines.append(t(f"short.hold_{cfg.features.north_style}" if north else "short.hold"))
+    corner = t(f"corner.{tm.info_box['corner']}") if tm.info_box else ""
+    lines.append(t(f"short.hold_{cfg.features.north_style}{_box(tm)}", corner=corner) if north else t("short.hold"))
     if tm.positions:
         lines.append(t("short.you", what=t(f"short.{cfg.position.pin_shape}")))
         if len(tm.positions) > 1:
             lines.append(t("short.second_point"))
-        lines.append(t("short.coordinates_qr" if tm.qr else "short.coordinates"))
+        lines.append(t(("short.coordinates_qr" if tm.qr else "short.coordinates") + _box(tm)))
     for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
-        lines.append(t("describe.edge" if edge == "edge" else "describe.edge_margins"))
+        lines.append(t("describe.edge" if edge == "edge" else "describe.edge_box" if tm.info_box else "describe.edge_margins"))
+    lines += pieces_reader_line(pieces)
     return "\n".join([*lines, "", *short_legend(tm, cfg)]) + "\n"
 
 
@@ -428,7 +531,8 @@ def short_legend(tm: TactileModel, cfg: Config) -> list[str]:
 
 
 def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],
-               items: list[Classified] | None, size_lines: list[str] | None, geo_check: list[str]) -> str:
+               items: list[Classified] | None, size_lines: list[str] | None, geo_check: list[str], relief=None,
+               pieces: dict | None = None, legend_pieces: dict | None = None) -> str:
     """build_notes.txt: how the plate was made, every automatic change, the tactile check."""
     enlarge = tm.scale / PT_TO_MM  # model mm per PDF mm
     lines = [
@@ -449,8 +553,16 @@ def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: l
     lines.append(t("describe.printer", nozzle=num(cfg.printer.nozzle_mm), layer=num(cfg.printer.layer_mm)))
     if cfg.printer_notes:  # what was widened or rounded to whole layers (config.fit_to_printer)
         lines += [t("describe.printer_changes")] + [f"- {n}" for n in cfg.printer_notes]
+    if tm.info_box:
+        b = tm.info_box
+        lines.append(t("describe.box_notes", w=num(b["w_mm"], ".0f"), h=num(b["h_mm"], ".0f"), corner=t(f"corner.{b['corner']}")))
     if size_lines:
         lines += ["", t("describe.size_heading")] + size_lines
+    if pieces or legend_pieces:
+        lines += ["", t("describe.pieces_heading")] + pieces_notes(pieces, legend_pieces)
+    slopes = relief_lines(relief, cfg, tm, notes=True)
+    if slopes:
+        lines += ["", t("describe.slopes_heading")] + slopes
     position = position_notes(tm, geo_check)
     if position:
         lines += ["", t("describe.position_heading")] + position

@@ -246,7 +246,8 @@ def _lone_dashes(items: list[Classified], cfg: Config) -> list[Classified]:
     A stroke its rule matched that is not an X by itself and that no other such stroke
     crosses is a dash of a dashed line (a small path, a fence tick), as rules that go by
     width alone cannot tell on maps with other line widths: it takes the class
-    ``recognition.lone_dash_class``."""
+    ``recognition.lone_dash_class``. A small closed ring is no dash: it stays (a statue on
+    OpenOrienteering Mapper maps)."""
     target = cfg.recognition.lone_dash_class
     if target not in cfg.classes:
         raise ValueError(f"recognition.lone_dash_class names an undefined class: {target!r}")
@@ -262,6 +263,8 @@ def _lone_dashes(items: list[Classified], cfg: Config) -> list[Classified]:
         own = items[i].prim.lines
         if any(a.intersects(b) for a, b in combinations(own, 2)):
             continue  # an X drawn as one path
+        if len(own) == 1 and own[0].is_ring:
+            continue  # a small ring (a statue: "sembra manchi la statua accanto alla fontanella", 8 December 2026)
         if any(j != k for j in tree.query(shapes[k], predicate="intersects")):
             continue  # the other stroke of its X
         c = items[i]

@@ -1,15 +1,23 @@
-"""Images of the tactile model: a shaded relief (quick look without a slicer) and the
-tactile check overlay. Both are for sighted helpers; description.txt says the same in
-text."""
+"""Images of the tactile model: a shaded relief (quick look without a slicer), the
+tactile check overlay, and the chosen part of the map as it is printed on paper, with the
+pieces the plate is cut into (``crop_image``). All are for sighted helpers;
+description.txt says the same in text."""
 
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image, ImageDraw
+import pymupdf
+from PIL import Image, ImageDraw, ImageFont
 from shapely.geometry.base import BaseGeometry
 
+from .geometry import polygons
 from .model3d import TactileModel
+from .scene import Scene
 from .validate import rasterize
+
+CROP_LONG_SIDE_PX = 3000  # the crop picture's longer side
+OUTSIDE_FADE = 0.75  # outside a polygon window the map is this much paler
+CUT_COLOUR, HALO = (20, 20, 20), (255, 255, 255)
 
 BACKGROUND = (255, 255, 255)
 PLATE = (205, 205, 198)
@@ -107,3 +115,92 @@ def check_image(t: TactileModel, problems: dict[str, BaseGeometry], px_per_mm: f
         dw.rectangle([10, y, 26, y + 14], fill=rgb)
         dw.text((34, y), label, fill=(0, 0, 0))
     return out
+
+
+def _font(px: int):
+    for name in ("arialbd.ttf", "DejaVuSans-Bold.ttf", "Arial Bold.ttf"):
+        try:
+            return ImageFont.truetype(name, px)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=px)
+
+
+def draw_pieces(img: Image.Image, pieces: dict, to_px, inside: tuple[float, float, float, float] | None = None) -> Image.Image:
+    """The cuts of a plate in pieces (pieces.py) on a picture of it, each piece's name in its
+    middle and each key as a small bow tie on its cut. ``to_px`` turns plate mm (x, y up) into
+    picture pixels; ``inside`` (plate mm) is the part of the plate the picture shows, where the
+    names go."""
+    out = img.convert("RGB")
+    dw = ImageDraw.Draw(out)
+    w, h = out.size
+    line = max(4, round(min(w, h) / 250))
+    for x in pieces["cuts_x_mm"]:
+        px = to_px(x, 0)[0]
+        if 0 < px < w:
+            dw.line([(px, 0), (px, h)], fill=HALO, width=3 * line)
+            dw.line([(px, 0), (px, h)], fill=CUT_COLOUR, width=line)
+    for y in pieces["cuts_y_mm"]:
+        py = to_px(0, y)[1]
+        if 0 < py < h:
+            dw.line([(0, py), (w, py)], fill=HALO, width=3 * line)
+            dw.line([(0, py), (w, py)], fill=CUT_COLOUR, width=line)
+    for key in pieces.get("keys") or []:
+        dw.polygon([to_px(x, y) for x, y in bow_tie(key, pieces["key"])], fill=HALO, outline=CUT_COLOUR, width=max(2, line // 2))
+    font = _font(max(18, round(min(w, h) / 25)))
+    for piece in pieces["pieces"]:
+        x0, y0, x1, y1 = piece["box_mm"]
+        if inside is not None:
+            x0, y0, x1, y1 = max(x0, inside[0]), max(y0, inside[1]), min(x1, inside[2]), min(y1, inside[3])
+            if x1 <= x0 or y1 <= y0:
+                continue
+        cx, cy = to_px((x0 + x1) / 2, (y0 + y1) / 2)
+        box = dw.textbbox((cx, cy), piece["name"], font=font, anchor="mm")
+        pad = font.size // 4
+        dw.rounded_rectangle([box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad], radius=pad, fill=HALO,
+                             outline=CUT_COLOUR, width=line)
+        dw.text((cx, cy), piece["name"], font=font, fill=CUT_COLOUR, anchor="mm")
+    return out
+
+
+def bow_tie(key: dict, size: dict) -> list[tuple[float, float]]:
+    """The corners of a key's pocket (pieces.key_shape), plate mm, from ``report.json``'s
+    ``pieces.keys`` and ``pieces.key``."""
+    a, b, c = size["length_mm"] / 2, size["width_mm"] / 2, size["waist_mm"] / 2
+    corners = [(-a, -b), (0, -c), (a, -b), (a, b), (0, c), (-a, b)]
+    if key["axis"] == "y":  # turned by a quarter, as on a cut across
+        corners = [(-y, x) for x, y in corners]
+    return [(key["x_mm"] + x, key["y_mm"] + y) for x, y in corners]
+
+
+def plate_pieces_image(img: Image.Image, t: TactileModel, pieces: dict, px_per_mm: float = 8.0) -> Image.Image:
+    """``relief_image`` with the cuts and the names of the pieces."""
+    return draw_pieces(img, pieces, lambda x, y: (x * px_per_mm, (t.height_mm - y) * px_per_mm))
+
+
+def crop_image(scene: Scene, t: TactileModel, pieces: dict | None = None, long_px: int = CROP_LONG_SIDE_PX) -> Image.Image:
+    """The chosen part of the map as it is printed on paper (7 December 2026: "l'immagine del
+    ritaglio stampato 3D"): the window's box rendered from the PDF, paler outside a polygon
+    window, with its edge; and the cuts and names of the pieces, if the plate is in pieces."""
+    x0, y0, x1, y1 = scene.page_rect
+    k = long_px / max(x1 - x0, y1 - y0)  # pixels per PDF point
+    with pymupdf.open(scene.path) as doc:
+        pix = doc[scene.page_number].get_pixmap(matrix=pymupdf.Matrix(k, k), clip=pymupdf.Rect(scene.page_rect), alpha=False)
+    img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    if scene.is_polygon:
+        arr = np.asarray(img, np.float32).copy()
+        out = ~rasterize(scene.window, img.size, k, (x0, y0))
+        arr[out] = arr[out] * (1 - OUTSIDE_FADE) + 255 * OUTSIDE_FADE
+        img = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
+        dw = ImageDraw.Draw(img)
+        width = max(2, round(long_px / 800))
+        for p in polygons(scene.window):
+            dw.line([((x - x0) * k, (y - y0) * k) for x, y in p.exterior.coords], fill=CUT_COLOUR, width=width)
+    if not pieces:
+        return img
+    mx0, my1 = t.map_box[0], t.map_box[3]
+
+    def to_px(x: float, y: float) -> tuple[float, float]:  # plate mm -> picture pixels
+        return (x - mx0) / t.scale * k, (my1 - y) / t.scale * k
+
+    return draw_pieces(img, pieces, to_px, inside=t.map_box)

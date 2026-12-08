@@ -21,6 +21,8 @@
   #overlay .shape { fill: rgba(208,2,27,.08); stroke: var(--sel); stroke-width: 2; vector-effect: non-scaling-stroke; }
   #overlay .open { fill: none; stroke-dasharray: 6 4; }
   #overlay circle { fill: var(--sel); }
+  #overlay .cut { fill: none; stroke: #1d1d1b; stroke-width: 2; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; }
+  #overlay .cut-halo { fill: none; stroke: #fff; stroke-width: 5; vector-effect: non-scaling-stroke; }
   #overlay .geo { fill: #1a5fb4; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   #overlay text { fill: #fff; font: bold 3px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
   .geo-row { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
@@ -63,6 +65,9 @@
   @media (max-width: 760px) { .app #app { grid-template-rows: auto 80vh; height: auto; } }
   #stageBar { position: sticky; top: 0; left: 0; z-index: 2; margin: 0 0 8px; }
   #preview { display: block; max-width: 100%; max-height: calc(100vh - 80px); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  /* "Interface language", at the top: the one in use is the dark button. */
+  .uilang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+  .uilang button { padding: 3px 10px; } .uilang button[aria-pressed=true] { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
   [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
@@ -74,6 +79,7 @@
     <img id="preview" alt="" hidden>
   </section>
   <main>
+    <div id="uiLang" class="uilang" role="group" aria-labelledby="uiLangLabel" hidden><span id="uiLangLabel"></span></div>
     <div id="appBar" hidden>
       <label><span data-t="app_map"></span> <select id="appMap"></select></label>
       <div id="addBox"><button type="button" id="addMap" data-t="app_add"></button>
@@ -124,6 +130,14 @@
       </div>
       <p class="hint" id="fixedInfo" role="status" aria-live="polite"></p>
       <button type="button" class="help" aria-expanded="false" aria-controls="tipFixed">?</button><span class="tip" id="tipFixed" data-t="fixed_help" hidden></span>
+    </div>
+    <div id="bedBox">
+      <div class="row">
+        <label><span data-t="bed"></span> <input id="bedW" type="number" min="50" max="2000" step="1"
+          data-t-aria="bed_width"> × <input id="bedH" type="number" min="50" max="2000" step="1"
+          data-t-aria="bed_depth"> mm</label>
+      </div>
+      <p class="hint" id="piecesInfo" role="status" aria-live="polite"></p>
     </div>
     <p class="hint" id="howto"></p>
     <div class="row" id="drawRow"><button id="zin" data-t="zoom_in"></button><button id="zout" data-t="zoom_out"></button>
@@ -184,6 +198,7 @@
       <p id="slopeStepNote" class="hint" role="status" aria-live="polite"></p>
     </div>
     <p class="hint" data-t="slopes_hint"></p>
+    <div class="row" id="allBox" hidden><button id="allSettings" data-t="all_settings"></button></div>
 
     <div class="sub" id="source"></div>
     </details>
@@ -213,7 +228,7 @@ const APP = /*__APP_DATA__*/null;  // set when the page is the first page of the
 const $ = id => document.getElementById(id);
 const img = $("page"), wrap = $("wrap"), svg = $("overlay");
 let zoom = 1, mode = "rect", rect = null, pts = [], closed = false, drag = null;
-let built = null, edits = 0;  // the app: the plate on the page, and how many times the page changed
+let built = null, edits = 0, running = null;  // the app: the plate on the page, how many times the page changed, a build
 let geo = [], placing = false;  // position points: {x, y, text}
 let focusOnRelease = null;  // id of the field that gets the focus when the click ends
 let centre = null, moving = false;  // fixed size: the middle of the plate on the page (mm)
@@ -225,8 +240,10 @@ document.title = T("page_title");
 document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = T(el.dataset.t); });
 document.querySelectorAll("[data-t-aria]").forEach(el => el.setAttribute("aria-label", T(el.dataset.tAria)));
 document.querySelectorAll("[data-t-placeholder]").forEach(el => { el.placeholder = T(el.dataset.tPlaceholder); });
+// "Language of the model" is the plate's (Braille, legend, description): in the app it starts from the
+// language the app started in (plate_lang), whatever the interface's (PAGE.lang, the switch at the top).
 for (const [code, name] of Object.entries(PAGE.languages)) {
-  const o = document.createElement("option"); o.value = code; o.textContent = name; o.selected = code === PAGE.lang;
+  const o = document.createElement("option"); o.value = code; o.textContent = name; o.selected = code === (PAGE.plate_lang || PAGE.lang);
   $("lang").appendChild(o);
 }
 
@@ -288,6 +305,7 @@ function draw() {
     const r = 0.6 * mmPerPx() * 4;
     html += pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${r}"/>`).join("");
   }
+  html += cutLines();
   geo.forEach((g, i) => {
     html += `<circle class="geo" cx="${g.x}" cy="${g.y}" r="2.2"/><text x="${g.x}" y="${g.y}">${i + 1}</text>`;
   });
@@ -306,7 +324,9 @@ function showForMode() {
   $("cropForm").hidden = mode === "poly";
   $("dEdge").closest("label").hidden = mode !== "poly";
 }
-function margins() {  // top and bottom margins (mm) of the plate with the chosen details
+function margins(W) {  // top and bottom margins (mm) of a plate W mm wide with the chosen details: none where
+  // they go in a box on the map (info.layout: from PAGE.box_from_mm wide up; model3d.info_box)
+  if (PAGE.box_from_mm != null && W >= PAGE.box_from_mm - 1e-6) return [0, 0];
   const key = `${+$("dTitle").checked}${+$("dNorth").checked}${+$("scalebar").checked}${+(geo.length > 0)}${+$("dQr").checked}`;
   const plate = (APP ? preset() : "detailed") + (writing() === "braille" ? "" : ` ${writing()}`);
   return (PAGE.margins_by_details[plate] || {})[key] || PAGE.margins_mm;
@@ -315,7 +335,7 @@ function fixedSize() {
   const W = Number($("plateW").value), H = Number($("plateH").value);
   const N = Number($("tscale").value), M = Number($("mscale").value);
   if (!(W > 0 && H > 0 && N > 0 && M > 0)) return null;
-  const mg = margins(), k = M / N, mapH = H - mg[0] - mg[1];  // k: plate mm per page mm
+  const mg = margins(W), k = M / N, mapH = H - mg[0] - mg[1];  // k: plate mm per page mm
   return { W, H, N, M, mapH, w: W / k, h: Math.max(mapH, 0) / k };
 }
 function fixedRect() {
@@ -330,7 +350,7 @@ function fixedInfo() {
   let text, bad = true;
   if (!$("mscale").value) text = T("fixed_no_scale");
   else if (!s) text = T("fixed_missing");
-  else if (s.mapH <= 0) text = T("fixed_no_room", { h: s.H, margins: margins()[0] + margins()[1] });
+  else if (s.mapH <= 0) text = T("fixed_no_room", { h: s.H, margins: margins(s.W)[0] + margins(s.W)[1] });
   else if (s.w > PAGE.width_mm || s.h > PAGE.height_mm) text = T("fixed_too_big", { n: s.N, w: f(s.w), h: f(s.h) });
   else {
     bad = false;
@@ -338,6 +358,62 @@ function fixedInfo() {
   }
   el.textContent = text;
   el.className = bad ? "hint bad" : "hint";
+}
+
+// The printer's bed, and the pieces a larger plate is cut into (pieces.py does the same, and
+// moves a cut a little off the Braille: so the page says "about").
+function bed() {
+  const w = Number($("bedW").value), d = Number($("bedH").value);
+  return w >= 50 && d >= 50 ? [w, d] : PAGE.bed_mm;
+}
+function plateSize() {  // the whole plate (mm), its map's part of it and where that is on the page; null if not known yet
+  const w = window_();
+  if (!w) return null;
+  if (mode === "fixed") {
+    const s = fixedSize();
+    return s && { W: s.W, H: s.H, k: s.M / s.N, win: w, top: margins(s.W)[0] };
+  }
+  const width = Number($("width").value);
+  if (!(width > 0)) return null;
+  const xs = w.filter((_, i) => i % 2 === 0), ys = w.filter((_, i) => i % 2 === 1);
+  const win = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], k = width / (win[2] - win[0]);
+  const mg = margins(width);
+  return { W: width, H: (win[3] - win[1]) * k + mg[0] + mg[1], k, win, top: mg[0] };
+}
+function pieces() {
+  const p = plateSize();
+  if (!p || !PAGE.pieces) return null;
+  const m = PAGE.pieces_margin_mm, b = bed(), usable = [Math.max(b[0] - 2 * m, 1), Math.max(b[1] - 2 * m, 1)];
+  let best = null;
+  for (const [a, c] of [usable, [usable[1], usable[0]]]) {
+    const cols = Math.ceil(p.W / a - 1e-9), rows = Math.ceil(p.H / c - 1e-9);
+    if (!best || cols * rows < best.cols * best.rows) best = { cols, rows };
+  }
+  return { ...p, ...best, n: best.cols * best.rows };
+}
+function piecesInfo() {
+  const el = $("piecesInfo"), p = pieces();
+  el.hidden = !PAGE.pieces;
+  if (!PAGE.pieces) return;
+  const round = v => Math.round(v);
+  if (!p) { el.textContent = T("pieces_later"); return; }
+  if (p.n === 1) { el.textContent = T("pieces_one", { W: round(p.W), H: round(p.H) }); return; }
+  const how = p.rows === 1 ? T("pieces_row") : p.cols === 1 ? T("pieces_column") : T("pieces_grid", { rows: p.rows, columns: p.cols });
+  el.textContent = T("pieces_n", { W: round(p.W), H: round(p.H), n: p.n, how, w: round(p.W / p.cols), h: round(p.H / p.rows) });
+}
+function cutLines() {  // the cuts on the page (svg), where they cross the map
+  const p = pieces();
+  if (!p || p.n === 1) return "";
+  const [x0, y0, x1, y1] = p.win, d = [];
+  for (let c = 1; c < p.cols; c++) {
+    const x = x0 + p.W * c / p.cols / p.k;
+    if (x > x0 && x < x1) d.push(`M${x},${y0} V${y1}`);
+  }
+  for (let r = 1; r < p.rows; r++) {  // from the top of the plate: the margin above the map first
+    const y = y0 + (p.H * r / p.rows - p.top) / p.k;
+    if (y > y0 && y < y1) d.push(`M${x0},${y} H${x1}`);
+  }
+  return d.length ? `<path class="cut-halo" d="${d.join(" ")}"/><path class="cut" d="${d.join(" ")}"/>` : "";
 }
 
 // The window as --crop numbers: 4 for a rectangle (or a fixed size), 6 or more for a polygon.
@@ -427,6 +503,8 @@ function command() {
   if (!$("dEdge").checked && mode === "poly") c += " --set features.window_edge=false";
   if ($("slopes").checked) c += " --set relief.enabled=true";
   if ($("slopes").checked && slopeStep() !== PAGE.relief_step_mm) c += ` --set relief.step_mm=${slopeStep()}`;
+  const b = bed();
+  if (b[0] !== PAGE.bed_mm[0] || b[1] !== PAGE.bed_mm[1]) c += ` --set size.bed_mm=[${b[0]},${b[1]}]`;
   for (const g of geo) {
     const ll = parseLatLon(g.text);
     if (ll) c += ` --geo ${f(g.x)},${f(g.y)},${ll[0].toFixed(7)},${ll[1].toFixed(7)}`;
@@ -515,6 +593,7 @@ function update(syncFields = true) {
   $("crop").textContent = text;
   $("cmd").textContent = command();
   fixedInfo();
+  piecesInfo();
   $("undo").disabled = mode !== "poly" || !pts.length;
   $("close").disabled = mode !== "poly" || closed || pts.length < 3;
 }
@@ -528,6 +607,8 @@ document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("c
   update();
 }));
 ["plateW", "plateH", "tscale", "mscale"].forEach(id => $(id).addEventListener("input", () => update()));
+["bedW", "bedH"].forEach(id => $(id).addEventListener("input", () => update(false)));
+[$("bedW").value, $("bedH").value] = PAGE.bed_mm;
 $("slopes").addEventListener("change", () => { showSlopeStep(); update(false); });
 $("slopeStep").addEventListener("input", () => { showSlopeStep(); update(false); });
 $("lang").addEventListener("change", () => update(false));
@@ -645,6 +726,7 @@ function restoreState(st) {
 function buildOptions() {
   const M = Number($("mscale").value);
   const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
+    bed: bed(),
     slope_step: $("slopes").checked ? slopeStep() : null,
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
                qr: $("dQr").checked, edge: $("dEdge").checked }, geo: [] };
@@ -739,6 +821,10 @@ function showBuilt(job, readable = true) {  // a map that cannot be read: only "
   if (job && readable) $("preview").src = `/api/preview?job=${job}&t=${APP.token}`;
   showPlate(!!job && readable);
 }
+function piecesDone(p) {  // after a build: how many pieces it came out in
+  const how = p.rows === 1 ? T("pieces_row") : p.columns === 1 ? T("pieces_column") : T("pieces_grid", { rows: p.rows, columns: p.columns });
+  return T("pieces_done", { n: p.n, how });
+}
 function showPlate(on) {
   $("preview").hidden = !on;
   wrap.hidden = on;
@@ -750,15 +836,42 @@ function onePage() {  // the things that matter first; all the others in "Other 
   document.body.classList.add("app");
   const main = document.querySelector("main"), more = $("more");
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
-  main.prepend(document.querySelector("main > h1"));
+  main.prepend(document.querySelector("main > h1"), $("uiLang"));
   $("buildSection").after(more);
-  more.querySelector("summary").after($("addBox"), $("nameBox"), $("shapeBox"), $("fixedBox"), $("howto"), $("drawRow"), $("crop"),
+  more.querySelector("summary").after($("addBox"), $("nameBox"), $("shapeBox"), $("fixedBox"), $("bedBox"), $("howto"), $("drawRow"), $("crop"),
     $("detailsTitle"), $("detailsBox"));
   if (!PAGE.map_scale && !PAGE.image_only) $("buildSection").before($("scaleBox"));
   $("stageBar").hidden = false;
   $("stageBar").append($("zin"), $("zout"));
   $("app").append($("stage"));
   $("preview").alt = T("preview_alt");
+}
+// "Interface language", at the top of each page of the app: the words of every page and message, never the
+// plate's language ("Language of the model"). The server remembers it; every open page reloads in it, and
+// keep() first saves what this page would lose. The page that changed it gets the focus back on the switch.
+const KEPT = "pdf-map-to-stl:page1";
+function languageSwitch(ui, keep, say) {
+  const box = $("uiLang"), channel = new BroadcastChannel("pdf-map-to-stl");
+  const reload = () => { keep(); const u = new URL(location.href); u.searchParams.delete("updated"); location.replace(u); };
+  $("uiLangLabel").textContent = ui.label;
+  for (const [code, name] of Object.entries(ui.names)) {
+    const b = Object.assign(document.createElement("button"), { type: "button", lang: code, textContent: name });
+    b.setAttribute("aria-pressed", String(code === ui.lang));
+    b.addEventListener("click", async () => {
+      if (code === ui.lang) return;
+      try { await api("/api/ui_lang", { lang: code }); } catch (e) { say(e.message); return; }
+      channel.postMessage({ by: "lang", lang: code });
+      try { sessionStorage.setItem("pdf-map-to-stl:ui-focus", "1"); } catch (e) { /* the focus starts from the top */ }
+      reload();
+    });
+    box.append(b);
+  }
+  box.hidden = false;
+  channel.addEventListener("message", e => { if (e.data.by === "lang" && e.data.lang !== ui.lang) reload(); });
+  try {
+    if (sessionStorage.getItem("pdf-map-to-stl:ui-focus")) box.querySelector("[aria-pressed=true]").focus();
+    sessionStorage.removeItem("pdf-map-to-stl:ui-focus");
+  } catch (e) { /* not kept */ }
 }
 if (APP) {
   onePage();
@@ -795,8 +908,33 @@ if (APP) {
   } catch (e) { /* not kept */ }
   $("plateName").placeholder = PAGE.name;
   $("plateName").addEventListener("input", () => stale());
-  if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "detailed"); setWriting(APP.start_writing); }
+  if (APP.bed) [$("bedW").value, $("bedH").value] = APP.bed;  // the printer's, the same for every map: the last one used
+  // What the page held before the interface's language changed: as it was, built or not (languageSwitch).
+  let kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem(KEPT)); sessionStorage.removeItem(KEPT); } catch (e) { /* not kept */ }
+  if (kept && kept.map !== APP.map) kept = null;
+  if (kept) { restoreState(kept.state); $("more").open = kept.more; }
+  else if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "detailed"); setWriting(APP.start_writing); }
   if (APP.map_centre && !$("mapCentre").value.trim()) $("mapCentre").value = APP.map_centre;  // it came in the map's name
+  async function building(start) {  // start(): the build's id; then its progress, until it is done
+    const status = $("buildStatus"), btn = $("buildBtn");
+    btn.setAttribute("aria-disabled", "true");
+    status.textContent = T("building");
+    const from = edits;
+    try {
+      const job = running = await start();
+      const done = await follow(job);
+      if (edits === from) showBuilt(job, done.readable);
+      $("buildProgress").textContent = "";
+      status.textContent = T(edits !== from ? "build_again" : !done.readable ? "unreadable" : done.unknown ? "done_unknown" : "done")
+        + (edits === from && done.readable && done.pieces ? " " + piecesDone(done.pieces) : "");
+    } catch (e) {
+      $("buildProgress").textContent = "";
+      status.textContent = T("build_failed", { text: e.message });
+    }
+    running = null;
+    btn.removeAttribute("aria-disabled");
+  }
   $("buildBtn").addEventListener("click", async () => {
     const status = $("buildStatus"), btn = $("buildBtn");
     if (btn.getAttribute("aria-disabled") === "true") return;  // the focus stays here, unlike with "disabled"
@@ -804,23 +942,22 @@ if (APP) {
     if (coordProblem) { status.textContent = coordProblem; return; }
     if (!window_()) { status.textContent = T("choose_area"); return; }
     showBuilt(null);
-    btn.setAttribute("aria-disabled", "true");
-    status.textContent = T("building");
-    const from = edits;
-    try {
-      const { job } = await api("/api/build", { map: APP.map, options: buildOptions(), state: pageState() });
-      const done = await follow(job);
-      if (edits === from) showBuilt(job, done.readable);
-      $("buildProgress").textContent = "";
-      status.textContent = T(edits !== from ? "build_again" : !done.readable ? "unreadable" : done.unknown ? "done_unknown" : "done");
-    } catch (e) {
-      $("buildProgress").textContent = "";
-      status.textContent = T("build_failed", { text: e.message });
-    }
-    btn.removeAttribute("aria-disabled");
+    building(async () => (await api("/api/build", { map: APP.map, options: buildOptions(), state: pageState() })).job);
   });
+  if (kept && kept.running) building(async () => kept.running);  // the build goes on: followed again
+  else if (kept && kept.built) api(`/api/job?id=${kept.built}`).then(j => { if (!built) showBuilt(kept.built, j.readable); }, () => {});
+  languageSwitch(APP.ui, () => {
+    try {
+      sessionStorage.setItem(KEPT, JSON.stringify({ map: APP.map, state: pageState(), more: $("more").open, built, running }));
+    } catch (e) { /* not kept: the map's memory is still there */ }
+  }, t => { $("buildStatus").textContent = t; });
   $("flip").addEventListener("click", () => showPlate($("preview").hidden));
   $("tuneBtn").addEventListener("click", () => window.open(`/tavoletta?job=${built}&t=${APP.token}`, "regola"));
+  // Every setting, in a window of its own (/regolazioni): for the plate on the page, or for the next build of this map.
+  $("allBox").hidden = false;
+  $("allSettings").addEventListener("click", () => window.open(built
+    ? `/regolazioni?job=${encodeURIComponent(built)}&t=${APP.token}`
+    : `/regolazioni?map=${encodeURIComponent(APP.map)}&preset=${preset()}&t=${APP.token}`, "regolazioni"));
   $("saveBtn").addEventListener("click", async () => {
     const status = $("saveStatus");
     status.textContent = T("saving");

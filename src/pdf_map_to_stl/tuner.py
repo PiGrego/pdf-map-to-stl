@@ -23,7 +23,7 @@ from .config import Config
 from .geometry import polygons
 from .model3d import TactileModel
 from .tactile_check import summary_lines
-from .unknown import class_options
+from .unknown import class_options, symbol_words
 
 SIMPLIFY_MM = 0.03  # display only; the STL uses the full geometry
 
@@ -74,6 +74,37 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
     }
 
 
+def _words(cfg: Config, check: dict, symbols: list[dict]) -> dict:
+    """The page's words that depend on the language, in the current one: its texts, the names of
+    the layers (those of the legend), the textures in words, the tactile check, what each symbol to
+    ask about looks like."""
+    cat = i18n.catalogue(i18n.language())
+    return {
+        "text": {k.removeprefix("tuner."): v for k, v in cat.items() if k.startswith("tuner.")},
+        "labels": {n: tc.legend_label for n, tc in cfg.classes.items()},
+        "textures": {n: tc.texture.describe() if tc.texture else i18n.t("tuner.smooth") for n, tc in cfg.classes.items()},
+        "library": {n: tex.describe() for n, tex in cfg.textures.items()},
+        "check_lines": summary_lines(check),
+        "config": i18n.t("describe.then").join(cfg.sources),
+        "options": {o["class"]: o["label"] for o in class_options(cfg)},
+        "symbols": [symbol_words(s["key"], tuple(int(s["colour"][i:i + 2], 16) for i in (1, 3, 5))) for s in symbols],
+    }
+
+
+def words_by_language(cfg: Config, check: dict, symbols: list[dict]) -> dict[str, dict]:
+    """``_words`` in every language: in the app, page "Adjust" speaks the interface's language
+    ("Interface language" at the top), while the plate keeps its own (``output.language``)."""
+    plate = i18n.language()
+    try:
+        out = {}
+        for code in i18n.languages():
+            i18n.set_language(code)
+            out[code] = _words(cfg, check, symbols)
+        return out
+    finally:
+        i18n.set_language(plate)
+
+
 def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check: dict,
                switchable: list[str], command: str = "", symbols: list[dict] | None = None) -> dict:
     layers = []
@@ -122,6 +153,7 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
         "known": [k.as_dict() for k in cfg.recognition.known],
         "class_options": class_options(cfg),
         "first_symbols": cfg.app.first_symbols,
+        "words": words_by_language(cfg, check, symbols or []),  # the words above, in every language
     }
 
 
