@@ -28,8 +28,8 @@ SIMPLE = ["punto qr", "acqua", "strada", "portici", "verde", "edificio", "ostaco
 
 
 def plate(show, settings=("simple",), geo=(HERE,), title="navile"):
-    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_style=arrow", "position.qr_label=true",
-                                                       "position.qr_letters=false", "position.coordinates=true"))
+    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_style=arrow",
+                                                       "position.coordinates=true"))
     scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)  # the title alone in letters: no N on a rose, no "QR"
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     return build_layers(build_map(scene, cfg), cfg, None, title, geo), cfg
@@ -110,11 +110,7 @@ def test_only_letters(plates):
     assert not t.braille_dots and t.letters == ["NAVILE", "44,53307 N", "11,34910 E"]
     lyr = raised(t)
     qr = next(lyr for lyr in t.layers if lyr.role == "qr_frame")
-    words = list(polygons(lyr.geom))
-    beside_qr = [p for p in words if p.bounds[0] > qr.geom.bounds[0] - 25 and p.bounds[2] < qr.geom.bounds[0]
-                 and p.bounds[3] > qr.geom.bounds[1] and p.bounds[1] < qr.geom.bounds[3]]  # (not the scale bar's)
-    assert len(beside_qr) == 2  # "QR"
-    assert qr.geom.bounds[0] - max(p.bounds[2] for p in beside_qr) >= 3 - 0.01
+    assert lyr.geom.distance(qr.geom) >= 3 - 0.01  # no "QR" written beside it (14 December 2026), and room around it
     assert lyr.geom.intersection(box(*t.map_box)).area == 0  # nothing on the map
     assert build_solid(t).bounding_box()[5] <= t.base_mm + 3.6 + 1e-6  # the cone
 

@@ -80,8 +80,9 @@
     main { border-left: 0; border-top: 1px solid var(--line); }
   }
   fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { border-style: dashed; color: var(--muted); }
-  button.help { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; padding: 0; border-radius: 50%; }
-  .tip { display: block; color: #55554f; font-size: 12px; margin: 2px 0 6px; }
+  /* What a choice does, with the pointer or the focus on it: beside the fields, over the picture. */
+  #tip { position: fixed; z-index: 5; width: min(23rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
+    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; }
   #quickPatterns > details { margin: 4px 0; }
   .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
   .pattern .warn { grid-column: 1 / -1; margin: 0; } .pattern .warn:empty { display: none; }
@@ -148,20 +149,20 @@
     </div>
 
     <h2 id="printerTitle" data-t="printer_title"></h2>
-    <div class="fields" id="printerBox">
+    <div class="fields" id="printerBox" data-tip="printerTip">
       <label for="nozzle" data-t="nozzle"></label>
       <input id="nozzle" type="number" min="0.2" max="1" step="0.05" aria-describedby="printerTip"><span></span>
       <label for="layer" data-t="layer"></label>
       <input id="layer" type="number" min="0.04" max="0.4" step="0.02" aria-describedby="printerTip"><span></span>
-      <span class="meta" id="printerTip" data-t="printer_help"></span>
+      <span id="printerTip" data-t="printer_help" hidden></span>
     </div>
 
     <h2 data-t="features"></h2>
     <div class="switches" role="group" data-t-aria="features_aria">
-      <label><input type="checkbox" id="fTextures" aria-describedby="tipTextures"> <span data-t="f_textures"></span></label>
-      <button type="button" class="help" aria-expanded="false" aria-controls="tipTextures">?</button><span class="tip" id="tipTextures" data-t="f_textures_help" hidden></span>
-      <label><input type="checkbox" id="fSymbols" aria-describedby="tipSymbols"> <span data-t="f_symbols"></span></label>
-      <button type="button" class="help" aria-expanded="false" aria-controls="tipSymbols">?</button><span class="tip" id="tipSymbols" data-t="f_symbols_help" hidden></span>
+      <label data-tip="tipTextures"><input type="checkbox" id="fTextures" aria-describedby="tipTextures"> <span data-t="f_textures"></span></label>
+      <span id="tipTextures" data-t="f_textures_help" hidden></span>
+      <label data-tip="tipSymbols"><input type="checkbox" id="fSymbols" aria-describedby="tipSymbols"> <span data-t="f_symbols"></span></label>
+      <span id="tipSymbols" data-t="f_symbols_help" hidden></span>
     </div>
 
     <div class="fields" id="smallBox">
@@ -239,6 +240,7 @@
     </div>
   </main>
 </div>
+<div id="tip" aria-hidden="true" hidden></div>
 
 <script>
 // ============================================================== form (no dependencies)
@@ -270,8 +272,22 @@ document.title = T("page_title");
 document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = T(el.dataset.t); });
 document.querySelectorAll("[data-t-aria]").forEach(el => el.setAttribute("aria-label", T(el.dataset.tAria)));
 const MIN_FLOOR = 0.4;          // a recess always leaves this much plate below it (as in model3d.py)
-const SHAPES = { as_drawn: T("shape_as_drawn"), dot: T("shape_dot"), ring: T("shape_ring"), cross: T("shape_cross"),
-  pentagon: T("shape_pentagon") };
+// What an object can look like ("permetterei di selezionare tutte le possibili texture per un singolo oggetto ... un punto
+// stondato, che si distingue da un punto non stondato, che è un cilindro, non una cupola", 14 December 2026): one name for what
+// the settings say with shape, profile and feel. least: the width from which a finger knows it (docs/FONTI.md), given when chosen.
+const POINT_FORMS = { dome: { shape: "dot", profile: "dome" }, dot: { shape: "dot" }, ring: { shape: "ring", least: 4 },
+  cross: { shape: "cross", least: 3.5 }, pentagon: { shape: "pentagon", least: 4 }, square: { shape: "square", least: 5 },
+  triangle: { shape: "triangle", least: 6.4 }, basin: { shape: "ring", feel: "basin", least: 5 }, drawn: { shape: "as_drawn" } };
+const LINE_FORMS = { line: {}, beads: { feel: "beads" }, steps: { feel: "steps" } };
+const formText = form => T(`form_${form}`);
+function formOf(c) {  // as the build has it
+  if (!c.point_symbol) return LINE_FORMS[c.feel] ? c.feel : "line";
+  if (c.feel === "basin" && c.shape === "ring") return "basin";
+  return c.shape === "as_drawn" ? "drawn" : c.shape === "dot" && c.profile === "dome" ? "dome" : c.shape;
+}
+const formsOf = c => Object.keys(c.point_symbol ? POINT_FORMS : LINE_FORMS)
+  .filter(k => k === "basin" ? c.class === MODEL.fountain : k === "steps" ? c.feel === "steps"
+    : k !== "drawn" || c.class !== MODEL.fountain);  // a fountain as drawn is water, no longer a fountain to choose a shape for
 const $ = id => document.getElementById(id);
 const fmt = v => (Math.round(v * 100) / 100).toString();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -292,12 +308,12 @@ const initial = {
   features: { ...MODEL.features },
   known: Object.fromEntries(MODEL.known.map(({ class: c, ...k }) => [keyOf(k), c])),
   classes: Object.fromEntries(CLASSES.map(c => [c.class,
-    { enabled: c.enabled, height: c.height_mm, texture: c.texture, shape: c.shape, same_as: c.same_as || "",
+    { enabled: c.enabled, height: c.height_mm, texture: c.texture, form: formOf(c), size: c.size_mm, same_as: c.same_as || "",
       border: c.border_mm || 0, pattern: c.texture_def ? { ...c.texture_def } : null }])),
 };
 // Saved values belong to the build they started from: after a rebuild with other values,
 // old browser-saved values must not silently override the new ones.
-const STORE_KEY = "pdf-map-to-stl:tuner3:" + MODEL.pdf + ":" + JSON.stringify(initial);
+const STORE_KEY = "pdf-map-to-stl:tuner4:" + MODEL.pdf + ":" + JSON.stringify(initial);
 let state = structuredClone(initial);
 try {
   const saved = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -315,7 +331,7 @@ const textureText = name => {
   const t = textureOf(name);
   return t === "none" ? T("smooth") : t === "custom" ? BY_NAME[name].texture_text : (TEXTURE_TEXT[t] || t);
 };
-const shapeOf = name => state.features.standard_symbols || !BY_NAME[name].point_symbol ? state.classes[name].shape : "as_drawn";
+const shownForm = name => state.features.standard_symbols || !BY_NAME[name].point_symbol ? state.classes[name].form : "drawn";
 
 // Heights and visibility of every mesh in the 3D view, as the next build would make them
 // (as far as the view can tell without rebuilding).
@@ -406,13 +422,14 @@ function classRow(c) {
     : c.merge_into ? esc(T("off_merge", { label: c.merge_label })) : T("off_under");
   let extra = "";
   if (c.role === "terrain") {
-    // A short menu where the class has one (class.NAME.choices: "una selezione delle più interessanti"), with what it has now.
-    const names = c.choices.length ? [...new Set([c.texture, ...c.choices])] : ["none", ...MODEL.texture_library.map(t => t.name)];
-    const opts = names.filter(n => n === "none" || TEXTURE_TEXT[n] !== undefined)
-      .map(n => n === "none" ? ["none", T("none_smooth")] : [n, `${n}: ${TEXTURE_TEXT[n]}`]);
-    if (c.texture === "custom") opts.push(["custom", T("as_config", { text: c.texture_text })]);
+    // The whole library for every class; the recommended ones (class.NAME.choices), with what it has now, first.
+    const every = ["none", ...MODEL.texture_library.map(t => t.name)], best = [...new Set([c.texture, ...c.choices])].filter(n => every.includes(n));
+    const option = n => `<option value="${esc(n)}">${esc(n === "none" ? T("none_smooth") : `${n}: ${TEXTURE_TEXT[n]}`)}</option>`;
+    const part = (text, names) => names.length ? `<optgroup label="${esc(T(text))}">${names.map(option).join("")}</optgroup>` : "";
+    const own = c.texture === "custom" ? `<option value="custom">${esc(T("as_config", { text: c.texture_text }))}</option>` : "";
     extra = `<label for="tx-${key}">${T("texture")}</label>
-      <select id="tx-${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>
+      <select id="tx-${key}">${own}${c.choices.length ? part("tex_best", best) + part("tex_all", every.filter(n => !best.includes(n)))
+        : every.map(option).join("")}</select>
       <details class="wide" id="px-${key}"><summary>${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern">
         ${PATTERN_FIELDS.map(([f, t, min, max, step]) => `<label for="${f}-${key}">${esc(T(t))}</label>
         <input type="number" id="${f}-${key}" min="${min}" max="${max}" step="${step}">`).join("")}
@@ -423,7 +440,9 @@ function classRow(c) {
         <p class="warn" id="pw-${key}" role="status" aria-live="polite"></p></div></details>`;
   } else {
     extra = `<label for="sh-${key}">${T("shape")}</label>
-      <select id="sh-${key}">${Object.entries(SHAPES).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+      <select id="sh-${key}">${formsOf(c).map(v => `<option value="${v}">${esc(formText(v))}</option>`).join("")}</select>
+      ${c.point_symbol ? `<details class="wide" id="px-${key}"><summary>${esc(T("form_adjust", { label: c.label }))}</summary><div class="pattern">
+        <label for="sz-${key}">${esc(T("form_size"))}</label><input type="number" id="sz-${key}" min="1.5" max="20" step="0.1"></div></details>` : ""}`;
   }
   // "Join to…": this layer becomes part of another (its height, texture, STL part, legend entry).
   const others = CLASSES.filter(o => o.class !== c.class);
@@ -449,10 +468,14 @@ function classRow(c) {
   on.checked = state.classes[c.class].enabled; syncOn();
   on.addEventListener("change", () => { state.classes[c.class].enabled = on.checked; syncOn(); changed(); });
   const sel = fs.querySelector(c.role === "terrain" ? `#tx-${key}` : `#sh-${key}`);
-  const field = c.role === "terrain" ? "texture" : "shape";
+  const field = c.role === "terrain" ? "texture" : "form";
   sel.value = state.classes[c.class][field];
   // The pattern's own numbers: they start from the chosen pattern and can be changed.
   const syncPattern = () => {
+    if (c.point_symbol) {  // an object: how wide its symbol is
+      $(`sz-${key}`).value = state.classes[c.class].size;
+      $(`px-${key}`).hidden = state.classes[c.class].form === "drawn";
+    }
     if (c.role !== "terrain") return;
     const s = state.classes[c.class], p = s.pattern;
     $(`px-${key}`).hidden = !p;
@@ -471,8 +494,10 @@ function classRow(c) {
     if (c.role === "terrain") {
       const chosen = MODEL.texture_library.find(t => t.name === sel.value);
       state.classes[c.class].pattern = chosen ? { ...chosen.def } : sel.value === "custom" ? { ...c.texture_def } : null;
-      syncPattern();
+    } else if (c.point_symbol) {  // as wide as the build had it, or as wide as that shape needs
+      state.classes[c.class].size = sel.value === formOf(c) ? c.size_mm : Math.max(c.size_mm, POINT_FORMS[sel.value].least || 0);
     }
+    syncPattern();
     changed();
   });
   if (c.role === "terrain") {
@@ -482,6 +507,14 @@ function classRow(c) {
       state.classes[c.class].pattern.edge = e.target.value; syncPattern(); changed(); });
     $(`bd-${key}`).addEventListener("change", e => {
       state.classes[c.class].border = Math.max(0, Number(e.target.value) || 0); syncPattern(); changed(); });
+    syncPattern();
+  }
+  if (c.point_symbol) {
+    $(`sz-${key}`).addEventListener("change", e => {
+      const v = Number(e.target.value);
+      if (v >= 1.5 && v <= 20) state.classes[c.class].size = v;
+      syncPattern(); changed();
+    });
     syncPattern();
   }
   const join = fs.querySelector(`#jn-${key}`);
@@ -582,7 +615,7 @@ function totalHeight() {
   let top = 0;
   for (const c of CLASSES) if (isOn(c.class)) top = Math.max(top, v.heights[c.class]);
   for (const t of TEXTURES) if (!v.hidden[t.class])
-    top = Math.max(top, MODEL.heights_include_texture ? v.heights[t.on] : Math.max(v.heights[t.on], 0) + (t.height_mm - t.z0_mm));
+    top = Math.max(top, MODEL.heights_include_texture && v.heights[t.on] > 0 ? v.heights[t.on] : Math.max(v.heights[t.on], 0) + (t.height_mm - t.z0_mm));
   for (const f of FIXED) top = Math.max(top, f.height_mm);
   return state.base + top;
 }
@@ -593,7 +626,7 @@ function summary() {
   const shown = CLASSES.filter(c => isOn(c.class));
   for (const c of shown.sort((a, b) => state.classes[a.class].height - state.classes[b.class].height)) {
     const tr = document.createElement("tr");
-    const look = c.role === "object" ? SHAPES[shapeOf(c.class)] : textureText(c.class);
+    const look = c.role === "object" ? formText(shownForm(c.class)) : textureText(c.class);
     const cells = [c.label, c.role === "object" ? T("kind_object") : T("kind_ground"), feel(c.class), look,
       c.on_model ? fmt(c.area_mm2) : T("after_build")];
     cells.forEach((v, i) => {
@@ -633,8 +666,10 @@ function rebuildList() {
   for (const c of CLASSES) {
     const s = state.classes[c.class], i = initial.classes[c.class];
     if (s.enabled !== i.enabled && (c.role === "terrain" || !c.on_model)) out.push(`${c.label} ${s.enabled ? T("on") : T("off")}`);
-    if (s.texture !== i.texture) out.push(T("change_texture", { label: c.label, value: s.texture }));
-    if (s.shape !== i.shape) out.push(T("change_shape", { label: c.label, value: SHAPES[s.shape] }));
+    if (s.texture !== i.texture) out.push(T("change_texture", { label: c.label,
+      value: s.texture === "none" ? T("smooth") : MODEL.text[`tex_name_${s.texture}`] ?? s.texture }));
+    if (s.form !== i.form) out.push(T("change_shape", { label: c.label, value: formText(s.form) }));
+    else if (s.size !== i.size) out.push(T("change_shape", { label: c.label, value: `${fmt(s.size)} mm` }));
     if (s.texture === i.texture && !samePattern(s.pattern, i.pattern)) out.push(T("change_pattern", { label: c.label }));
     if (s.border !== i.border) out.push(T("change_border", { label: c.label, value: fmt(s.border) }));
     if ((s.same_as || "") !== (i.same_as || "")) {
@@ -666,6 +701,16 @@ function changed(quiet) {
   }, quiet ? 0 : 700);
 }
 
+function formLines(c, s) {  // an object's shape in the settings
+  const { shape = "as_drawn", profile = "flat", feel = "" } = (c.point_symbol ? POINT_FORMS : LINE_FORMS)[s.form];
+  const out = [`shape = "${shape}"`, `feel = "${feel}"`];
+  if (c.point_symbol) {
+    if (s.form !== "drawn") out.push(`profile = "${profile}"`);
+    if (s.size > 0) out.push(`size_mm = ${s.size}`);
+  } else if (feel === "beads") out.push(`size_mm = ${c.feel === "beads" ? c.size_mm : MODEL.beads.size_mm}`,
+    `pitch_mm = ${c.feel === "beads" ? c.pitch_mm : MODEL.beads.pitch_mm}`);
+  return out;
+}
 function toml() {
   const lines = [T("toml_header", { pdf: MODEL.pdf }), T("toml_apply", { command: MODEL.command }), "",
     "[output]", `base_mm = ${state.base}`, "", "[print]", `nozzle_mm = ${state.printer.nozzle}`,
@@ -682,7 +727,7 @@ function toml() {
       else lines.push(`texture = { ${Object.entries(s.pattern).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(", ")} }`);
       lines.push(`border_mm = ${s.border}`);
     }
-    if (c.role === "object") lines.push(`shape = "${s.shape}"`);
+    if (c.role === "object") lines.push(...formLines(c, s));
     lines.push(`same_as = "${s.same_as || ""}"`);
   }
   // Symbols told by hand, also those that are not in this part of the map.
@@ -715,7 +760,7 @@ $("reset").addEventListener("click", () => {
     setters[c.class](initial.classes[c.class].height, true);
     rows[c.class].on.checked = initial.classes[c.class].enabled;
     rows[c.class].on.closest("fieldset").classList.toggle("off", !initial.classes[c.class].enabled);
-    rows[c.class].sel.value = initial.classes[c.class][c.role === "terrain" ? "texture" : "shape"];
+    rows[c.class].sel.value = initial.classes[c.class][c.role === "terrain" ? "texture" : "form"];
     rows[c.class].join.value = initial.classes[c.class].same_as || "";
     rows[c.class].syncPattern();
     rows[c.class].join.closest("fieldset").classList.toggle("joined", !!initial.classes[c.class].same_as);
@@ -923,7 +968,7 @@ function quickForm() {  // the app: only height and texture of what is on the pl
   // Pattern and border of each textured layer, at hand: the same fields, moved out of "Other".
   const patterns = document.createElement("div");
   patterns.id = "quickPatterns";
-  for (const c of [...CLASSES].filter(x => x.on_model && x.enabled && x.role === "terrain")) {
+  for (const c of [...CLASSES].filter(x => x.on_model && x.enabled)) {
     const px = $("px-" + c.class.replace(/\W/g, "_"));
     if (px) patterns.append(px);
   }
@@ -946,22 +991,33 @@ if (APP) {
   restorePage();
   languageSwitch(APP.ui, keepPage, t => { $("appStatus").textContent = t; });
 }
-// A "?" that explains the control before it. The text opens with the mouse over it, with
-// the keyboard on it, or with a click or Enter (then it stays); Esc closes it. The control
-// is described by the text, so a screen reader reads it there too.
-document.querySelectorAll("button.help").forEach(b => {
-  const tip = $(b.getAttribute("aria-controls"));
-  let pinned = false;
-  const show = on => { tip.hidden = !on; b.setAttribute("aria-expanded", String(on)); };
-  b.setAttribute("aria-label", T("help_aria"));
-  b.addEventListener("click", e => { e.preventDefault(); pinned = !pinned; show(pinned); });
-  b.addEventListener("mouseenter", () => show(true));
-  b.addEventListener("focus", () => show(true));
-  b.addEventListener("mouseleave", () => { if (!pinned && document.activeElement !== b) show(false); });
-  b.addEventListener("blur", () => { if (!pinned) show(false); });
-  b.addEventListener("keydown", e => { if (e.key === "Escape") { pinned = false; show(false); } });
-  show(false);
+// What a choice does: only with the pointer or the focus on it (14 December 2026); a screen reader reads it as its description.
+let tipTimer = null;
+function hush(wait) {  // not at once: the pointer may go onto the bubble
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => { $("tip").hidden = true; }, wait);
+}
+document.querySelectorAll("[data-tip]").forEach(el => {
+  const tell = () => {
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => {
+      const tip = $("tip"), r = el.getBoundingClientRect(), panel = document.querySelector("main").getBoundingClientRect();
+      tip.textContent = $(el.dataset.tip).textContent;
+      tip.hidden = false;
+      const [w, h] = [tip.offsetWidth, tip.offsetHeight];
+      const left = panel.left >= w + 16 ? panel.left - w - 8 : innerWidth - panel.right >= w + 16 ? panel.right + 8 : null;
+      tip.style.left = `${left ?? Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
+      tip.style.top = `${left === null ? (r.bottom + 4 + h <= innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) : Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`;
+    }, 350);
+  };
+  el.addEventListener("mouseenter", tell);
+  el.addEventListener("mouseleave", () => hush(150));
+  el.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) tell(); });
+  el.addEventListener("focusout", () => hush(100));
 });
+$("tip").addEventListener("mouseenter", () => clearTimeout(tipTimer));
+$("tip").addEventListener("mouseleave", () => hush(100));
+document.addEventListener("keydown", e => { if (e.key === "Escape") hush(0); });
 </script>
 
 <script type="importmap">
@@ -1050,7 +1106,7 @@ function apply(v) {                        // v = { base, heights: {class: mm}, 
       // On top of its class; on the floor of a recessed class (water waves).
       const a = areaHeight(l.on, v);
       const z = a >= 0 ? a : -Math.min(-a, base - MIN_FLOOR);
-      const thick = MODEL.heights_include_texture && v.heights[l.on] >= 0
+      const thick = MODEL.heights_include_texture && v.heights[l.on] > 0
         ? Math.min(l.height_mm - l.z0_mm, v.heights[l.on]) : l.height_mm - l.z0_mm;
       m.position.z = (base + z) * exag; m.scale.z = Math.max(thick, 0.001) * exag;
       continue;

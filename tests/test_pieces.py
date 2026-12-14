@@ -2,9 +2,8 @@
 the chosen part of the map (7 December 2026: "dare la dimensione dell'area che si vuole
 renderizzare 3D ma allo stesso tempo l'area di stampa (così da avere già i modelli divisi)";
 "avere nella cartella di output anche l'immagine del ritaglio stampato 3D"), held together by
-tabs like swallows' tails (tests/test_after_the_event.py), or by
-butterfly keys ("il top sarebbe una feature negativa tra pezzi, e poi stampo la "chiavetta" che li
-collega"; "basterebbe un incavo di 0.6"; "un decimo di millimetro va bene")."""
+tabs like swallows' tails (tests/test_after_the_event.py). And files with too many triangles, in as
+many as it takes (14 December 2026: "dovrebbe tagliare non in due ma in "n" tavole se necessario")."""
 
 from pathlib import Path
 
@@ -18,21 +17,9 @@ from pdf_map_to_stl.app import build_options, export_top
 from pdf_map_to_stl.config import load_config, settings_dict, to_toml
 from pdf_map_to_stl.describe import pieces_notes, pieces_reader_line, relief_lines
 from pdf_map_to_stl.legend import _layout
-from pdf_map_to_stl.model3d import Layer, TactileModel, build_solid
-from pdf_map_to_stl.pieces import (
-    carve,
-    cut,
-    grid,
-    key_shape,
-    key_thickness,
-    keys_solid,
-    label_shape,
-    plan,
-    plan_for,
-    usable_bed,
-)
+from pdf_map_to_stl.model3d import Layer, build_solid, split_within
+from pdf_map_to_stl.pieces import grid, label_shape, one_more, plan, usable_bed
 from pdf_map_to_stl.pipeline import BuildOptions, build, output_files, write_model
-from pdf_map_to_stl.preview import bow_tie
 
 
 def _cfg(*overrides):
@@ -122,7 +109,7 @@ def test_slopes_are_said_in_round_numbers_to_the_reader_and_in_full_in_the_notes
     i18n.set_language("it")
 
     class Relief:
-        levels, ticks, note = 3, 4, ""
+        levels, ticks, note, asked_mm = 3, 4, "", 0.0
 
     class Surface:
         top = 11.4752
@@ -147,7 +134,7 @@ def test_the_app_sends_the_bed_and_puts_the_pieces_and_the_crop_on_top(tmp_path)
     o = build_options(Path("map.pdf"), {"bed": [180, 180], "crop": [0, 0, 10, 10]}, tmp_path)
     assert "size.bed_mm=[180, 180]" in o.overrides
     assert all(export_top(n) for n in ("model.stl", "model_A1.stl", "model_C12.stl", "model_1.stl", "legend_A1.stl",
-                                       "ritaglio.png", "crop.png", "description.txt", "chiavette.stl", "keys.stl"))
+                                       "ritaglio.png", "crop.png", "description.txt"))
     assert not any(export_top(n) for n in ("relief_preview.png", "build_notes.txt", "legend_preview.png"))
 
 
@@ -169,103 +156,56 @@ def test_a_real_map_in_pieces_with_its_crop_picture(tmp_path):
     notes = (tmp_path / "build_notes.txt").read_text(encoding="utf-8")
     assert "PEZZI" in notes
     assert "pezzi da accostare" in (tmp_path / "description.txt").read_text(encoding="utf-8")
-    assert p["joints"] and not r["keys"] and not (tmp_path / "chiavette.stl").exists()  # tabs: nothing to print apart
+    assert p["joints"] and "keys" not in r  # tabs: nothing to print apart
     assert "a coda di rondine" in notes and "linguett" not in (tmp_path / "description.txt").read_text(encoding="utf-8")
     assert "chiavett" not in (tmp_path / "description.txt").read_text(encoding="utf-8")  # less is more
 
 
-def _key_cfg(*overrides):
-    return _cfg("size.bed_mm=180", "pieces.joint=keys", *overrides)  # a choice: the tabs since 14 December 2026
+def test_a_plate_with_too_many_triangles_is_divided_in_as_many_files_as_it_takes():
+    t = _meadow()
+    whole = build_solid(t)
+    sides = lambda p: (p.bounding_box()[3] - p.bounding_box()[0], p.bounding_box()[4] - p.bounding_box()[1])
+    parts = split_within(whole, whole.num_tri() // 2)  # two files would not do: the meadow is all in one corner
+    assert len(parts) > 3 and all(p.num_tri() <= whole.num_tri() // 2 or max(sides(p)) < 40 for p in parts)
+    assert sum(p.volume() for p in parts) == pytest.approx(whole.volume(), rel=1e-6)
+    assert all(p.genus() == 0 and len(p.decompose()) == 1 for p in parts)
+    assert len(split_within(whole, whole.num_tri())) == 1
+    small = split_within(whole, 10)  # never down to crumbs, however many triangles are left
+    assert all(max(sides(p)) >= 20 - 1e-6 for p in small)
 
 
-def test_two_keys_sit_across_each_cut_away_from_the_corners_and_the_names():
-    cfg = _key_cfg()
-    p = plan(300, 260, cfg)
-    assert len(p.keys) == 8 and not p.keys_missing  # 4 edges two pieces share, 2 keys each
-    boxes = {q.name: box(*q.box) for q in p.pieces}
-    names = [label_shape(q, cfg) for q in p.pieces]
-    for k in p.keys:
-        pocket = key_shape(cfg, k.x, k.y, k.axis)
-        on_cut = k.x if k.axis == "x" else k.y
-        assert on_cut in (p.xs[1], p.ys[1])  # the middle of the key is on the cut
-        a, b = (boxes[n] for n in k.between)
-        assert a.intersection(pocket).area == pytest.approx(b.intersection(pocket).area)  # half in each piece
-        corners = [Point(c) for q in (a, b) for c in q.exterior.coords]
-        assert min(Point(k.x, k.y).distance(c) for c in corners) >= cfg.pieces.key_edge_mm - 1e-9
-        assert not any(pocket.intersects(n) for n in names)
-    a1_a2 = sorted(k.y for k in p.keys if k.between == ("A1", "A2"))
-    assert a1_a2 == pytest.approx([130 + 130 / 4, 130 + 3 * 130 / 4])  # spread along the edge
-    assert not plan(300, 260, _key_cfg("pieces.joint=none")).keys
-    assert len(plan(300, 260, _key_cfg("pieces.keys_per_cut=1")).keys) == 4
-
-
-def test_a_key_moves_off_the_braille_and_stays_off_water_that_would_be_too_thin():
-    cfg = _key_cfg()
-    dots = Layer("braille", "braille", 0.6, Point(150, 227.5).buffer(0.75))  # where a key would be
-    p = plan(300, 260, cfg, [dots])
-    key = max((k for k in p.keys if k.between == ("A1", "A2")), key=lambda k: k.y)
-    assert key.y != 227.5 and not key_shape(cfg, key.x, key.y, "x").intersects(dots.geom.buffer(0.5))
-    water = Layer("water", "terrain", -0.6, box(0, 0, 300, 260))  # cut 0.6 from the top of 1.8: 0.6 left over a pocket
-    assert len(plan(300, 260, cfg, [water]).keys) == 8
-    deep = Layer("pond", "terrain", -1.2, box(0, 0, 300, 260))  # cut 1.2: nothing would be left over a pocket
-    q = plan(300, 260, cfg, [deep])
-    assert not q.keys and len(q.keys_missing) == 4 and q.keys_missing[0] == {"between": ["A1", "A2"], "placed": 0, "wanted": 2}
-
-
-def test_a_key_is_its_pocket_less_the_gap_and_never_stands_out_under_the_plate():
-    cfg = _key_cfg()
-    pocket, key = key_shape(cfg), key_shape(cfg, gap=0.1)
-    assert pocket.area == pytest.approx(16 * (10 + 6) / 2)  # 16 mm long, 10 at the ends, 6 in the middle
-    assert pocket.contains(key) and key.buffer(0.1, join_style="mitre").symmetric_difference(pocket).area < 0.01
-    assert key_thickness(cfg) == pytest.approx(0.48)  # 0.6 - 0.1, in whole layers of 0.12, rounded down
-    assert key_thickness(_key_cfg("pieces.key_gap_mm=0.2")) == pytest.approx(0.36)
-    solid = keys_solid(8, cfg)
-    x0, _, z0, x1, _, z1 = solid.bounding_box()
-    assert len(solid.decompose()) == 8 and z0 == 0 and z1 == pytest.approx(0.48) and x1 - x0 <= usable_bed(cfg)[0]
-    with pytest.raises(ValueError, match="key_waist_mm"):
-        _key_cfg("pieces.key_waist_mm=12")
-    with pytest.raises(ValueError, match="key_gap_mm"):
-        _key_cfg("pieces.key_gap_mm=0.6")
-
-
-def test_the_pockets_are_cut_from_below_and_leave_0_6_mm_under_the_water():
-    cfg = _key_cfg()
-    water = Layer("water", "terrain", -0.6, box(100, 0, 200, 260))  # the upright cut at x 150 runs under it
-    t = TactileModel(300, 260, 1.8, 1.0, [water], box(0, 0, 300, 260), (0, 0, 300, 260), printer=cfg.printer)
-    p = plan_for(t, cfg)
-    assert len(p.keys) == 8 and any(water.geom.contains(Point(k.x, k.y)) for k in p.keys)
-    solid = build_solid(t)
-    carved = carve(solid, p, cfg)
-    pockets = 8 * key_shape(cfg).area
-    assert solid.slice(0.3).area() - carved.slice(0.3).area() == pytest.approx(pockets)  # open from below
-    assert solid.slice(0.9).area() == pytest.approx(carved.slice(0.9).area())  # closed from 0.6 up to the water's floor (1.2)
-    assert solid.volume() - carved.volume() == pytest.approx(pockets * 0.6)
-    assert all(q.genus() == 0 and len(q.decompose()) == 1 for q in cut(carved, p))  # each piece one closed body
-    top = solid.trim_by_plane((0, 0, 1), 1.0)  # a part above the pockets stays as it is
-    assert carve(top, p, cfg).volume() == pytest.approx(top.volume())
-
-
-def test_the_notes_say_how_many_keys_to_print_and_where_and_the_pictures_show_them():
+@pytest.mark.slow
+def test_the_files_of_a_divided_plate(tmp_path):
     i18n.set_language("it")
-    cfg = _key_cfg()
-    p = {**plan(300, 260, cfg).as_dict(), "label": True, "move_mm": 15,
-         "files": [{"name": n, "file": f"model_{n}.stl", "size_mm": [150, 130]} for n in ("A1", "A2", "B1", "B2")]}
-    notes = "\n".join(pieces_notes(p))
-    assert "Stampa chiavette.stl: 8 chiavette" in notes and "spesse 0,48 mm" in notes and "0,1 mm più piccole" in notes
-    assert "- tra A1 e A2 (taglio verticale a x 150,0 mm): a y 162,5 e 227,5 mm" in notes
-    assert "- tra A1 e B1 (taglio orizzontale a y 130,0 mm): a x 37,5 e 112,5 mm" in notes
-    assert "faccia in giù" in notes and "farfalle" in notes
-    assert any("chiavette.stl: le 8 chiavette" in line for line in output_files({"pieces": p, "files": ["model_A1.stl"]}, 8))
-    across = next(k for k in p["keys"] if k["axis"] == "y")
-    xs, ys = zip(*bow_tie(across, p["key"]))
-    assert max(ys) - min(ys) == pytest.approx(16) and max(xs) - min(xs) == pytest.approx(10)  # turned on a cut across
-    deep = Layer("pond", "terrain", -1.2, box(0, 0, 300, 260))
-    none = {**plan(300, 260, cfg, [deep]).as_dict(), "files": []}
-    assert "Nessuna chiavetta" in "\n".join(pieces_notes(none))
+    t = _meadow()
+    least = write_model(t, tmp_path, "model", _cfg("output.max_triangles=1"))["definition"]["triangles"]  # the coarsest it gets
+    r = write_model(t, tmp_path, "model", _cfg(f"output.max_triangles={least // 3}"))
+    assert len(r["files"]) > 3 and r["files"] == [f"model_{i}.stl" for i in range(1, len(r["files"]) + 1)]
+    assert all((tmp_path / f).exists() for f in r["files"]) and not (tmp_path / "model.stl").exists() and r["open_edges"] == 0
+    line = output_files(r)[0]
+    assert f"model_1.stl … {r['files'][-1]}" in line and f"in {len(r['files'])} file" in line
+    one = write_model(t, tmp_path, "model", _cfg(f"output.max_triangles={least // 3}", "output.split_over_max=false"))
+    assert one["files"] == ["model.stl"]
+
+
+@pytest.mark.slow
+def test_a_plate_in_pieces_is_cut_in_more_pieces_where_one_is_too_heavy(tmp_path):
+    i18n.set_language("it")
+    t, bed = _meadow(), "size.bed_mm=70"  # 2 x 2 pieces of 50 mm
+    cfg = _cfg(bed, "pieces.joints_per_cut=1", "pieces.joint_mm=3")
+    least = write_model(t, tmp_path, "model", _cfg(bed, "pieces.joints_per_cut=1", "pieces.joint_mm=3", "output.max_triangles=1",
+                                                   "output.split_over_max=false"))["definition"]["triangles"]
+    p = plan(120, 100, cfg)
+    assert (p.columns, p.rows) == (2, 2) and one_more(p) == (3, 2)  # across the longer side of its pieces
+    assert one_more(plan(120, 100, cfg, least=(3, 2))) is None  # 40 mm: smaller would be hard to put together
+    r = write_model(t, tmp_path, "model", _cfg(bed, "pieces.joints_per_cut=1", "pieces.joint_mm=3", f"output.max_triangles={least}"))
+    assert len(r["files"]) == 4 and r["pieces"]["bed_asks"] == 4
+    notes = "\n".join(pieces_notes({**r["pieces"], "bed_asks": 2, "max_triangles": 1000}))
+    assert "In 4 pezzi invece dei 2" in notes
 
 
 def test_the_legend_wraps_into_columns_to_fit_the_bed_instead_of_being_cut():
-    cfg, small = _cfg(), _key_cfg()  # bed 256 (legend up to 200 mm), A1 mini (170 mm)
+    cfg, small = _cfg(), _cfg("size.bed_mm=180")  # bed 256 (legend up to 200 mm), A1 mini (170 mm)
     labels = []
     while _layout(labels, cfg, "Legenda").height <= 170:
         labels.append(f"voce {len(labels) + 1}")
@@ -273,4 +213,4 @@ def test_the_legend_wraps_into_columns_to_fit_the_bed_instead_of_being_cut():
     assert 170 < tall.height <= 200 and tall.cols == 1
     fitted = _layout(labels, small, "Legenda")
     assert fitted.height <= 170 and fitted.cols == 2
-    assert _layout(labels, _key_cfg("pieces.enabled=false"), "Legenda").height == pytest.approx(tall.height)
+    assert _layout(labels, _cfg("size.bed_mm=180", "pieces.enabled=false"), "Legenda").height == pytest.approx(tall.height)

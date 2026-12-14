@@ -1,12 +1,14 @@
-# Che cosa fa ogni regolazione, in poche parole: la finestra "Tutte le regolazioni" dell'app (allsettings.py).
-# Un testo per ogni chiave di config/default.toml; [class] e [texture] valgono per ogni classe e ogni texture.
+# La finestra "Tutte le regolazioni" dell'app (allsettings.py): per ogni chiave di config/default.toml
+#   chiave = ["titolo breve, sempre visibile", "spiegazione, quando si passa sopra la voce"]
+# [class] e [texture] valgono per ogni classe e ogni texture. [options.SEZIONE]: i nomi delle scelte di un elenco.
 # I testi inglesi sono in en.toml, con le stesse chiavi: tests/test_all_settings.py controlla che ogni
-# regolazione ne abbia uno in ogni lingua. docs/SETTINGS.md dice di più su ognuna.
-# Brevi e semplici: chi li legge non è un programmatore.
+# regolazione abbia titolo e spiegazione in ogni lingua. Le misure si scrivono da sole accanto al campo.
+# Titolo: due-cinque parole, intuitive. Spiegazione: che cosa fa, che cosa succede se è più grande o più piccola, che
+# cosa vuol dire ogni scelta, quali valori hanno senso. Chi legge non è un programmatore.
 
 [sections]
 output = "Tavoletta: base, titolo, file"
-size = "Misura consigliata"
+size = "Misura e piatto di stampa"
 pieces = "Pezzi e incastri"
 info = "Riquadro delle informazioni"
 print = "Stampante"
@@ -15,7 +17,7 @@ letters = "Lettere in rilievo"
 features = "Che cosa c'è sulla tavoletta"
 scale_bar = "Barra della scala"
 relief = "Pendenze"
-position = "Punti di posizione e QR code"
+position = "Cono e QR code"
 description = "Descrizione per chi legge"
 smoothing = "Contorni"
 generalize = "Modifiche per il tatto"
@@ -23,302 +25,325 @@ tactile = "Controllo tattile"
 recognition = "Riconoscimento dei simboli"
 validate = "Confronto con il PDF"
 app = "L'app"
-class = "Classi: gli strati della tavoletta"
+class = "Strati: strade, edifici, alberi…"
 texture = "Texture: i motivi in rilievo"
 
 [output]
-width_mm = "Larghezza della mappa stampata, in mm; \"auto\" = la misura consigliata."
-base_mm = "Spessore della base della tavoletta, in mm. Le altezze sono multipli di 0,6, l'altezza del Braille."
-heights_include_texture = "Sì: l'altezza di uno strato è la cima della sua texture. No: la texture sta sopra."
-language = "Lingua del Braille, della legenda, della descrizione e dei messaggi: \"it\" o \"en\"."
-top_skin_mm = "File a strati: ogni area tiene questo spessore della base sotto di sé, in mm."
-north_height_mm = "Altezza dei simboli del nord, in mm."
-window_edge_mm = "Larghezza, in mm, della riga in rilievo lungo il bordo della mappa: nelle finestre a poligono e dove la mappa incontra i margini o il riquadro."
-window_edge_height_mm = "Altezza di quella riga, in mm: più alta delle righe dei portici (0,6), per non confonderla con loro."
-orientation_corner_mm = "Taglia l'angolo in alto a destra di tanto, in mm, per sentire dov'è l'alto; 0 = nessun taglio."
-title = "Titolo in Braille in alto a sinistra: \"auto\" = il nome del file della mappa, vuoto = nessun titolo."
-title_scale = "La scala dopo il titolo (\"navile 1:1000\")."
-title_skip = "Con il titolo automatico: queste parole del nome del file restano fuori (separale con ;)."
-map_scale = "Scala della mappa stampata, per esempio 5000; 0 = non nota."
-read_map_scale = "Se la scala non è nota, la legge sulla pagina (\"Scala 1:5000\")."
-scale_from_name = "...ma prima dal nome del file: \"1-4000\" vuol dire 1:4000."
-legend_max_height_mm = "La tavoletta della legenda va a capo in un'altra colonna sopra questa altezza, in mm (e sopra il piatto della stampante)."
-legend_min_area_mm2 = "Un terreno va nella legenda solo se sulla tavoletta ce n'è un pezzo grande almeno così, in mm²."
-max_triangles = "Al massimo tanti triangoli nel file STL della tavoletta; oltre, i bordi arrotondati diventano più grossolani. 0 = nessun limite."
-split_over_max = "Se anche così sono troppi, la tavoletta si taglia in due metà."
+width_mm = ["Larghezza della mappa", "Quanto è larga la mappa stampata. Automatica: il programma sceglie la misura a cui quasi tutti i passaggi e i rilievi sono abbastanza larghi da sentirli (vedi «Misura e piatto di stampa»). Oppure scrivi tu i millimetri."]
+base_mm = ["Spessore della base", "La lastra piatta sotto tutto il resto. Più spessa: più robusta, più lunga da stampare. Più sottile: si piega, e sotto l'acqua scavata resta poco. Da 1,2 a 3 mm; meglio un multiplo di 0,6."]
+heights_include_texture = ["Altezze con la texture compresa", "Sì: l'altezza di uno strato arriva in cima alla sua texture (un prato alto 0,6 è alto 0,6 in tutto). No: la texture si aggiunge sopra quell'altezza."]
+language = ["Lingua della tavoletta", "La lingua del Braille, della legenda e della descrizione."]
+top_skin_mm = ["Pelle colorata di ogni area", "Solo per i file a strati, quando stampi a più colori: ogni area tiene questo spessore della base sotto di sé, così il colore non lascia vedere quello sotto. Più spessa: colore più pieno, più cambi di filamento."]
+north_height_mm = ["Altezza del simbolo del nord", "Quanto sporge la rosa dei venti (o l'altro simbolo del nord). Le parti scavate della rosa sono a metà di questa altezza."]
+window_edge_mm = ["Larghezza della riga sul bordo", "La riga in rilievo lungo il bordo della mappa: nelle zone a poligono, e dove la mappa incontra i margini o il riquadro delle informazioni."]
+window_edge_height_mm = ["Altezza della riga sul bordo", "Quanto sporge quella riga. A 1,2 mm non si confonde con le righe dei portici, che sono a 0,6."]
+orientation_corner_mm = ["Angolo tagliato in alto a destra", "Taglia via l'angolo in alto a destra di questa misura, così si capisce al tatto come tenere la tavoletta. 0 = nessun taglio. Se lo usi, prova da 8 a 15 mm."]
+title = ["Titolo", "Il titolo in alto. «auto» = il nome del file della mappa, senza le parole inutili; vuoto = nessun titolo; oppure scrivi il testo che vuoi, breve."]
+title_scale = ["Scala dopo il titolo", "Sì: dopo il nome c'è la scala della tavoletta, per esempio «1:1000». No: solo il nome, più corto."]
+title_skip = ["Parole tolte dal titolo", "Quando il titolo viene dal nome del file, queste parole restano fuori (e anche gli anni), perché in Braille un nome corto si legge meglio. Separale con un punto e virgola."]
+map_scale = ["Scala della mappa di carta", "Il numero dopo «1:» sulla mappa di partenza, per esempio 4000. 0 = non si sa: allora la cerca il programma, e senza scala non ci sono né la barra della scala né il QR code del cono spostato."]
+read_map_scale = ["Cerca la scala sulla pagina", "Sì: se non hai scritto la scala, il programma la cerca nel testo della pagina («Scala 1:5000»)."]
+scale_from_name = ["Cerca la scala nel nome del file", "Sì: guarda prima il nome del file: «Santa Viola 1-4000.pdf» vuol dire 1:4000."]
+legend_max_height_mm = ["Altezza massima della legenda", "Sopra questa altezza la tavoletta della legenda continua in una seconda colonna. Non supera comunque il piatto della stampante."]
+legend_min_area_mm2 = ["Pezzo minimo per stare in legenda", "Un terreno va nella legenda solo se sulla tavoletta ce n'è un pezzo grande almeno così. 9 = un quadratino di 3 × 3 mm. Più alto: legenda più corta."]
+max_triangles = ["Dettaglio massimo del file", "Un file STL è fatto di triangoli: troppi, e lo slicer rallenta o si blocca. Oltre questo numero il programma semplifica i bordi arrotondati dei motivi. Un milione va bene per Bambu Studio; 0 = nessun limite."]
+split_over_max = ["Dividi i file troppo pesanti", "Se anche con i bordi semplificati la tavoletta supera il dettaglio massimo. Sì: si divide in tanti file quanti ne servono (2, 3, 4…), ognuno sotto il limite; una tavoletta già in pezzi esce in più pezzi. No: un file solo, anche se è pesante."]
 
 [size]
-min_mm = "Il lato più lungo della tavoletta è almeno questo, in mm."
-max_mm = "...e al massimo questo, in mm."
-detail_share = "Parte dei passaggi e delle parti in rilievo che devono essere abbastanza larghi da sentirli (0,9 = 90 %)."
-ignore_below_mm = "I dettagli più stretti di così sulla pagina del PDF, in mm, sono errori di disegno: non contano."
-bed_mm = "Il piatto della stampante, in mm: un numero per un piatto quadrato, oppure larghezza; profondità. Una tavoletta più grande esce in pezzi."
+min_mm = ["Tavoletta più piccola", "Quando la misura è automatica, il lato lungo della tavoletta non è mai più corto di così."]
+max_mm = ["Tavoletta più grande", "Quando la misura è automatica, il lato lungo della tavoletta non è mai più lungo di così."]
+detail_share = ["Quanti dettagli devono sentirsi", "Con la misura automatica: la parte dei passaggi e dei rilievi che deve essere abbastanza larga per il dito. 0,9 = 90 su 100. Più alto: tavoletta più grande. Più basso: più piccola, ma qualche passaggio si perde."]
+ignore_below_mm = ["Difetti di disegno da ignorare", "Dettagli più stretti di così sulla pagina del PDF sono errori di disegno, e non contano per scegliere la misura."]
+bed_mm = ["Piatto della stampante", "Larghezza e profondità del piatto. Un numero = piatto quadrato (256 per Bambu X1 e P1, 180 per A1 mini); due numeri separati da un punto e virgola = larghezza; profondità. Una tavoletta più grande esce in pezzi che ci stanno."]
 
 [pieces]
-enabled = "Una tavoletta più grande del piatto della stampante esce in pezzi che ci stanno. No: un file solo, anche se è grande."
-margin_mm = "Spazio lasciato libero su ogni lato del piatto, in mm."
-move_mm = "Un taglio che passerebbe sul Braille, sulle lettere, sul nord, sulla barra della scala, sul QR code o su un punto si sposta fino a tanto, in mm."
-label = "Il nome di ogni pezzo (A1, A2...) inciso sotto, a specchio, così si legge con il pezzo girato."
-label_mm = "Altezza di quelle lettere, in mm."
-label_depth_mm = "Quanto sono profonde, in mm."
-joint = "Come si tengono i pezzi: \"dovetail\" (linguette a coda di rondine, che entrano nel pezzo accanto), \"puzzle\" (le stesse con la testa tonda), \"keys\" (chiavette a farfalla stampate a parte, chiavette.stl) o \"none\" (solo accostati)."
-joints_per_cut = "Linguette lungo ogni lato in comune tra due pezzi."
-joint_mm = "Quanto una linguetta entra nel pezzo accanto, in mm."
-joint_width_mm = "Larghezza della sua testa, prima di arrotondarla, in mm."
-joint_neck_mm = "Larghezza al taglio, in mm: più stretta della testa, così tiene."
-joint_round_mm = "Ogni angolo della linguetta e del suo incavo è arrotondato con questo raggio, in mm."
-joint_gap_mm = "L'incavo è più grande della linguetta di tanto su ogni lato, in mm: alzalo se i pezzi non entrano, abbassalo se ballano."
-joint_edge_mm = "Nessuna linguetta più vicina di così all'angolo di un pezzo, in mm."
-keys_per_cut = "Con \"keys\": chiavette lungo ogni lato in comune tra due pezzi."
-key_mm = "Lunghezza di una chiavetta a cavallo del taglio, metà in ogni pezzo, in mm."
-key_width_mm = "Larghezza di una chiavetta alle due estremità, in mm."
-key_waist_mm = "Larghezza di una chiavetta in mezzo, sul taglio, in mm."
-key_depth_mm = "Quanto sono profondi gli incavi, in mm."
-key_gap_mm = "La chiavetta è più piccola del suo incavo di tanto su ogni lato, in mm: alzalo se le chiavette non entrano."
-key_edge_mm = "Nessuna chiavetta più vicina di così all'angolo di un pezzo, in mm."
+enabled = ["Dividi se non sta nel piatto", "Sì: una tavoletta più grande del piatto della stampante esce in pezzi che ci stanno, da unire dopo. No: un file solo, anche se è troppo grande (da tagliare tu nello slicer)."]
+margin_mm = ["Spazio libero sul piatto", "Quanto resta vuoto su ogni lato del piatto intorno a un pezzo. Più grande: pezzi più piccoli. Serve alle stampanti che non arrivano fino al bordo."]
+move_mm = ["Spostamento massimo di un taglio", "Un taglio che cadrebbe sul Braille, sulle lettere, sul nord, sulla barra della scala, sul QR code o sul cono si sposta al massimo di tanto. 0 = i tagli restano dove sono, anche sopra una scritta."]
+label = ["Nome inciso sotto ogni pezzo", "Sì: sotto ogni pezzo è inciso il suo nome (A1, A2, B1…), a specchio, così si legge quando lo giri."]
+joint = ["Incastro tra i pezzi", "Coda di rondine: linguette che si allargano verso la punta, senza spigoli; scendono dall'alto nell'incavo del pezzo vicino e non si sfilano di lato. Puzzle: le stesse, con la testa tonda. Nessuno: i pezzi si accostano e basta, da incollare o fissare tu."]
+joints_per_cut = ["Linguette per ogni lato", "Quante linguette ci sono lungo ogni lato in comune tra due pezzi, se c'è posto. Di più: i pezzi ballano meno, ma è più difficile unirli. Da 1 a 4."]
+joint_mm = ["Lunghezza delle linguette", "Quanto una linguetta entra nel pezzo vicino. Le altre misure vengono da questa: la testa è larga 1,5 volte, il collo due terzi, gli angoli sono arrotondati. Da 4 a 10 mm."]
+joint_gap_mm = ["Gioco dell'incastro", "Quanto l'incavo è più grande della linguetta, su ogni lato. 0,05 = strettissimo; 0,1 = stretto, si preme; 0,15 o 0,2 = entra facile. Se i pezzi non entrano alzalo, se ballano abbassalo."]
 
 [info]
-layout = "Dove vanno titolo, nord, scala, coordinate e QR code: \"auto\" = in un riquadro sulle tavolette larghe almeno box_from_mm, in strisce sulle altre; \"box\" = sempre in un riquadro (se ci sta); \"strip\" = sempre in strisce sopra e sotto la mappa."
-box_from_mm = "Con \"auto\": il riquadro dalle tavolette larghe così in su, in mm."
-corner = "L'angolo provato per primo: \"top_left\" (in alto a sinistra), \"top_right\", \"bottom_left\" o \"bottom_right\". Se lì c'è un punto di posizione, il prossimo libero."
-box_width_mm = "Larghezza del riquadro, in mm; 0 = il riquadro che prende meno spazio, largo al massimo metà tavoletta."
-box_title_lines = "Con box_width_mm = 0: il titolo sta al massimo su questo numero di righe nel riquadro."
+layout = ["Dove vanno titolo, nord e scala", "In un riquadro: tutto in un angolo, e la mappa occupa il resto. In strisce: sopra e sotto la mappa, larghe quanto la tavoletta. Automatico: un riquadro sulle tavolette larghe, strisce su quelle strette (la soglia è la regolazione qui sotto)."]
+box_from_mm = ["Riquadro da questa larghezza in su", "Vale solo con la scelta automatica: le tavolette larghe almeno così hanno il riquadro, le altre le strisce."]
+corner = ["Angolo del riquadro", "L'angolo provato per primo. Se lì c'è il cono, il riquadro va nel prossimo angolo libero."]
+box_width_mm = ["Larghezza del riquadro", "0 = la sceglie il programma: il riquadro che copre meno mappa, largo al massimo metà tavoletta. Oppure scrivi tu i millimetri."]
 
 [position]
-auto = "\"middle\": se non c'è un punto scelto, il cono e il QR code sono al centro della tavoletta (serve la coordinata del centro della mappa: nel nome del file o scritta nell'app); \"none\" = nessun punto."
-auto_map_share = "Il cono messo da solo non ha il QR code dove, su una tavoletta di misura fissa, il codice lascerebbe alla mappa meno di questa parte dell'altezza (0.5 = metà; 0 = sempre con il codice)."
-pin_shape = "Punto 1 (le coordinate e il QR code): \"cone\" (cono), oppure \"pin\" (perno con i lati dritti)."
-pin_mm = "La sua larghezza alla base, in mm (6 mm si riconosce, 3 mm no)."
-pin_top_mm = "La cima piatta del cono, in mm, quando la punta è piatta (pin_tip_mm = 0)."
-pin_tip_mm = "Il cono finisce con una punta arrotondata larga così, in mm; 0 = cima piatta."
-pin_height_mm = "La sua altezza sopra la tavoletta, in mm: la cosa più alta che c'è."
-clear_mm = "Nessuna texture e nessun bordo così vicino, in mm."
-second_pin_mm = "Punto 2: due perni affiancati, larghi così, in mm."
-second_pin_height_mm = "...e alti così, in mm."
-coordinates = "Le coordinate dei punti anche sulla tavoletta, in Braille. Di partenza no: quelle del punto 1 sono nel QR code, e tutte nella descrizione."
-decimals = "Decimali delle coordinate in Braille (5 = circa 1 metro)."
-qr = "Un QR code del punto 1 (dove: qr_place): il telefono apre il posto in un'app di mappe."
-qr_link = "Che cosa contiene il codice: {lat} e {lon} diventano le coordinate."
-qr_module_mm = "Lato di un quadratino del codice, in mm."
-qr_quiet_modules = "Bordo piatto intorno al codice, in quadratini (serve alla fotocamera del telefono)."
-qr_height_mm = "Quanto sono alti i quadratini scuri, in mm."
-qr_frame_mm = "Larghezza della cornice in rilievo intorno al codice, per trovarlo al tatto, in mm."
-qr_frame_height_mm = "Altezza di quella cornice, in mm."
-qr_corner_height_mm = "I tre quadrati agli angoli del codice un po' più alti, in mm, per capire al tatto che è un QR code."
-qr_place = "Dove sta il QR code: \"beside_north\" (a sinistra del nord), \"under_north\" (sotto il nord), \"bottom\" (in basso a destra) o \"auto\" (dove spreca meno spazio)."
-qr_label = "\"qr\" in Braille accanto al codice, che allora sta in basso."
-qr_letters = "Con qr_label: anche \"QR\" in lettere in rilievo, sotto il Braille."
-blank_share = "\"Dove sono\" nell'app è fuori dalla mappa dove tanta parte della tavoletta sarebbe carta bianca (1 = mai)."
-north_deg = "Di quanto il nord della mappa è a est del nord vero, in gradi (\"Con le coordinate\" nell'app)."
-coordinates_full_width = "Dove le coordinate stanno in meno righe usando tutto il margine, il QR code va sotto di loro."
+auto = ["Cono al centro", "Sì: se non scegli un punto sulla mappa, il cono sta al centro della tavoletta, con il suo QR code se si conosce la coordinata del centro della mappa (nel nome del file, o scritta nella pagina della mappa). No: nessun cono, finché non scegli tu il punto."]
+auto_map_share = ["Mappa minima accanto al QR code", "Su una tavoletta piccola il QR code ruba posto alla mappa. Se alla mappa resterebbe meno di questa parte dell'altezza, il cono al centro è senza QR code. 0,5 = metà; 0 = il QR code c'è sempre. Un punto scelto da te ha sempre il suo."]
+pin_shape = ["Forma del segno", "Cono: a punta arrotondata, si trova subito ed è diverso da tutto il resto. Perno: un cilindro con i lati dritti."]
+pin_mm = ["Larghezza del cono", "La sua larghezza alla base. A 6 mm si riconosce bene, a 3 no. La punta è un terzo di questa misura, e intorno resta libero uno spazio largo la metà."]
+pin_height_mm = ["Altezza del cono", "Quanto sporge dalla tavoletta. Deve essere la cosa più alta che c'è: almeno il doppio degli edifici."]
+coordinates = ["Coordinate scritte sulla tavoletta", "Sì: latitudine e longitudine del cono sono anche sulla tavoletta, in Braille e in lettere (una ventina di segni). No: sono solo nel QR code e nella descrizione."]
+decimals = ["Precisione delle coordinate", "Quante cifre dopo la virgola. 5 = circa un metro; 4 = circa dieci metri."]
+qr = ["QR code", "Sì: un QR code in rilievo che il telefono apre sul posto del cono."]
+qr_link = ["Indirizzo dentro il QR code", "Che cosa si apre sul telefono. {lat} e {lon} diventano la latitudine e la longitudine. Di partenza apre Google Maps; per altre app cambia l'indirizzo. Più è lungo, più il codice è grande."]
+qr_module_mm = ["Grandezza dei quadratini", "Il lato di un quadratino del QR code: il codice intero è largo circa 25 quadratini. Più grande: si legge da più lontano, ma occupa più posto. Non sotto 0,6 con un ugello da 0,4."]
+qr_height_mm = ["Altezza dei quadratini", "Quanto sporgono i quadratini scuri. La cornice e i tre quadrati agli angoli sono alti il doppio, così al tatto si capisce che è un QR code."]
+qr_place = ["Posto del QR code", "Accanto al nord: alla sua sinistra. Sotto il nord. In basso: nell'angolo a destra. Automatico: dove la mappa resta più grande."]
+blank_share = ["Quando sei fuori dalla mappa", "Nell'app, con «Dove sono io»: se questa parte della tavoletta sarebbe carta bianca, il programma dice che sei fuori dalla mappa. 1 = non lo dice mai."]
+north_deg = ["Differenza tra nord mappa e nord vero", "Di quanti gradi il nord della mappa è girato verso est rispetto al nord vero. Serve a trovare i posti dalle loro coordinate. Con il segno meno, verso ovest."]
 
 [app]
-start_shape = "Forma già scelta su una mappa nuova: \"fixed\" (tavoletta di misura fissa), \"rect\" (rettangolo) o \"poly\" (poligono)."
-start_preset = "Tavoletta già scelta su una mappa nuova: \"detailed\" (dettagliata) o \"simple\" (semplice)."
-map_folders = "Cartelle dell'elenco delle mappe; un PDF trascinato sulla pagina va nella prima."
-max_pages = "I PDF con più pagine di così (guide, raccolte di simboli) restano fuori dall'elenco."
-work_dir = "Cartella delle costruzioni mentre lavori (si può svuotare)."
-memory_dir = "Cartella di quello che ogni mappa ricorda: zona, dettagli, regolazioni."
-first_symbols = "Simboli sconosciuti mostrati subito in \"Regola\"; gli altri sono in un elenco chiuso."
-keep_builds = "Costruzioni tenute per ogni mappa."
-validate = "Confronta ogni costruzione con il PDF (qualche secondo in più)."
-open_folder = "Dopo aver salvato i file, apre la loro cartella."
-centre_from_name = "Una coordinata alla fine del nome del PDF riempie \"Centro della mappa\"."
-interface_language = "Lingua delle pagine dell'app finché non se ne sceglie una in cima a una pagina (\"it\", \"en\"); vuoto = la lingua con cui parte l'app. Non cambia mai la lingua della tavoletta."
+start_shape = ["Forma della zona all'inizio", "Quale modo di scegliere la zona è già attivo su una mappa nuova."]
+start_preset = ["Tipo di tavoletta all'inizio", "Quale tavoletta è già scelta su una mappa nuova."]
+map_folders = ["Cartelle delle mappe", "Dove l'app cerca i PDF dell'elenco. Un PDF trascinato sulla pagina si salva nella prima."]
+max_pages = ["Pagine massime di una mappa", "I PDF con più pagine di così (manuali, raccolte di simboli) restano fuori dall'elenco."]
+work_dir = ["Cartella di lavoro", "Dove stanno le costruzioni mentre lavori. Si può svuotare."]
+memory_dir = ["Cartella della memoria", "Dove sta quello che ogni mappa ricorda: la zona, i dettagli, le regolazioni."]
+first_symbols = ["Simboli da riconoscere mostrati subito", "Quanti simboli sconosciuti si vedono subito nella pagina «Regola»; gli altri sono in un elenco da aprire."]
+keep_builds = ["Costruzioni conservate", "Quante costruzioni si tengono per ogni mappa; le più vecchie si cancellano."]
+validate = ["Confronta con il PDF", "Sì: dopo ogni costruzione confronta la tavoletta con il PDF e avvisa se qualcosa non torna. Qualche secondo in più."]
+open_folder = ["Apri la cartella dopo il salvataggio", "Sì: quando salvi i file, si apre la loro cartella."]
+centre_from_name = ["Coordinata dal nome del file", "Sì: una coordinata alla fine del nome del PDF («Navile 1-5000 44.53571, 11.34964.pdf») riempie da sola il centro della mappa."]
+settings_level = ["Regolazioni mostrate all'inizio", "Con quali regolazioni si apre questa finestra la prima volta: solo le principali, o tutte. Poi l'app ricorda quello che hai scelto."]
+interface_language = ["Lingua dell'app", "La lingua delle pagine finché non ne scegli una in cima a una pagina. Vuoto = quella con cui parte l'app. Non cambia la lingua della tavoletta."]
 
 [description]
-style = "\"full\" (completa), oppure \"short\" (breve): come tenere la tavoletta e che cosa si sente, in poche righe."
-overview = "Uno sguardo d'insieme: dove sta soprattutto ogni cosa della legenda, per terzi della mappa."
-overview_near = "Nomina ogni terzo che ha almeno questa parte di quanto ha il terzo più pieno."
-overview_cover = "...e altri terzi, finché insieme hanno questa parte della cosa."
-overview_max_places = "Una cosa che ha bisogno di più terzi di così è \"in tutta la mappa\"."
-overview_spread = "...come una che nessun terzo ha più di tante volte la sua parte giusta."
-overview_only = "I terzi che hanno almeno questa parte di una cosa sono \"quasi solo\" dove sta."
+style = ["Lunghezza della descrizione", "Completa: come tenere la tavoletta, la legenda con le misure, dove sono le cose. Breve: poche righe, senza numeri."]
+overview = ["Sguardo d'insieme", "Nella descrizione completa, qualche riga che dice dove si trova soprattutto ogni cosa, per esempio «Edifici: soprattutto in alto a sinistra». Serve a farsi un'idea della mappa prima di toccarla. Non cambia la tavoletta."]
 
 [relief]
-enabled = "Pendenze: il terreno sale a ogni curva di livello, partendo da laghi e canali."
-step_mm = "Dislivello tra una curva di livello e l'altra sulla tavoletta, in mm."
-max_levels = "Al massimo tanti gradini."
-classes = "Classi le cui linee sono curve di livello."
-min_width_mm = "Le linee più sottili (curve tratteggiate) restano fuori, in mm sulla pagina."
-close_gaps_mm = "Le curve di livello interrotte dai sentieri si uniscono sopra buchi fino a tanto, in mm sulla pagina."
-low = "Il terreno più basso: \"water\" (laghi e canali)."
-shape = "\"smooth\": una superficie liscia che passa per le curve di livello; \"steps\": terrazze piatte."
-round_mm = "Liscia: la piega su ogni curva di livello è arrotondata su circa tanto, in mm; 0 = no."
-bank_mm = "Liscia: accanto all'acqua il terreno parte dall'altezza dell'acqua e sale su questa distanza, in mm; 0 = subito, una scarpata."
-accuracy_mm = "Liscia: di quanto la tavoletta può scostarsi dalla superficie, in mm (più piccolo = più liscia, file più grande)."
-mesh_mm = "Liscia: dove il terreno si piega, nessun triangolo più piccolo di circa questo, in mm."
-context_mm = "Dove leggere le curve di livello per capire che cosa sale e che cosa scende, in mm sulla pagina (x0; y0; x1; y1); vuoto = la finestra della tavoletta."
+enabled = ["Pendenze", "Sì: il terreno sale a ogni curva di livello, partendo da laghi e canali. No: la mappa è piatta. È ancora sperimentale: controlla l'immagine relief_levels.png."]
+step_mm = ["Salita per ogni curva di livello", "Quanto sale la tavoletta da una curva di livello alla successiva. Più alto: salite più evidenti, stampa più lunga. 4,8 è piaciuto a chi l'ha toccato; per colline con molte curve prova da 1,2 a 2,4."]
+max_height_mm = ["Altezza massima delle pendenze", "Le pendenze non superano questa altezza. Se la collina ha troppe curve di livello per starci, ogni curva sale un po' meno, e la collina c'è tutta."]
+classes = ["Linee che sono curve di livello", "Gli strati le cui linee sono curve di livello. Cambialo solo se la mappa le riconosce con un altro nome."]
+min_width_mm = ["Linee troppo sottili da ignorare", "Le linee più sottili di così sulla pagina del PDF (curve ausiliarie, tratteggiate) non contano."]
+close_gaps_mm = ["Interruzioni da ricucire", "Una curva di livello interrotta da un sentiero o da un numero si ricuce se il buco è al massimo di tanto, sulla pagina del PDF. Più alto: unisce di più, ma può unire curve sbagliate."]
+shape = ["Forma delle pendenze", "Liscia: il terreno sale in modo continuo, come una collina vera. A gradini: terrazze piatte, una per ogni curva di livello."]
+round_mm = ["Arrotondamento delle pieghe", "Solo con la forma liscia: il cambio di pendenza su ogni curva di livello è addolcito su circa questa distanza. 0 = pieghe nette."]
+bank_mm = ["Riva dolce accanto all'acqua", "Solo con la forma liscia: accanto a un canale o a un lago il terreno parte dall'altezza dell'acqua e sale su questa distanza. 0 = sale di colpo, come una scarpata."]
+accuracy_mm = ["Precisione della superficie", "Solo con la forma liscia: di quanto la tavoletta può scostarsi dalla superficie calcolata. Più piccolo: più liscia, file più pesante. Più grande: si vedono le facce."]
+context_mm = ["Zona per capire alto e basso", "Per sapere che cosa sale e che cosa scende il programma guarda le curve dentro questa zona della pagina: sinistra; alto; destra; basso, in millimetri. Vuoto = solo la zona scelta. Scrivi una zona più grande se prende una collina al contrario."]
 
 [features]
-textures = "Motivi in rilievo sulle aree. No: ogni area liscia."
-standard_symbols = "Alberi, massi e croci come simboli tattili standard. No: come disegnati sulla mappa."
-north_symbol = "Simboli del nord in rilievo in alto a destra e in basso a sinistra."
-second_north_symbol = "No: solo quello in alto a destra."
-north_style = "\"rose\" (rosa dei venti con la N), \"symbol\" (simbolo), \"line\" (riga lungo il bordo nord) o \"arrow\" (freccia)."
-rose_points = "Punte della rosa dei venti: 8 o 4."
-rose_mm = "Grandezza della rosa dei venti, da una punta lunga all'altra, in mm."
-rose_style = "\"hollow\": la stella è tutta alta uguale e metà di ogni punta è scavata, con un bordino intorno; \"steps\": quella metà è solo più bassa."
-rose_low_mm = "Altezza del fondo della metà scavata di ogni punta della rosa, in mm."
-rose_letter_mm = "La N sulla punta nord, in lettere in rilievo alte così, in mm."
-scale_bar = "Una barra della scala in rilievo sotto il titolo in Braille, con la sua distanza in Braille."
-legend_frames = "Una cornice in rilievo intorno ai campioni lisci della legenda (strade)."
-legend_frame_mm = "Altezza di quella cornice, in mm: più alta delle righe dei portici, per non confonderla con loro."
-legend_column_line = "Una riga bassa tra due colonne della legenda."
-window_edge = "Finestre a poligono: una riga in rilievo lungo il bordo della mappa."
-map_edge = "\"margins\": una riga in rilievo dove la mappa incontra i margini o il riquadro con il titolo; \"none\" = nessuna."
+textures = ["Texture sulle aree", "Sì: puntini, righe e onde che fanno riconoscere le aree al tatto. No: tutte le aree lisce (per esempio per aggiungere tu la texture nello slicer)."]
+standard_symbols = ["Simboli tutti uguali", "Sì: ogni albero, masso o oggetto è un simbolo sempre uguale, facile da riconoscere. No: ognuno come è disegnato sulla mappa."]
+north_symbol = ["Simbolo del nord", "Sì: un simbolo in rilievo che dice dov'è il nord, in alto a destra."]
+second_north_symbol = ["Secondo simbolo del nord", "Sì: con il simbolo a punto e anello, un altro in basso a sinistra, così la linea tra i due dà la direzione. Con la rosa dei venti non serve."]
+north_style = ["Tipo di simbolo del nord", "Rosa dei venti: una stella con la N sulla punta in alto. Punto e anello: il simbolo della guida norvegese. Riga: una riga lungo tutto il bordo nord. Freccia: una freccia che punta a nord."]
+rose_points = ["Punte della rosa dei venti", "8 = quattro punte lunghe e quattro corte; 4 = solo quelle lunghe, più semplice."]
+rose_mm = ["Grandezza della rosa dei venti", "Da una punta lunga a quella opposta. La N segue questa misura. Sotto i 18 mm le parti scavate si sentono male."]
+rose_style = ["Rilievo della rosa dei venti", "Scavata: la stella è tutta alta uguale e metà di ogni punta è incavata, con un bordino intorno. A due altezze: quella metà è solo più bassa."]
+scale_bar = ["Barra della scala", "Sì: una barra in rilievo lunga una distanza tonda (per esempio 40 metri), con il numero accanto."]
+legend_frames = ["Cornice ai campioni lisci", "Sì: nella legenda, i campioni piatti (la strada) hanno una cornice in rilievo, perché altrimenti non si troverebbero."]
+legend_frame_mm = ["Altezza di quella cornice", "Quanto sporge la cornice intorno ai campioni lisci. A 1,2 mm non si confonde con le righe dei portici."]
+legend_column_line = ["Riga tra le colonne della legenda", "Sì: una riga bassa separa le due colonne della legenda."]
+window_edge = ["Riga sul bordo del poligono", "Sì: se la zona è un poligono, una riga in rilievo segna dove finisce la mappa."]
+map_edge = ["Riga tra mappa e margini", "Sì: una riga in rilievo dove la mappa incontra il titolo e le altre scritte, così il margine non sembra una strada. No: nessuna riga."]
 
 [scale_bar]
-max_length_mm = "La barra è lunga al massimo così, in mm."
-min_length_mm = "Nessuna barra se accanto al simbolo del nord non ci sta almeno tanto, in mm."
-height_mm = "Quanto sono alte la barra e le sue tacche, in mm."
-width_mm = "Larghezza della barra e delle tacche, in mm."
-tick_mm = "Lunghezza delle tacche lunghe, in mm; quelle corte sono i 3/5."
-parts = "Parti uguali della barra (4: tacche lunghe alle estremità e in mezzo); 0 = una tacca ogni 1/5 o 1/4."
-min_tick_spacing_mm = "Tacche tra le estremità solo se distano almeno tanto, in mm."
+max_length_mm = ["Lunghezza massima", "La barra è la distanza tonda più lunga che sta in questa misura."]
+height_mm = ["Altezza", "Quanto sporgono la barra e le sue tacche."]
+width_mm = ["Spessore delle righe", "La larghezza della barra e delle tacche. Le tacche alle estremità e in mezzo sono lunghe circa tre volte tanto."]
+parts = ["Divisioni", "In quante parti uguali è divisa: 4 = cinque tacche. 0 = una tacca ogni numero tondo di metri. Dove sarebbero troppo vicine, restano solo le estremità."]
 
 [smoothing]
-line_join = "Angoli delle linee ridisegnate (muri, recinzioni): \"round\" (arrotondati), \"mitre\" (a punta) o \"bevel\" (smussati)."
-line_cap = "Estremità delle linee ridisegnate: \"round\" (arrotondate), \"flat\" (piatte) o \"square\" (quadrate)."
-arc_segments = "Segmenti per ogni quarto di cerchio dove il programma arrotonda una forma."
-curve_step_mm = "Passo con cui si leggono le curve del PDF, in mm: più piccolo = più lisce, più lento."
-simplify_mm = "Toglie i dettagli dei contorni più piccoli di così, in mm; 0 = contorni esatti."
-round_corners_mm = "Arrotonda gli angoli vivi di aree e oggetti con questo raggio, in mm; 0 = come disegnati."
+line_join = ["Angoli delle linee", "Come sono gli angoli di muri e recinzioni. Arrotondati: i più piacevoli al dito. A punta: netti. Smussati: tagliati."]
+line_cap = ["Estremità delle linee", "Come finiscono muri e recinzioni. Arrotondate, tagliate nette, oppure quadrate (tagliate, ma un po' più lunghe)."]
+arc_segments = ["Finezza delle curve", "Quanti trattini fanno un quarto di cerchio dove il programma arrotonda. Più alto: curve più lisce, file più pesante. Da 3 a 16."]
+curve_step_mm = ["Passo di lettura delle curve", "Ogni quanti millimetri si leggono le curve del PDF. Più piccolo: più fedeli, costruzione più lenta."]
+simplify_mm = ["Semplifica i contorni", "Toglie dai contorni le sporgenze più piccole di così. 0 = contorni esatti. Da 0,1 a 0,5 per una mappa molto frastagliata."]
+round_corners_mm = ["Arrotonda gli angoli delle aree", "Arrotonda gli spigoli di edifici, prati e altre aree con questo raggio. 0 = come sulla mappa."]
 
 [generalize]
-trees_in_forest = "Simboli di albero dentro un bosco che ha già cupolette come alberi. No: sembrerebbero una di loro."
-clean_slivers = "Le strisce più strette di sliver_mm sono errori di disegno: vanno all'area accanto."
-sliver_mm = "Larghezza di quelle strisce, in mm."
-open_passages = "Allarga i passaggi tra aree in rilievo fino al minimo tattile (tactile.min_gap_mm)."
-widen_thin = "Allarga le aree in rilievo troppo sottili (tactile.min_feature_mm)."
-merge_close_objects = "Unisce gli oggetti più vicini di merge_gap_mm (muri doppi)."
-merge_gap_mm = "Quella distanza, in mm."
-widen_objects = "Allarga linee e piccoli oggetti fino alla larghezza minima della loro classe."
-border_at_map_edge = "Il bordo in rilievo di un'area anche dove la taglia il bordo della mappa (sembra una cornice)."
-join_small_mm = "I pezzi di terreno morbido più piccoli di un quadrato con questo lato si uniscono all'area intorno, in mm; 0 = spento."
-object_clear_mm = "Nessuna texture così vicino a un simbolo puntiforme (un albero), in mm."
-blend_classes = "Terreni che sfumano l'uno nell'altro: nessun bordo dove si incontrano."
-blend_frame = "...e una cornice sola intorno: \"lines\" = lungo la riga nera sottile della mappa, \"outline\" = lungo il loro contorno."
-no_texture_on_lines = "Terreni disegnati sulla mappa come una riga, non come un'area: lisci, senza texture."
-join_small_classes = "Terreni morbidi i cui pezzetti si possono unire all'area intorno."
-min_area_mm2 = "I pezzi più piccoli di così, in mm², restano fuori: non si sentono e non si stampano."
-narrow_texture = "Un pezzo troppo stretto per la sua texture: \"smaller\" (motivo più piccolo), \"full_height\" o \"lowered\" (liscio)."
-narrow_texture_min_scale = "Il motivo più piccolo: questa parte della sua misura."
-min_texture_elements = "Un pezzo con meno puntini o righe di così è liscio: una riga da sola confonde."
-join_gap_mm = "I terreni uniti prendono anche le fessure tra loro, larghe fino a tanto, in mm."
-border_gap_mm = "Spazio tra un bordo in rilievo e la texture dentro, in mm."
-border_height = "Un bordo in rilievo è alto questa parte dell'altezza della sua texture (1 = alto uguale)."
-texture_margin_mm = "Un motivo resta così lontano dal bordo della sua area, in mm."
-texture_to_edge = "Il motivo continua fino al bordo della sua area, tagliato. No: solo puntini e righe interi."
-cut_dot_share = "Un puntino che il bordo taglia a meno di questa parte di sé resta fuori; 0 = ogni pezzetto stampabile."
-narrow_texture_min_size_mm = "Puntini, righe e gli spazi tra loro restano larghi almeno così, in mm."
-fill_narrow_parts = "Una parte più stretta del motivo (una coda, un angolo) è liscia ad altezza piena. No: più bassa."
+trees_in_forest = ["Alberi dentro il bosco", "Sì: anche i singoli alberi dentro un bosco hanno il loro simbolo. No: il bosco ha già cupolette come alberi, e un simbolo in più sembrerebbe una di loro."]
+clean_slivers = ["Togli le strisce sottilissime", "Sì: le strisce di terreno troppo strette per essere vere (difetti di disegno) passano all'area accanto."]
+sliver_mm = ["Larghezza di quelle strisce", "Più strette di così sulla tavoletta sono difetti di disegno. 0 = nessuna."]
+open_passages = ["Allarga i passaggi", "Sì: i passaggi tra edifici o ostacoli si allargano fino alla misura che il dito sente (vedi «Controllo tattile»). No: restano della larghezza vera, e alcuni non si trovano."]
+widen_thin = ["Allarga i rilievi sottili", "Sì: le parti in rilievo troppo strette si allargano fino alla misura che il dito sente."]
+merge_close_objects = ["Unisci gli oggetti vicinissimi", "Sì: due muri paralleli molto vicini diventano uno solo, perché al tatto lo sembrano già."]
+merge_gap_mm = ["Distanza per unirli", "Gli oggetti più vicini di così si uniscono. Vale se la regolazione qui sopra è attiva."]
+widen_objects = ["Allarga linee e piccoli oggetti", "Sì: linee e piccoli oggetti sono larghi almeno quanto chiede il loro strato (min_width_mm)."]
+border_at_map_edge = ["Bordo delle aree anche a fine mappa", "Sì: il bordo in rilievo di un'area c'è anche dove la mappa la taglia; sembra una cornice. No: solo dove l'area finisce davvero."]
+join_small_mm = ["Unisci i pezzetti di verde", "I pezzetti di terreno morbido più piccoli di un quadrato con questo lato passano all'area intorno: meno dettagli, mappa più facile. 0 = restano tutti. Prova da 3 a 6 mm."]
+object_clear_mm = ["Spazio libero intorno ai simboli", "Quanto la texture sta lontana da un albero o da un altro simbolo, così il simbolo non si perde tra i puntini."]
+blend_classes = ["Aree senza bordo tra loro", "Tra queste aree non c'è un bordo in rilievo: passano l'una nell'altra, come prato e bosco. Separale con un punto e virgola; vuoto = ogni area ha il suo bordo."]
+blend_frame = ["Dove passa il loro bordo comune", "Lungo la riga nera sottile che la mappa disegna intorno al verde, oppure lungo il contorno delle aree stesse. Conta solo se quelle aree hanno un bordo in rilievo."]
+no_texture_on_lines = ["Niente texture se è una linea", "Quando la mappa disegna queste aree con una linea (un ruscello, un muretto), restano lisce: la linea è troppo sottile per un motivo. Vuoto = hanno sempre la texture."]
+join_small_classes = ["Aree morbide da unire", "A quali terreni vale «Unisci i pezzetti di verde». Mai edifici, ostacoli o acqua."]
+min_area_mm2 = ["Pezzetti da buttare", "I pezzi più piccoli di così non si sentono e non si stampano: restano fuori."]
+narrow_texture = ["Dove la texture non ci sta", "Che cosa succede in un pezzo troppo stretto per il suo motivo. Motivo più piccolo: si sposta o si rimpicciolisce finché ci sta. Liscio e alto: senza motivo, all'altezza piena. Liscio e basso: senza motivo, all'altezza del fondo."]
+narrow_texture_min_scale = ["Quanto può rimpicciolirsi il motivo", "Il motivo più piccolo rispetto a quello normale. 0,6 = fino al 60 %. 1 = non si rimpicciolisce mai."]
+min_texture_elements = ["Minimo di puntini o righe", "Un pezzo con meno puntini o righe di così resta liscio: una riga da sola confonde."]
+join_gap_mm = ["Fessure da riempire", "Quando due aree diventano una sola, anche la fessura più bassa tra loro si riempie, se è larga al massimo così."]
+border_gap_mm = ["Spazio tra bordo e texture", "0 = la texture arriva fino al bordo in rilievo della sua area. Più grande: resta un solco liscio tra i due."]
+border_height = ["Altezza del bordo delle aree", "Rispetto all'altezza della texture: 0,5 = metà, così non sembra un muro; 1 = alto uguale."]
+texture_margin_mm = ["Texture lontana dal bordo", "Quanto un motivo si ferma prima del bordo della sua area. 0 = fino al bordo."]
+texture_to_edge = ["Texture fino al bordo", "Sì: il motivo continua fino al bordo, anche con puntini tagliati. No: solo puntini e righe interi, e il bordo resta liscio."]
+cut_dot_share = ["Puntini tagliati da togliere", "Un puntino tagliato dal bordo a meno di questa parte di sé si toglie. 0 = restano tutti quelli stampabili; 0,4 = via i pezzetti sottili."]
+narrow_texture_min_size_mm = ["Puntino più piccolo", "Anche quando il motivo si rimpicciolisce, puntini, righe e spazi restano larghi almeno così."]
+fill_narrow_parts = ["Code strette all'altezza piena", "Sì: dove un'area finisce in una coda più stretta del motivo, la coda è liscia e alta quanto il resto. No: è più bassa."]
 
 [tactile]
-min_feature_mm = "Le parti in rilievo più strette di così, in mm, si sentono male."
-min_gap_mm = "Le parti in rilievo più vicine di così, in mm, sembrano una sola."
-min_height_step_mm = "Le differenze di altezza più piccole di così, in mm, si notano male."
-min_symbol_area_mm2 = "Le aree isolate più piccole di così, in mm², si riconoscono male."
+min_feature_mm = ["Rilievo più stretto che si sente", "Le parti in rilievo più strette di così si sentono male. Il programma le allarga fino a questa misura, e il controllo avvisa di quelle che restano."]
+min_gap_mm = ["Passaggio più stretto che si sente", "Due rilievi più vicini di così sembrano uno solo. I passaggi si allargano fino a questa misura. Più grande: passaggi più chiari, edifici più sottili."]
+min_height_step_mm = ["Differenza di altezza che si nota", "Due aree con una differenza di altezza più piccola sembrano alte uguali: il controllo avvisa se hanno anche la stessa texture."]
+min_symbol_area_mm2 = ["Area più piccola che si riconosce", "Un'area isolata più piccola di così si sente ma non si capisce che cos'è: il controllo avvisa. 9 = 3 × 3 mm."]
 
 [recognition]
-size_scale = "Le misure delle regole dei simboli moltiplicate per questo; \"auto\" = misurato sulla mappa."
-colour_match_de = "Un colore sconosciuto prende il colore conosciuto più vicino entro questa distanza (2 = appena visibile); 0 = spento."
-colour_margin_de = "...solo se ogni altro colore conosciuto è almeno tanto più lontano."
-lone_dash_class = "Un tratto corto da solo (un trattino di un sentiero) diventa questa classe."
-outline_width_mm = "Le righe nere larghe fino a tanto sono contorni, non muri, in mm sulla pagina; \"auto\" = come quelle intorno agli edifici; 0 = spento."
-outline_margin = "...per questo."
-path_dash_width = "...e fino a tante volte più larghe, se è un trattino lungo il bordo di una strada (un sentiero)."
-path_dash_mm = "...lungo al massimo così, in mm sulla pagina."
-dashed_gap_mm = "Muretti in fila con buchi fino a tanto sono un sentiero tratteggiato, non muri, in mm sulla pagina; 0 = spento."
-max_unknown_share = "Dove più di questa parte della finestra ha colori sconosciuti, l'app non dà la tavoletta (1 = la dà sempre)."
-symbol_disc_mm = "Un dischetto di terreno largo fino a così, in mm sulla pagina, con un albero (o un altro simbolo) al centro fa parte del simbolo, non è un pezzetto di bosco; 0 = come disegnato."
-fill_rings = "I piccoli anelli chiusi di queste classi sono simboli (fontane, pozzi); vuoto = come disegnati."
-fill_rings_max_mm = "...fino a questa misura sulla pagina, in mm; un anello più grande resta come disegnato."
-fill_rings_symbol = "...mostrati come questo simbolo (una vaschetta); vuoto = un disco pieno."
-stairs_min_steps = "Scalinate: righe nere corte affiancate, almeno tante."
-stairs_max_step_mm = "...ognuna lunga al massimo così, in mm sulla pagina."
-stairs_max_gap_mm = "...distanti al massimo così, in mm sulla pagina."
-stairs_ground = "Il terreno sotto una scalinata: strada piatta; vuoto = come disegnato."
-stairs_from = "...prese dalle linee di queste classi."
-cliff_tags_min = "Trattini di una scarpata: righe nere corte affiancate, almeno tante."
-cliff_tags_max_mm = "...ognuna lunga al massimo così, in mm sulla pagina."
-cliff_tags_max_gap_mm = "...distanti al massimo così, in mm sulla pagina."
-cliff_tags_from = "...prese dalle linee di queste classi (muri)."
+size_scale = ["Ingrandimento dei simboli", "Il programma riconosce i simboli anche dalla loro misura sulla pagina. Se il PDF è stato ingrandito o rimpicciolito, le misure cambiano. Automatico: lo misura da solo sui retini della mappa. Valore tuo: 1 = misura normale; 1,5 = mappa ingrandita una volta e mezza; 0,67 = rimpicciolita a due terzi. Cambialo solo se molti simboli non vengono riconosciuti."]
+colour_match_de = ["Tolleranza sui colori", "Un colore mai visto prende il significato del colore conosciuto più simile, se la differenza è al massimo questa. 2 = appena visibile a occhio; 10 = si vede, ma è la stessa tinta. Più alto: riconosce di più, sbaglia di più. 0 = solo colori esatti."]
+colour_margin_de = ["Sicurezza sul colore scelto", "Il colore più simile vale solo se il secondo è almeno tanto più lontano: altrimenti resta sconosciuto, e lo chiede a te."]
+lone_dash_class = ["Trattini isolati", "Che cos'è un trattino nero da solo: di solito un pezzo di sentiero tratteggiato."]
+outline_width_mm = ["Righe nere che sono contorni", "Le righe nere sottili intorno a edifici e strade sono contorni, non muri. Automatico: larghe come quelle intorno agli edifici di questa mappa. Valore tuo: la larghezza massima sulla pagina, per esempio 0,2. 0 = ogni riga nera è un muro."]
+outline_margin = ["Margine sui contorni", "Una riga è ancora un contorno se è larga fino a tante volte quella misura. 1,06 = il 6 % in più."]
+path_dash_width = ["Trattini di sentiero lungo le strade", "Un trattino accanto a una strada è un pezzo di sentiero, non un muro, se è largo al massimo tante volte un contorno."]
+path_dash_mm = ["Lunghezza di quei trattini", "Più lungo di così, sulla pagina, non è più un trattino ma un muro."]
+dashed_gap_mm = ["Buchi di una linea tratteggiata", "Trattini in fila con buchi fino a tanto, sulla pagina, sono un sentiero tratteggiato, non tanti muretti. 0 = non lo controlla."]
+max_unknown_share = ["Quanto può essere sconosciuto", "Se più di questa parte della zona ha colori sconosciuti, l'app non salva la tavoletta, perché sarebbe sbagliata. 0,1 = il 10 %. 1 = la dà sempre."]
+symbol_disc_mm = ["Dischetto sotto gli alberi", "Un dischetto di colore con un albero in mezzo, largo fino a così sulla pagina, è parte del simbolo: sotto l'albero non c'è un gradino. 0 = resta come disegnato."]
+fill_rings = ["Anelli che sono fontane", "I piccoli anelli chiusi di questi strati (di solito l'acqua) sono fontane o pozzi. Vuoto = restano anelli."]
+fill_rings_max_mm = ["Fontana più grande", "Un anello più largo di così sulla pagina non è una fontana ma, per esempio, un fossato: resta come disegnato."]
+fill_rings_symbol = ["Simbolo delle fontane", "Con quale strato si mostrano: la sua forma si sceglie lì (vaschetta, punto, croce…). Vuoto = un disco pieno d'acqua."]
+stairs_min_steps = ["Scale: minimo di gradini", "Quante righe nere corte e affiancate servono per dire che è una scala."]
+stairs_max_step_mm = ["Scale: lunghezza dei gradini", "Un gradino è lungo al massimo così, sulla pagina."]
+stairs_max_gap_mm = ["Scale: distanza tra i gradini", "Due gradini vicini distano al massimo così, sulla pagina."]
+stairs_bent = ["Scale ad angolo", "Riconosce anche i gradini disegnati come righe piegate o di lunghezza diversa, una accanto all'altra: quelli intorno a una chiesa o a un monumento."]
+stairs_ground = ["Terreno sotto le scale", "Che cosa c'è sotto i gradini. Di solito strada piatta. Vuoto = quello che è disegnato."]
+stairs_from = ["Scale: cercate tra", "Tra quali linee si cercano i gradini."]
+cliff_tags_min = ["Scarpate: minimo di trattini", "Quanti trattini affiancati, attaccati a una linea da un lato solo, servono per dire che è una scarpata."]
+cliff_tags_max_mm = ["Scarpate: lunghezza dei trattini", "Un trattino è lungo al massimo così, sulla pagina."]
+cliff_tags_max_gap_mm = ["Scarpate: distanza tra i trattini", "Due trattini vicini distano al massimo così, sulla pagina."]
+cliff_tags_from = ["Scarpate: cercate tra", "Tra quali linee si cercano i trattini."]
 
 [validate]
-min_agreement = "Avvisa quando la tavoletta va d'accordo con il PDF su meno di questa parte dell'area controllata."
-min_checked_share = "Avvisa quando si è potuta controllare meno di questa parte della finestra."
+min_agreement = ["Somiglianza minima con il PDF", "Dopo la costruzione la tavoletta si confronta con il PDF: se va d'accordo su meno di questa parte, c'è un avviso. 0,99 = 99 %."]
+min_checked_share = ["Parte minima controllata", "Se si è potuta controllare meno di questa parte della zona (colori sconosciuti, una scansione), c'è un avviso."]
 
 [braille]
-dot_diameter_mm = "Larghezza di un punto Braille, in mm."
-dot_height_mm = "Altezza di un punto Braille, in mm."
-dot_spacing_mm = "Distanza tra i punti di una cella, in mm."
-cell_spacing_mm = "Distanza tra due celle (lettere), in mm."
-line_spacing_mm = "Distanza tra due righe, in mm."
-dot_shape = "\"dome\": punti arrotondati, tagliati piatti in cima; \"cone\": coni tagliati (la forma di prima)."
+dot_diameter_mm = ["Larghezza di un punto", "Da 1,4 a 1,6 mm. Non cambia con la grandezza della mappa."]
+dot_height_mm = ["Altezza di un punto", "Da 0,5 a 0,8 mm: più basso si legge male."]
+dot_spacing_mm = ["Distanza tra i punti", "Tra due punti della stessa lettera. La misura normale è 2,5 mm: cambiala solo se sai perché."]
+cell_spacing_mm = ["Distanza tra le lettere", "Da una lettera Braille alla successiva. La misura normale è 6 mm."]
+line_spacing_mm = ["Distanza tra le righe", "Da una riga Braille alla successiva. La misura normale è 10 mm."]
+dot_shape = ["Forma dei punti", "A cupola: tondi, con la cima appena piatta, così non pungono. A cono tagliato: la forma di prima, più netta."]
 
 [print]
-nozzle_mm = "L'ugello della stampante, in mm (\"Ugello\" in \"Regola\")."
-layer_mm = "Altezza dello strato, in mm (\"Strato\" in \"Regola\"). Ogni altezza è un numero intero di strati."
-min_raised_nozzles = "Puntini, bordi e gli spazi intorno larghi almeno tanti ugelli."
-min_ridge_nozzles = "Righe in rilievo e gli spazi tra loro larghi almeno tanti ugelli."
-min_groove_nozzles = "Un solco scavato in una superficie largo almeno tanti ugelli."
-whole_layers = "Ogni altezza un numero intero di strati."
-cut_domes = "Cupolette (Braille, alberi) tagliate piatte in cima, così non hanno la punta."
-edge_layers = "Bordi in cima a edifici, muri e ostacoli arrotondati di tanti strati; 0 = vivi."
+nozzle_mm = ["Ugello", "La larghezza del foro da cui esce la plastica: 0,4 sulla maggior parte delle stampanti. Da questa misura dipende quanto possono essere sottili puntini e righe."]
+layer_mm = ["Altezza dello strato", "La stessa che userai nello slicer. 0,12 = cime tonde e lisce; 0,2 = più veloce, ma a gradini. Tutte le altezze diventano un numero intero di strati."]
+min_raised_nozzles = ["Puntino più sottile", "Puntini, bordi e spazi intorno sono larghi almeno tanti ugelli. 2 = 0,8 mm con un ugello da 0,4."]
+min_ridge_nozzles = ["Riga più sottile", "Le righe in rilievo e gli spazi tra loro sono larghi almeno tanti ugelli. 1,125 = una sola traccia di plastica, 0,45 mm con un ugello da 0,4."]
+min_groove_nozzles = ["Solco più sottile", "Un solco scavato è largo almeno tanti ugelli: può essere più stretto di un rilievo."]
+whole_layers = ["Altezze a strati interi", "Sì: ogni altezza si arrotonda a un numero intero di strati, come la stampante la fa davvero."]
+cut_domes = ["Cupole con la cima piatta", "Sì: le cupolette (Braille, alberi) finiscono con una cima appena piatta, perché una punta sotto il dito dà fastidio e si stampa male. No: tonde fino in cima."]
+edge_layers = ["Spigoli addolciti", "I bordi in cima a edifici, muri e ostacoli sono arrotondati di tanti strati. 0 = spigoli vivi; 2 = appena addolciti; 5 = molto tondi."]
 
 [letters]
-show = "\"braille\", \"both\" (Braille e lettere) o \"letters\" (solo lettere)."
-style = "\"plain\": senza grazie, la I è un tratto solo; \"lve\": la I del Verdana."
-height_mm = "Altezza di una lettera maiuscola, in mm."
-stroke_mm = "Larghezza dei tratti di una lettera, in mm."
-relief_mm = "Quanto sono alte le lettere, in mm."
-gap_mm = "Spazio tra due lettere, in mm."
-stem_gap_mm = "Spazio in più, in mm, tra una I e una lettera con un'asta."
-space_mm = "Spazio tra due parole, in mm."
-line_spacing_mm = "Da una riga alla successiva, in mm."
-scale = "Con Braille e lettere: anche la scala è in lettere, dopo il nome (1:1000) e accanto alla barra della scala (40 M)."
-legend_max_width_mm = "Dove la legenda sarebbe più larga di così, in mm, le lettere vanno sotto il Braille."
-legend_layout = "\"stacked\": le lettere sotto il Braille; \"beside\": le lettere alla sua destra."
-legend_height_mm = "Le maiuscole della legenda, in mm: più piccole che sulla tavoletta."
-edge_layers = "Il bordo in cima a ogni lettera arrotondato di tanti strati; 0 = vivo."
+show = ["Come sono le scritte", "Braille: solo Braille. Braille e lettere: tutte e due, perché molte persone cieche non leggono il Braille. Lettere: solo lettere in rilievo."]
+style = ["Carattere", "Semplice: senza grazie, la I è un tratto solo. Verdana: la I ha due trattini, in alto e in basso, come chiedono le linee guida italiane."]
+height_mm = ["Altezza delle lettere", "Di una maiuscola. Le linee guida italiane chiedono almeno 10 mm, quelle internazionali 15. Righe e spazi seguono questa misura."]
+stroke_mm = ["Spessore dei tratti", "Quanto sono larghe le linee di ogni lettera. Da 1 a 2 mm."]
+relief_mm = ["Rilievo delle lettere", "Quanto sporgono. Da 0,8 a 1,5 mm."]
+gap_mm = ["Spazio tra le lettere", "Più largo: si distinguono meglio, ma la scritta è più lunga. A 3 mm erano «troppo attaccate». Anche lo spazio tra le parole segue questa misura."]
+scale = ["Scala anche in lettere", "Sì: con Braille e lettere, anche la scala (1:1000) e la distanza della barra (40 M) sono scritte in lettere."]
+legend_max_width_mm = ["Larghezza massima della legenda", "Con le lettere a destra del Braille: se la legenda diventa più larga di così, le lettere vanno sotto."]
+legend_layout = ["Lettere nella legenda", "Sotto il Braille: il campione è alto quanto tutti e due. A destra del Braille: una riga sola, più larga."]
+legend_height_mm = ["Altezza delle lettere in legenda", "Più piccole che sulla tavoletta, così la legenda sta nel piatto. Da 6 a 10 mm."]
+edge_layers = ["Bordo delle lettere addolcito", "Il bordo in cima a ogni lettera è arrotondato di tanti strati. 0 = vivo."]
 
 [class]
-role = "\"terrain\" (aree che coprono la mappa), \"object\" (oggetti sopra di loro) o \"ignore\" (mai mostrata)."
-enabled = "Mostrata sulla tavoletta. Spenta: un terreno dà la sua area a merge_into; un oggetto resta fuori."
-merge_into = "Il terreno che prende l'area di questa classe quando è spenta."
-height_mm = "Altezza sopra la base, in mm, con la sua texture; negativa = un incavo."
-min_width_mm = "Oggetti: linee e piccoli oggetti larghi almeno così, in mm."
-label = "Il suo nome nella legenda, breve."
-texture = "La sua texture: un nome della raccolta delle texture, oppure \"none\" (liscia)."
-merge_gaps = "Oggetti: quelli vicini si uniscono. No: ognuno resta separato (alberi)."
-shape = "Oggetti: \"as_drawn\" (come sulla mappa), oppure un simbolo standard: \"dot\" (punto), \"ring\" (anello), \"cross\" (croce), \"pentagon\" (pentagono)."
-size_mm = "Oggetti: misura del simbolo standard, in mm."
-colour = "Colore nelle immagini e del filamento consigliato: rosso; verde; blu (da 0 a 255)."
-profile = "Oggetti: \"flat\" (lati dritti) o \"dome\" (una cupoletta, come gli alberi)."
-same_as = "Mostrata come quell'altra classe, con la sua altezza e la sua texture (\"Unisci a\" in \"Regola\"); vuoto = uno strato suo."
-group = "Il suo titolo in \"Regola\": \"ground\" (terreno), \"objects\" (oggetti) o \"lines\" (linee); vuoto = secondo il ruolo."
-border_mm = "Un bordo in rilievo dentro il contorno dell'area, largo così, in mm; 0 = nessuno."
-edge_mm = "Terreni: lo spigolo in alto dell'area arrotondato con questo raggio, in mm, per ciò che cresce (cespugli); 0 = come gli altri (print.edge_layers)."
-feel = "Oggetti: \"steps\" (scalinate), \"basin\" (fontane), \"beads\" (fila di cupolette); vuoto = secondo la forma."
-pitch_mm = "\"beads\": una cupoletta ogni tanti mm lungo la linea."
-notches = "\"basin\": tacche sul bordo; 0 = bordo liscio."
-notch_mm = "Larghezza di ogni tacca, in mm."
-domes_mm = "Cupolette come alberi su questo terreno, una ogni tanti mm; 0 = nessuna."
-dome_size_mm = "Larghezza di quelle cupolette, in mm."
-dome_height_mm = "Altezza di quelle cupolette, in mm."
-choices = "Le texture proposte per lei in \"Regola\"; vuoto = tutta la raccolta."
-legend_as = "Nella legenda la rappresenta quell'altra classe; vuoto = una riga sua."
+role = ["Che cos'è", "Area: copre il terreno (strade, prati, edifici). Oggetto: sta sopra il terreno (alberi, muri, fontane). Ignorato: non si mostra mai."]
+enabled = ["Mostrato", "Sì: è sulla tavoletta. No: un'area passa a quella indicata in «Se spento, diventa»; un oggetto sparisce."]
+merge_into = ["Se spento, diventa", "L'area che prende il suo posto quando è spento. Per esempio i portici spenti diventano strada."]
+height_mm = ["Altezza", "Sopra la base, con la texture compresa. Con il segno meno è un incavo (l'acqua). Meglio multipli di 0,6: 0 = piatto, 0,6 = basso, 1,2 = alto (non si passa)."]
+min_width_mm = ["Larghezza minima", "Solo oggetti: linee e simboli sono larghi almeno così, anche se sulla mappa sono più sottili. Per un anello è la larghezza del bordo."]
+label = ["Nome nella legenda", "Breve: in Braille ogni lettera conta."]
+texture = ["Texture", "Il motivo in rilievo sopra l'area: uno qualunque della raccolta, oppure liscia. Le misure di ogni motivo sono in «Texture: i motivi in rilievo»."]
+merge_gaps = ["Unisci se vicinissimi", "Solo oggetti. Sì: due molto vicini diventano uno (muri doppi). No: ognuno resta separato (alberi)."]
+shape = ["Forma", "Solo oggetti. Come sulla mappa, oppure un simbolo sempre uguale: punto (tondo o piatto, vedi «Cima»), anello, croce, pentagono, quadrato, triangolo."]
+size_mm = ["Grandezza del simbolo", "Solo oggetti con una forma fissa: quanto è largo. Sotto 2 mm si perde tra i puntini; da 3 in su si riconosce la forma."]
+colour = ["Colore", "Nelle immagini, e come consiglio per il filamento: rosso; verde; blu, da 0 a 255. Non si sente al tatto."]
+profile = ["Cima", "Solo oggetti. Piatta: lati dritti e cima piatta, come un cilindro. A cupola: tonda in cima, come gli alberi."]
+same_as = ["Uguale a un altro strato", "Si mostra come quell'altro strato: stessa altezza, stessa texture, una voce sola nella legenda. Vuoto = uno strato suo."]
+group = ["Gruppo nella pagina «Regola»", "Sotto quale titolo appare. Vuoto = lo decide il programma."]
+border_mm = ["Bordo in rilievo", "Solo aree: una riga in rilievo dentro il contorno, larga così. 0 = nessun bordo, si passa direttamente sulla texture."]
+edge_mm = ["Spigolo arrotondato", "Solo aree: il bordo in alto è arrotondato con questo raggio, per le cose morbide come i cespugli. 0 = come tutti gli altri."]
+feel = ["Costruzione speciale", "Solo oggetti. Gradini: righe basse affiancate (le scale). Vaschetta: un anello con il centro incavato (le fontane). Fila di cupolette: una linea «granulosa» (le siepi). Vuoto = normale."]
+pitch_mm = ["Distanza tra le cupolette", "Solo con la fila di cupolette: una ogni tanti millimetri lungo la linea. Non più della loro grandezza, così si toccano e non sembra un passaggio."]
+notches = ["Tacche sul bordo", "Solo con la vaschetta: quante tacche ha il suo anello, come il bordo di una fontana. 0 = liscio."]
+notch_mm = ["Larghezza delle tacche", "Solo con la vaschetta."]
+domes_mm = ["Cupolette sul terreno", "Solo aree: cupolette come piccoli alberi, una ogni tanti millimetri, sopra la texture (il bosco). 0 = nessuna."]
+dome_size_mm = ["Larghezza di quelle cupolette", "Vale se ci sono cupolette sul terreno."]
+dome_height_mm = ["Altezza di quelle cupolette", "Vale se ci sono cupolette sul terreno. Sopra la base, come l'altezza dell'area."]
+choices = ["Texture consigliate", "Quelle in cima all'elenco nella pagina «Regola»; sotto ci sono comunque tutte le altre. Separale con un punto e virgola."]
+legend_as = ["In legenda sta con", "Nella legenda la rappresenta quell'altro strato. Vuoto = una voce sua."]
 
 [texture]
-kind = "Il motivo: dots (puntini), rings (anellini), squares (quadratini), lines (righe dritte), crosshatch (righe incrociate), waves (onde), concentric (righe lungo il bordo) o maze (solco a labirinto)."
-pitch_mm = "Distanza tra due puntini o due righe, in mm."
-size_mm = "Larghezza di un puntino o di una riga, in mm."
-height_mm = "Quanto è alto il motivo (o quanto è profondo un solco), in mm."
-edge = "Bordo in cima a puntini e righe: \"sharp\" (vivo), \"round\" (arrotondato) o \"dome\" (solo puntini: cupolette)."
-angle_deg = "Direzione delle righe, in gradi."
-line_mm = "Anellini: larghezza del loro bordo, in mm."
-node_mm = "Righe incrociate: un nodo tondo largo così dove si incrociano, in mm; 0 = nessuno."
-pitch_wide_mm = "Distanza nelle aree larghe, in mm: un motivo fitto su un'area grande non si distingue; 0 = la stessa ovunque."
-wide_from_mm = "Le aree larghe fino a qui, in mm, hanno la distanza normale (pitch_mm)..."
-wide_to_mm = "...quelle larghe da qui in su, in mm, quella delle aree larghe; in mezzo, in proporzione."
+kind = ["Tipo di motivo", "Puntini, anellini o quadratini; righe dritte, incrociate o a onde; righe lungo il bordo, una dentro l'altra; un solco che gira come un labirinto."]
+pitch_mm = ["Distanza", "Da un puntino o da una riga al successivo. Più piccola: il motivo si sente come una superficie. Più grande: si sentono i singoli puntini. Chi legge al tatto distingue due motivi se le distanze sono diverse di almeno 4 mm, o se la forma è diversa."]
+size_mm = ["Larghezza di puntini e righe", "Quanto è largo ogni puntino o ogni riga. Deve restare spazio tra uno e l'altro: meno della distanza."]
+height_mm = ["Altezza del motivo", "Quanto sporge dall'area. Per un solco, quanto è profondo. Da 0,36 (si sente appena) a 0,6."]
+edge = ["Bordo", "Netto: lati dritti, per le cose costruite. Arrotondato: più dolce, per la natura. A cupola: solo per i puntini, ognuno una piccola cupola."]
+angle_deg = ["Direzione delle righe", "0 = da sinistra a destra; 45 = oblique; 90 = dal basso in alto."]
+line_mm = ["Spessore degli anellini", "Solo anellini: quanto è largo il loro bordo."]
+saddle_mm = ["Selle fra le gobbe", "Solo puntini: una riga sottile, larga così e alta la metà, unisce ogni puntino ai vicini: una rete che non si attraversa. 0 = nessuna."]
+node_mm = ["Nodi dove le righe si incrociano", "Solo righe incrociate: un disco largo così a ogni incrocio, che le rinforza. 0 = nessuno."]
+pitch_wide_mm = ["Distanza nelle aree grandi", "Su un'area grande un motivo fitto non si distingue: lì la distanza diventa questa. 0 = la stessa ovunque."]
+wide_from_mm = ["Fino a qui l'area è piccola", "Le aree larghe al massimo così usano la distanza normale."]
+wide_to_mm = ["Da qui l'area è grande", "Le aree larghe almeno così usano la distanza delle aree grandi. Quelle in mezzo, una distanza di mezzo."]
+
+# ---------------------------------------------------------------- i nomi delle scelte
+[options.output]
+language = { it = "Italiano", en = "Inglese" }
+
+[options.pieces]
+joint = { dovetail = "Coda di rondine", puzzle = "Puzzle (testa tonda)", none = "Nessuno, solo accostati" }
+
+[options.info]
+layout = { auto = "Automatico", box = "In un riquadro", strip = "In strisce sopra e sotto" }
+corner = { top_left = "In alto a sinistra", top_right = "In alto a destra", bottom_left = "In basso a sinistra", bottom_right = "In basso a destra" }
+
+[options.position]
+auto = { middle = "Sì, al centro della tavoletta", none = "No" }
+pin_shape = { cone = "Cono", pin = "Perno" }
+qr_place = { auto = "Automatico", beside_north = "Accanto al nord", under_north = "Sotto il nord", bottom = "In basso a destra" }
+
+[options.app]
+start_shape = { fixed = "Tavoletta di misura fissa", rect = "Rettangolo", poly = "Poligono" }
+start_preset = { simple = "Semplice", detailed = "Dettagliata" }
+settings_level = { basic = "Solo le principali", advanced = "Tutte" }
+interface_language = { it = "Italiano", en = "Inglese", "" = "Quella con cui parte" }
+
+[options.description]
+style = { full = "Completa", short = "Breve" }
+
+[options.relief]
+shape = { smooth = "Liscia", steps = "A gradini" }
+
+[options.features]
+north_style = { rose = "Rosa dei venti", symbol = "Punto e anello", line = "Riga lungo il bordo nord", arrow = "Freccia" }
+rose_style = { hollow = "Scavata", steps = "A due altezze" }
+map_edge = { margins = "Sì", none = "No" }
+
+[options.smoothing]
+line_join = { round = "Arrotondati", mitre = "A punta", bevel = "Smussati" }
+line_cap = { round = "Arrotondate", flat = "Tagliate nette", square = "Quadrate" }
+
+[options.generalize]
+narrow_texture = { smaller = "Motivo più piccolo", full_height = "Liscio e alto", lowered = "Liscio e basso" }
+blend_frame = { lines = "Lungo la riga nera della mappa", outline = "Lungo il contorno delle aree" }
+
+[options.braille]
+dot_shape = { dome = "A cupola", cone = "A cono tagliato" }
+
+[options.letters]
+show = { braille = "Braille", both = "Braille e lettere", letters = "Lettere" }
+style = { plain = "Semplice", lve = "Verdana" }
+legend_layout = { stacked = "Sotto il Braille", beside = "A destra del Braille" }
+
+[options.class]
+role = { terrain = "Area", object = "Oggetto", ignore = "Ignorato" }
+shape = { as_drawn = "Come sulla mappa", dot = "Punto", ring = "Anello", cross = "Croce", pentagon = "Pentagono", square = "Quadrato", triangle = "Triangolo" }
+profile = { flat = "Piatta (cilindro)", dome = "A cupola (tonda)" }
+group = { ground = "Terreno", objects = "Oggetti", lines = "Linee", "" = "Lo decide il programma" }
+feel = { steps = "Gradini", basin = "Vaschetta", beads = "Fila di cupolette", "" = "Normale" }
+texture = { none = "Liscia" }
+
+[options.texture]
+kind = { dots = "Puntini", rings = "Anellini", squares = "Quadratini", lines = "Righe dritte", crosshatch = "Righe incrociate", waves = "Onde", concentric = "Righe lungo il bordo", maze = "Solco a labirinto" }
+edge = { sharp = "Netto", round = "Arrotondato", dome = "A cupola" }

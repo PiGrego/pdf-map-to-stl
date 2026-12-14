@@ -48,6 +48,8 @@ Serve un computer con Windows e la connessione a internet.
    Fai così anche con le tue mappe: aggiungi al nome la scala, con il trattino al posto
    dei due punti, e la coordinata del centro del foglio come la copia Google Maps. Per
    esempio `Navile 1-5000 44.53571, 11.34964.pdf` è la mappa del Navile in scala 1:5000.
+   Sulla tavoletta c'è un cono, al centro. Se lo vuoi in un altro punto: "Altre opzioni", "Cono", "Dove
+   scelgo io", poi fai clic sulla mappa. Il QR code accanto al nord apre quel posto sul telefono.
 5. Premi "Costruisci". Ci vogliono uno o due minuti. Quando è pronta, la pagina dice "Fatta."
    e al posto della mappa si vede la tavoletta.
 6. Premi "Salva i file" e scegli una cartella. Dentro ci sono:
@@ -66,12 +68,15 @@ Serve un computer con Windows e la connessione a internet.
 
 "Regola" apre un'altra finestra. In cima ci sono "Ugello" e "Strato": scrivi quelli della
 tua stampante (di partenza 0,4 e 0,12 mm). Per ogni strato (edifici, prato, acqua…) puoi cambiare
-l'altezza e la texture; sotto "Altro" anche il motivo, il bordo e "Unisci a…", che fa di
-due strati uno solo. Premi "Aggiorna", poi torna alla prima pagina e premi "Salva i file".
+l'altezza e la texture, scegliendo fra tutte: in cima all'elenco ci sono quelle consigliate. Per gli oggetti
+(albero, fontana, statua) scegli la forma: punto stondato (una cupola), punto piatto (un cilindro), anello,
+croce, pentagono, quadrato, triangolo. Sotto ci sono anche il motivo, il bordo e la misura; in "Altro"
+"Unisci a…", che fa di due strati uno solo. Premi "Aggiorna", poi torna alla prima pagina e premi "Salva i file".
 
 "Tutte le regolazioni" (in fondo a "Regola", e in "Altre opzioni" della prima pagina) apre una
-finestra con ogni regolazione del programma: il valore di partenza e che cosa fa. Cerca con una
-parola, cambia quello che vuoi e premi "Ricostruisci". Le regolazioni cambiate sono segnate, e
+finestra con le regolazioni del programma: "Base" mostra le più usate, "Avanzate" tutte. Accanto al
+nome c'è solo un titolo breve; passaci sopra con il mouse, o arrivaci con il tasto Tab, per leggere che cosa fa
+e il valore di partenza. Cerca con una parola, cambia quello che vuoi e premi "Ricostruisci". Le regolazioni cambiate sono segnate, e
 ognuna si riporta al valore di partenza con un pulsante. Valgono solo per quella mappa.
 
 "Lingua dell'interfaccia", in cima a ogni pagina, cambia le scritte di tutte le pagine aperte:

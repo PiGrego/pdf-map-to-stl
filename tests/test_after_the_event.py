@@ -237,10 +237,25 @@ def test_deep_water_has_no_tab_and_the_notes_say_how_to_put_the_pieces_together(
     assert "swallows' tails" in "\n".join(pieces_notes({**plan(340, 340, cfg).as_dict(), "files": []}))
 
 
-def test_settings_saved_with_the_keys_still_give_the_keys():
-    assert load_config(overrides=("pieces.keys=false",)).pieces.joint == "dovetail"  # the file says the joint already
-    from pdf_map_to_stl.config import _pieces
-    assert _pieces({"keys": True}).joint == "keys" and _pieces({"keys": False}).joint == "none"
+def test_settings_of_earlier_versions_are_read_without_what_is_gone(tmp_path):
+    """The butterfly keys and the settings that follow from others now (14 December 2026: "riduciamo il numero di opzioni a quelle che
+    servono e parametrizziamo le altre"): a map's saved settings still load; typed by hand, a message says what to use."""
+    old = tmp_path / "old.toml"
+    old.write_text('[pieces]\njoint = "keys"\nkey_gap_mm = 0.15\njoint_neck_mm = 5\njoint_gap_mm = 0.2\n[position]\nqr_frame_mm = 2\nsecond_pin_mm = 4\n'
+                   "[relief]\nmax_levels = 5\n", encoding="utf-8")
+    cfg = load_config(settings=(str(old),))
+    assert cfg.pieces.joint == "dovetail" and cfg.pieces.joint_gap_mm == 0.2
+    for gone, says in (("pieces.key_gap_mm=0.2", "no butterfly keys"), ("pieces.joint_neck_mm=5", "joint_mm"), ("relief.max_levels=5", "max_height_mm")):
+        with pytest.raises(ValueError, match=says):
+            load_config(overrides=(gone,))
+    with pytest.raises(ValueError, match="joint"):
+        load_config(overrides=("pieces.joint=keys",))
+
+
+def test_the_measures_of_a_tab_follow_from_its_length():
+    one, big = load_config().pieces, load_config(overrides=("pieces.joint_mm=12",)).pieces
+    assert (one.joint_width_mm, one.joint_neck_mm, one.joint_round_mm, one.joint_edge_mm) == pytest.approx((9, 4, 1.2, 12))
+    assert big.joint_width_mm == 18 and big.joint_edge_mm == 24
 
 
 # ---------------------------------------------------------------- the cone and the QR code
@@ -250,8 +265,8 @@ def test_the_middle_of_the_plate_is_marked_when_the_map_says_where_it_is():
     o = BuildOptions(NAVILE, Path("out"))
     assert map_centre(o, cfg) == (44.53571, 11.34964) and wants_auto_point(o, cfg)  # from the file name
     unnamed = BuildOptions(Path("piazza.pdf"), Path("out"))
-    assert not wants_auto_point(unnamed, cfg)  # nobody knows where that is
-    assert wants_auto_point(BuildOptions(Path("piazza.pdf"), Path("out"), map_centre=(44.5, 11.3)), cfg)  # typed in the app
+    assert wants_auto_point(unnamed, cfg) and map_centre(unnamed, cfg) is None  # nobody knows where that is: the cone alone
+    assert map_centre(BuildOptions(Path("piazza.pdf"), Path("out"), map_centre=(44.5, 11.3)), cfg) == (44.5, 11.3)  # typed in the app
     assert not wants_auto_point(o, load_config(overrides=("position.auto=none", "output.map_scale=5000")))
     off = build_options(NAVILE, {"details": {"point": False}}, Path("out"))
     assert "position.auto=none" in off.overrides
@@ -287,7 +302,7 @@ def test_the_qr_code_goes_where_the_plate_loses_least_and_has_no_name():
     here = (GeoPoint(0.0, 0.0, 44.48395, 11.35268),)  # "metti il QR accanto al nord ... non sprecare spazi vuoti"
     cfg = load_config()
     m = margins(cfg, 170.0, "navile", here, metres_per_mm=1.0)
-    assert m.qr["place"] == "beside_north" and not m.qr["label"] and m.bottom == 0  # no strip at the bottom any more
+    assert m.qr["place"] == "beside_north" and m.bottom == 0  # no strip at the bottom any more
     rose = 170 - 5 - cfg.features.rose_mm
     assert rose - (m.qr["x"] + m.qr["block"]) == pytest.approx(5)  # clear of the rose
     assert m.bar.metres == 40 and m.bar_letters is not None  # the scale bar is as long, with its distance in letters
@@ -299,8 +314,6 @@ def test_the_qr_code_goes_where_the_plate_loses_least_and_has_no_name():
     assert m.top + m.bottom == min(places.values()) < places["bottom"] - 30  # 3 cm more of map
     narrow = margins(cfg, 100.0, "navile", here, metres_per_mm=1.0)  # a small plate too: no word is cut in two
     assert not narrow.cut_words
-    named = margins(load_config(overrides=("position.qr_label=true",)), 170.0, "navile", here, metres_per_mm=1.0)
-    assert named.qr["place"] == "bottom" and named.qr["label"] == "qr" and named.qr["letters"]
     pos = cfg.position  # known by its three corner squares: twice as high as the others
     assert pos.qr_corner_height_mm - pos.qr_height_mm >= cfg.tactile.min_height_step_mm
     with pytest.raises(ValueError, match="qr_place"):
@@ -355,7 +368,7 @@ NAMES = ("Po", "Navile", "Giardini Margherita", "Parco regionale dei Gessi Bolog
 PLATES = {  # what a plate can have at its head: the layout works itself out ("deve funzionare automaticamente")
     "detailed": (), "simple": ("simple",), "braille": ("letters.show=braille",), "letters": ("letters.show=letters",),
     "symbol": ("features.north_style=symbol",), "line": ("features.north_style=line",), "arrow": ("features.north_style=arrow",),
-    "no north": ("features.north_symbol=false",), "coordinates": ("position.coordinates=true",), "qr label": ("position.qr_label=true",),
+    "no north": ("features.north_symbol=false",), "coordinates": ("position.coordinates=true",),
     "no code": ("position.qr=false",), "no bar": ("features.scale_bar=false",), "box": ("info.layout=box",), "corner": ("output.orientation_corner_mm=12",)}
 
 

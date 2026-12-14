@@ -36,9 +36,6 @@ class LetterSpec:
     stroke_mm: float = 1.2
     relief_mm: float = 1.2  # how high they stand
     gap_mm: float = 3.5  # between two letters
-    stem_gap_mm: float = 1.5  # more than that, between an I and a letter with a stem
-    space_mm: float = 8.0  # between two words
-    line_spacing_mm: float = 14.0  # from a line to the next
     scale: bool = True  # "both": the scale too, after the name ("1:1000") and beside the scale bar ("40 M")
     legend_max_width_mm: float = 170.0  # "both", legend_layout "beside": on a wider legend the letters go under the Braille
     legend_layout: str = "stacked"  # "both": "stacked" = the name in Braille, the same in letters under it, beside a sample
@@ -46,12 +43,26 @@ class LetterSpec:
     legend_height_mm: float = 7.0  # the capitals of the legend: smaller than on the plate, so name and sample stay close
     edge_layers: float = 1.0  # the top edge of each letter rounded by this many printed layers; 0 = sharp
 
+    @property
+    def stem_gap_mm(self) -> float:
+        """More than ``gap_mm``, between an I and a letter with a stem (EDIFICI): 1.5 mm with letters 3.5 apart."""
+        return self.gap_mm * 3 / 7
+
+    @property
+    def space_mm(self) -> float:
+        """Between two words: 8 mm with letters 3.5 apart."""
+        return self.gap_mm * 16 / 7
+
+    @property
+    def line_spacing_mm(self) -> float:
+        """From a line to the next: 14 mm with capitals of 10."""
+        return self.height_mm * 1.4
+
     def for_legend(self, least_mm: float = 0.0) -> LetterSpec:
         """These letters at ``legend_height_mm``: strokes and line spacing in proportion, the
         strokes never thinner than ``least_mm``."""
         k = self.legend_height_mm / self.height_mm
-        return replace(self, height_mm=self.legend_height_mm, line_spacing_mm=self.line_spacing_mm * k,
-                       stroke_mm=max(self.stroke_mm * k, least_mm))
+        return replace(self, height_mm=self.legend_height_mm, stroke_mm=max(self.stroke_mm * k, least_mm))
 
     @property
     def braille(self) -> bool:
@@ -63,6 +74,14 @@ class LetterSpec:
 
     def block_height_mm(self, lines: int) -> float:
         return (lines - 1) * self.line_spacing_mm + self.height_mm if lines else 0.0
+
+
+class CloseWords(LetterSpec):
+    """Letters with half the space between two words: a figure and its unit (40 M)."""
+
+    @property
+    def space_mm(self) -> float:
+        return super().space_mm / 2
 
 
 def _arc(cx: float, cy: float, rx: float, ry: float, start: float, end: float) -> list[tuple[float, float]]:

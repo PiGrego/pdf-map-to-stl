@@ -43,13 +43,13 @@ and a tactile legend, and checks what is still too fine. Pixels are used only to
    │  generalize.py (simplify), remove artefact slivers, open narrow passages, widen thin
    │                areas, merge walls that are too close, (round corners)
    │  model3d.py    standard point symbols, textures, Braille title, north symbols,
-   │                scale bar, position pins and their coordinates in Braille (geo.py);
+   │                scale bar, the cone of the position point (geo.py);
    │                extrude and merge
    ▼
  tactile model (mm) ──▶ model.stl (one body)
    │
    ├─ pieces.py         model_A1.stl… (a plate larger than the printer's bed, cut into pieces that fit it)
-   │                    (tabs like swallows' tails hold them; or butterfly keys in chiavette.stl / keys.stl)
+   │                    (tabs like swallows' tails, or of a puzzle, hold them)
    ├─ parts.py          parts/*.stl    (one STL per layer, aligned, non-overlapping; parts/A1/… for pieces)
    ├─ legend.py         legend.stl     (tactile key: samples + Braille labels)
    ├─ tactile_check.py  can it be read by touch? thin parts, gaps, height steps…
@@ -92,7 +92,7 @@ each step to a `progress` callback, in the interface's language when the app ask
 | `config.py` | loads the config and settings files; matches a primitive to a class; writes settings_used.toml | `load_config`, `Config.classify`, `Config.shown_as`, `settings_dict` |
 | `compose.py` | visible terrain + objects | `build_map` |
 | `model3d.py` | layers in mm, textures, standard symbols, Braille title, north symbols, solid, STL | `build_layers`, `build_solid`, `write_stl` |
-| `geo.py` | position points: coordinates in any form, pins, the distance check | `parse_geo`, `pins`, `check_points` |
+| `geo.py` | the position point (one on a plate): coordinates in any form, its cone | `parse_geo`, `pin` |
 | `relief.py` | slopes (optional): bands between contour lines and their levels; the smooth surface through them | `find_relief`, `smooth_surface` |
 | `size.py` | suggested print size from the map's details and scale | `suggest_size` |
 | `generalize.py` | tactile simplification and optional smoothing of the layers | `generalize` |
@@ -100,7 +100,7 @@ each step to a `progress` callback, in the interface's language when the app ask
 | `letters.py` | text → raised capitals in mm, drawn as strokes (no font needed) | `shape`, `width_mm`, `wrap` |
 | `legend.py` | the tactile legend plate and its text | `build_legend`, `classes_in_map` |
 | `parts.py` | one STL per layer for slicers, with a README | `build_parts`, `write_parts` |
-| `pieces.py` | a plate larger than the printer's bed, cut into equal pieces that fit it, named A1, A2…, cuts kept off the Braille; tabs like swallows' tails that go into the next piece (or butterfly keys printed apart, with pockets underneath) | `plan`, `piece_outline`, `cut`, `label`, `carve`, `keys_solid` |
+| `pieces.py` | a plate larger than the printer's bed, cut into equal pieces that fit it, named A1, A2…, cuts kept off the Braille; tabs like swallows' tails that go into the next piece | `plan`, `piece_outline`, `cut`, `label` |
 | `tactile_check.py` | readability-by-touch checks | `check_model` |
 | `describe.py` | the reader's description and the operator's build notes | `describe`, `reader_text`, `notes_text`, `automatic_changes` |
 | `validate.py` | pixel check against the PDF | `validate` |
@@ -110,7 +110,7 @@ each step to a `progress` callback, in the interface's language when the app ask
 | `pick.py` + `pick_template.html` | interactive area picker: rectangle, polygon or fixed-size plate | `write_picker`, `picker_data`, `picker_html` |
 | `unknown.py` | the symbols to ask about in page 2 (unrecognised, guessed, told), each with a picture from the map | `unknown_symbols`, `class_options` |
 | `app.py` | the program in the browser: a local server for the two pages, builds with progress, update, test tile, export, what each map remembers | `run_app`, `make_server`, `build_options` |
-| `allsettings.py` + `allsettings_template.html` + `locales/settings/*.toml` | the window "All settings": every setting with its starting value and what it does (one text per key and language), saved key by key | `page_data`, `apply_changes`, `merge_settings` |
+| `allsettings.py` + `allsettings_template.html` + `locales/settings/*.toml` | the window "All settings": the most used settings or all of them, a short title beside each and what it does on hover (one title and text per key and language), saved key by key | `page_data`, `apply_changes`, `merge_settings` |
 
 ## Key decisions
 
@@ -240,9 +240,11 @@ textures and shapes on a 3D view (or in a plain form) and saves `settings.toml`;
   `[texture.*]`; Braille size in `[braille]`; switches in `[features]`; outline drawing
   in `[smoothing]`; generalisation steps in `[generalize]`; check thresholds in
   `[tactile]`; top skin of parts and legend height in `[output]`. See SETTINGS.md.
-- **A new setting:** add a field to the matching dataclass in `config.py` (unknown keys
+- **A new setting:** only for a choice someone would make: a measure that follows from another is a property of
+  the same dataclass (14 December 2026). Add a field to the matching dataclass in `config.py` (unknown keys
   are rejected, so the TOML cannot use it before), use it, add it to `default.toml` and
-  to SETTINGS.md. `settings_dict` writes it to settings_used.toml by itself.
+  to SETTINGS.md, with a title and a text in `locales/settings/`, and to `allsettings.BASIC` if it is one of the most
+  used. `settings_dict` writes it to settings_used.toml by itself. A setting that goes is named in `config.RETIRED`.
 - **Change how the solid is built:** `model3d.build_solid`.
 - **Change the check:** `validate.py`. Keep `tests/test_sample_pipeline.py` passing: it
   checks the STL is watertight, the agreement is at least 99.5 %, and two runs give

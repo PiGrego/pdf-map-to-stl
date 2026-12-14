@@ -17,7 +17,7 @@ from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.describe import _hold_lines, notes_text, position_lines, short_text
 from pdf_map_to_stl.geo import GeoPoint
 from pdf_map_to_stl.model3d import TactileModel, box_corner, build_layers, info_box, margins
-from pdf_map_to_stl.pieces import key_shape, plan, plan_for
+from pdf_map_to_stl.pieces import plan, plan_for
 from pdf_map_to_stl.pipeline import BuildOptions, plate_window
 from pdf_map_to_stl.relief import Relief
 from pdf_map_to_stl.scene import PT_TO_MM, Primitive, Scene
@@ -113,18 +113,16 @@ def test_strips_as_before_where_asked(boxed):
                    for lyr in t.layers if lyr.role in INFO_ROLES)
 
 
-def test_cuts_and_keys_keep_off_the_box():
-    cfg = _cfg("size.bed_mm=180", "pieces.joint=keys")
+def test_cuts_and_tabs_keep_off_the_box():
+    cfg = _cfg("size.bed_mm=180")
     whole = [box(0, 150, 160, 200)]
     p = plan(300, 200, cfg, whole=whole)  # 2 x 2 pieces of at most 170: the cut at 150 would cross the box
     assert p.xs[1] == pytest.approx(160) and p.moved and not p.crossing
-    assert p.keys and not any(whole[0].intersects(key_shape(cfg, k.x, k.y, k.axis)) for k in p.keys)
+    assert p.joints and not any(whole[0].intersects(j.hole) for j in p.joints)
     t = TactileModel(300, 200, 1.8, 1.0, [], box(0, 0, 300, 200), (0, 0, 300, 200),
                      info_box={"corner": "top_left", "x_mm": 0, "y_mm": 150, "w_mm": 160, "h_mm": 50})
     assert plan_for(t, cfg).xs[1] == pytest.approx(160)
     assert plan(300, 200, cfg).xs[1] == 150  # without a box, where it was
-    tabs = plan(300, 200, _cfg("size.bed_mm=180"), whole=whole)
-    assert tabs.joints and not any(whole[0].intersects(j.hole) for j in tabs.joints)
 
 
 def test_the_reader_is_told_where_the_box_is_and_what_is_in_it(boxed, monkeypatch):
@@ -145,7 +143,7 @@ def test_the_reader_is_told_where_the_box_is_and_what_is_in_it(boxed, monkeypatc
     assert "Tienila con il riquadro della stella in alto a sinistra: la punta in alto della stella indica il nord." in short
     assert "Il cono è il posto che apre il QR code, a sinistra del simbolo del nord." in short and "Le sue coordinate: 44," in short and "In basso" not in short
     monkeypatch.setattr(describe, "summary_lines", lambda check: [])  # the tactile check is not what is tried here
-    notes = notes_text(t, cfg, {"total_height_mm": 3.6, "ok": True}, "piazza.pdf", [], None, [], [])
+    notes = notes_text(t, cfg, {"total_height_mm": 3.6, "ok": True}, "piazza.pdf", [], None, [])
     b = t.info_box
     assert f"Il riquadro delle informazioni è di {b['w_mm']:.0f} per {b['h_mm']:.0f} mm, nell'angolo in alto a sinistra (info.layout)" in notes
     i18n.set_language("en")
@@ -174,7 +172,7 @@ def test_a_fixed_plate_with_a_box_shows_the_map_on_all_of_it():
 
 
 def test_the_settings_are_checked():
-    for bad in ('info.layout="corner"', 'info.corner="middle"', "info.box_from_mm=-1", "info.box_title_lines=0"):
+    for bad in ('info.layout="corner"', 'info.corner="middle"', "info.box_from_mm=-1"):
         with pytest.raises(ValueError, match="info"):
             _cfg(bad)
 

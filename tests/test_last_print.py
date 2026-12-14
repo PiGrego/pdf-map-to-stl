@@ -133,21 +133,23 @@ def test_a_model_with_too_many_triangles_gets_a_coarser_definition():
 
 
 @pytest.mark.slow
-def test_and_if_even_the_coarsest_is_too_many_it_is_cut_in_two(tmp_path):
+def test_and_if_even_the_coarsest_is_too_many_it_is_cut_in_as_many_as_it_takes(tmp_path):
     t = _meadow()
     cfg = load_config(overrides=("output.max_triangles=1000",))
     r = write_model(t, tmp_path, "model", cfg)
-    assert r["files"] == ["model_1.stl", "model_2.stl"] and not (tmp_path / "model.stl").exists()
-    assert r["open_edges"] == 0 and all(h["open_edges"] == 0 and h["genus"] == 0 for h in r["halves"])
-    left, right = (h["bounds_mm"] for h in r["halves"])
-    assert left[3] == pytest.approx(right[0], abs=0.01) and left[0] == pytest.approx(0) and right[3] == pytest.approx(100)
+    n = len(r["files"])
+    assert n > 2 and r["files"] == [f"model_{i}.stl" for i in range(1, n + 1)] and not (tmp_path / "model.stl").exists()
+    assert r["open_edges"] == 0 and all(h["open_edges"] == 0 and h["genus"] == 0 for h in r["split"])
+    sizes = [(b[3] - b[0], b[4] - b[1]) for b in (h["bounds_mm"] for h in r["split"])]
+    assert sum(w * d for w, d in sizes) == pytest.approx(100 * t.height_mm, rel=1e-3)  # together, the whole plate
+    assert all(h["triangles"] <= 1000 or max(w, d) < 40 for h, (w, d) in zip(r["split"], sizes, strict=True))  # none under 20 mm
     whole = write_model(t, tmp_path, "model", load_config(overrides=("output.split_over_max=false", "output.max_triangles=1000")))
     assert whole["files"] == ["model.stl"] and not (tmp_path / "model_1.stl").exists()
-    # build_notes.txt says why there are two files, which half is which, and that they are not tiles (6 December 2026)
+    # build_notes.txt says why there are more files, and that they are not tiles (6 December 2026)
     i18n.set_language("it")
-    halves = model_file_line(r)
-    assert halves.startswith("model_1.stl e model_2.stl:") and "a sinistra la prima, a destra la seconda" in halves
-    assert f"ha {i18n.whole(r['triangles'])} triangoli, più dei 1.000 di un file" in halves and "--region" in halves
+    line = model_file_line(r)
+    assert line.startswith(f"model_1.stl … model_{n}.stl:") and f"divisa in {n} file" in line and "Non sono pezzi da stampare separati" in line
+    assert f"ha {i18n.whole(r['definition']['triangles'])} triangoli, più dei 1.000 di un file" in line
     assert "semplificata" in model_file_line(whole) and model_file_line(write_model(t, tmp_path, "model", load_config(
         overrides=("output.max_triangles=0",)))) == i18n.t("pipeline.file_model")
     assert i18n.whole(1293458) == "1.293.458"

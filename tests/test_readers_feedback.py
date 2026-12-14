@@ -159,7 +159,7 @@ def test_obstacles_have_crossed_ridges_one_line_wide_and_a_node_where_they_cross
     plain = texture_geometry(area, replace(tex, node_mm=0.0), (0.0, 0.0), 0.0, to_edge=True, min_mm=0.45)
     assert plain.buffer(-0.35).is_empty
     plants = cfg.texture("forbidden_plants")
-    assert (plants.size_mm, plants.edge, plants.node_mm) == (1.6, "round", 0.0)  # what grows: wider and round
+    assert (plants.size_mm, plants.edge, plants.saddle_mm) == (2.2, "dome", 0.6)  # what grows: soft humps, joined (14 December)
 
 
 def test_portici_have_ridges_0_6_wide_0_6_apart_and_0_6_high():
@@ -211,7 +211,7 @@ def test_north_is_a_compass_rose_hollowed_like_the_bronze_one_with_an_n_on_its_t
     star, hollows = _layer(t, "north", "north"), _layer(t, "north hollows", "groove")
     x0, y0, x1, y1 = star.geom.bounds
     assert x1 - x0 == pytest.approx(cfg.features.rose_mm, abs=0.1) and y1 - y0 == pytest.approx(cfg.features.rose_mm, abs=0.1)
-    assert star.height_mm == cfg.north_height_mm and hollows.z0_mm == cfg.features.rose_low_mm < star.height_mm  # one height, with a floor
+    assert star.height_mm == cfg.north_height_mm and hollows.z0_mm == cfg.rose_low_mm < star.height_mm  # one height, with a floor
     assert len(list(polygons(hollows.geom))) == 8  # half of each point
     assert hollows.geom.buffer(cfg.printer.min_ridge_mm).within(star.geom)  # a rim all round them
     solid = build_solid(t)
@@ -225,7 +225,7 @@ def test_north_is_a_compass_rose_hollowed_like_the_bronze_one_with_an_n_on_its_t
 def test_the_rose_can_be_in_two_steps_as_before():
     t, cfg = _plate([_fill(1, OPEN, box(10, 10, 90, 90))], "features.rose_style=steps")
     low, light = _layer(t, "north low", "north"), _layer(t, "north", "north")
-    assert low.height_mm == cfg.features.rose_low_mm < light.height_mm == cfg.north_height_mm
+    assert low.height_mm == cfg.rose_low_mm < light.height_mm == cfg.north_height_mm
     assert 0.3 * low.geom.area < light.geom.area < 0.7 * low.geom.area and light.geom.within(low.geom.buffer(0.01))
     _, halves, _ = north_rose(0, 0)
     assert len(list(polygons(halves))) == 8  # one light half in each point

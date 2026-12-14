@@ -5,8 +5,13 @@ with its starting value and what it does, to change any of them for one map and 
   profile of the simple plate) and from ``config.settings_dict`` (also what a section has without
   writing it), so a setting added there shows up here by itself: a yes/no switch, a number, a short
   list (``choices``) or a text.
-* **What it does**: ``locales/settings/<language>.toml``, one text per key, the same for every class
-  and every texture (``help_key``); tests check every language has one for every key.
+* **What it does**: ``locales/settings/<language>.toml``, for each key a short title, always shown, and an
+  explanation, shown when the pointer or the focus is on it, as in slicers (14 December 2026: "comparire solo
+  quando si fa hoovering sopra la voce ... accanto al nome del setting ... solo un breve titolo"); the same for every
+  class and every texture (``help_key``), and the names of the choices of a list (``option_name``). Tests check
+  every language has them for every key.
+* **Basic or advanced** (``BASIC``, "uno switch ... come negli slicer"): the window shows the most used settings, or
+  all of them; the app remembers which. The search always looks in all.
 * **Not here**: the ``[[symbol]]`` rules and ``recognition.known`` (lists of their own: "Symbols" in
   page 2 tells them). Settings page 1 chooses at each build (``PAGE_ONE``) and settings of the whole
   app (``WHOLE_APP``, read when it starts) are shown, but cannot be changed here.
@@ -46,11 +51,11 @@ from .config import (
     PIN_SHAPES,
     PROFILES,
     QR_PLACES,
-    RELIEF_LOWS,
     RELIEF_SHAPES,
     ROLES,
     ROSE_POINTS,
     ROSE_STYLES,
+    SETTINGS_LEVELS,
     SHAPES,
     START_PRESETS,
     START_SHAPES,
@@ -64,6 +69,7 @@ from .config import (
     resolve_settings,
     settings_dict,
     to_toml,
+    without_retired,
 )
 from .letters import SHOW as LETTERS_SHOW
 from .letters import STYLES as LETTER_STYLES
@@ -86,17 +92,36 @@ CLASS_ORDER = ("enabled", "role", "height_mm", "texture", "border_mm", "edge_mm"
                "merge_into", "same_as", "legend_as", "group", "choices", "label", "colour")
 FIXED_CHOICES = {
     "smoothing.line_join": JOINS, "smoothing.line_cap": CAPS, "generalize.narrow_texture": NARROW_TEXTURE,
-    "generalize.blend_frame": BLEND_FRAMES, "relief.low": RELIEF_LOWS, "relief.shape": RELIEF_SHAPES,
+    "generalize.blend_frame": BLEND_FRAMES, "relief.shape": RELIEF_SHAPES,
     "features.north_style": NORTH_STYLES, "features.rose_points": ROSE_POINTS, "features.rose_style": ROSE_STYLES,
     "features.map_edge": MAP_EDGES,
     "pieces.joint": JOINTS, "info.layout": INFO_LAYOUTS, "info.corner": CORNERS,
     "position.auto": AUTO_POINTS, "position.qr_place": QR_PLACES,
     "position.pin_shape": PIN_SHAPES, "description.style": DESCRIPTION_STYLES, "app.start_shape": START_SHAPES,
-    "app.start_preset": START_PRESETS, "braille.dot_shape": DOT_SHAPES, "letters.show": LETTERS_SHOW,
+    "app.start_preset": START_PRESETS, "app.settings_level": SETTINGS_LEVELS, "braille.dot_shape": DOT_SHAPES, "letters.show": LETTERS_SHOW,
     "letters.style": LETTER_STYLES, "letters.legend_layout": LEGEND_LAYOUTS,
     "class.*.role": ROLES, "class.*.shape": ("as_drawn", *SHAPES), "class.*.profile": PROFILES, "class.*.feel": FEELS,
     "class.*.group": ("", *CLASS_GROUPS), "texture.*.kind": TEXTURE_KINDS, "texture.*.edge": EDGES,
 }
+
+# Lists of layers or textures: chosen among the names there are, not typed.
+LISTS_OF_CLASSES = ("generalize.blend_classes", "generalize.no_texture_on_lines", "generalize.join_small_classes", "relief.classes",
+                    "recognition.fill_rings", "recognition.stairs_from", "recognition.cliff_tags_from")
+# What the window shows at "Basic": what changes the plate most, and can be changed here (by help_key).
+BASIC = {
+    "output.base_mm", "output.title_scale", "output.window_edge_height_mm", "output.max_triangles", "output.split_over_max",
+    "pieces.enabled", "pieces.joint", "pieces.joints_per_cut", "pieces.joint_mm", "pieces.joint_gap_mm", "pieces.label",
+    "info.layout", "info.corner", "print.nozzle_mm", "print.layer_mm", "print.edge_layers",
+    "letters.height_mm", "letters.relief_mm", "letters.gap_mm", "letters.scale", "letters.legend_layout",
+    "features.textures", "features.standard_symbols", "features.north_style", "features.rose_mm", "features.map_edge",
+    "relief.max_height_mm", "relief.shape", "position.pin_mm", "position.pin_height_mm", "position.coordinates",
+    "position.qr_place", "position.qr_module_mm", "description.style", "description.overview",
+    "generalize.join_small_mm", "generalize.trees_in_forest", "generalize.blend_classes",
+    "tactile.min_feature_mm", "tactile.min_gap_mm",
+    "class.enabled", "class.height_mm", "class.texture", "class.border_mm", "class.shape", "class.profile", "class.size_mm", "class.label",
+    "texture.kind", "texture.pitch_mm", "texture.size_mm", "texture.height_mm", "texture.edge",
+}
+UNITS = (("_mm2", "mm²"), ("_mm", "mm"), ("_deg", "°"), ("_nozzles", "unit_nozzles"), ("edge_layers", "unit_layers"))
 
 
 # ---------------------------------------------------------------- the settings and their starting values
@@ -150,7 +175,7 @@ def _class_values(tc: TactileClass) -> dict:
 
 def starting_values(preset: str) -> tuple[dict, Config]:
     """Every setting of the plate (``"simple"`` or ``"detailed"``) and its starting value, by its
-    dotted key (``pieces.key_gap_mm``), as the file writes it; and the config they make."""
+    dotted key (``pieces.joint_gap_mm``), as the file writes it; and the config they make."""
     raw = _raw(preset)
     cfg = from_dict(raw)
     full = settings_dict(cfg)
@@ -179,6 +204,10 @@ def fixed_by(key: str) -> str | None:
 def choices(key: str, cfg: Config) -> list | None:
     """The few values a setting takes, or None for any value of its kind."""
     parts = key.split(".")
+    if key in LISTS_OF_CLASSES:
+        return [n for n in cfg.classes if n != NOT_SHOWN]
+    if parts[0] == "class" and parts[2:] == ["choices"]:
+        return ["none", *cfg.textures]
     if parts[0] in ("class", "texture") and len(parts) == 3:
         if f"{parts[0]}.*.{parts[2]}" in FIXED_CHOICES:
             return list(FIXED_CHOICES[f"{parts[0]}.*.{parts[2]}"])
@@ -196,14 +225,15 @@ def choices(key: str, cfg: Config) -> list | None:
     if key == "recognition.stairs_ground":
         return ["", *(n for n, c in cfg.classes.items() if c.role == "terrain")]
     if key == "recognition.fill_rings_symbol":
-        return ["", *(n for n, c in cfg.classes.items() if c.role == "object" and c.feel == "basin")]
+        return ["", *(n for n, c in cfg.classes.items() if c.role == "object" and c.shape)]
     return list(FIXED_CHOICES[key]) if key in FIXED_CHOICES else None
 
 
 def kind_of(key: str, value, options: list | None) -> str:
-    """How a setting is typed: "choice", "auto" (a number or "auto"), "bool", "number", "list" or "text"."""
+    """How a setting is typed: "choice", "many" (some of the names there are), "auto" (a number or "auto"), "bool",
+    "number", "list" or "text"."""
     if options is not None:
-        return "choice"
+        return "many" if isinstance(value, list) else "choice"
     if key in AUTO:
         return "auto"
     if isinstance(value, bool):
@@ -225,15 +255,56 @@ def help_key(key: str) -> str:
 
 
 @cache
-def explanations(code: str) -> dict[str, str]:
-    """What each setting does, in a language (``locales/settings/<code>.toml``), by ``help_key``."""
+def explanations(code: str) -> dict:
+    """``locales/settings/<code>.toml``, flat: each setting's ``[title, explanation]`` by ``help_key``, the names of the
+    sections (``sections.NAME``) and of the choices (``options.SECTION.KEY.VALUE``)."""
     path = resources.files(__package__).joinpath("locales", "settings", f"{code}.toml")
     return flat(tomllib.loads(path.read_text(encoding="utf-8")))
 
 
-def explain(key: str, code: str) -> str:
+def _told(key: str, code: str, which: int) -> str:
     k = help_key(key)
-    return explanations(code).get(k) or explanations(i18n.FALLBACK).get(k, "")
+    return (explanations(code).get(k) or explanations(i18n.FALLBACK).get(k) or ("", ""))[which]
+
+
+def title_of(key: str, code: str) -> str:
+    """What a setting is, in a few words: always shown beside its name."""
+    return _told(key, code, 0)
+
+
+def explain(key: str, code: str) -> str:
+    """What a setting does and what its values mean: shown when the pointer or the focus is on it."""
+    return _told(key, code, 1)
+
+
+def option_name(key: str, value, cfg: Config, code: str) -> str:
+    """A choice of a setting's list, in words; "" where the value says it all (a number, a name)."""
+    if not isinstance(value, str):
+        return ""
+    name = f"options.{help_key(key)}.{value}"
+    told = explanations(code).get(name) or explanations(i18n.FALLBACK).get(name)
+    if told or not value:
+        return told or ""
+    if value in cfg.classes and (key in LISTS_OF_CLASSES or key.startswith(("class.", "recognition."))) and not key.endswith((".texture", ".choices")):
+        return _class_title(cfg.classes[value], code)
+    if value == "none":
+        return _told_texture("none", code)
+    return _told_texture(value, code) if value in cfg.textures else ""
+
+
+def _told_texture(name: str, code: str) -> str:
+    if name == "none":
+        return explanations(code).get("options.class.texture.none", "")
+    said = i18n.catalogue(code).get(f"tuner.tex_name_{name}")
+    return f"{said} ({name})" if said else ""
+
+
+def unit_of(key: str, code: str) -> str:
+    """The unit of a setting's number, from its name: written beside the field."""
+    for end, unit in UNITS:
+        if key.endswith(end):
+            return _texts(code)[unit] if unit.startswith("unit_") else unit
+    return ""
 
 
 # ---------------------------------------------------------------- the page
@@ -253,14 +324,15 @@ def _class_title(tc: TactileClass, code: str) -> str:
     return f"{label} ({tc.name})" if label and label != tc.name else tc.name
 
 
-def page_data(code: str, preset: str, saved: str, page_one: dict | None = None) -> dict:
-    """What the window shows, in the language ``code``: the groups of settings, each with its
+def page_data(code: str, preset: str, saved: str, page_one: dict | None = None, level: str = "basic") -> dict:
+    """What the window shows, in the language ``code``: the groups of settings, each with its short title, its
     starting value, its value for this map and plate (``saved``: their settings text; ``page_one``:
-    what page 1 chose for the plate built, key -> value), its kind, its choices and what it does."""
+    what page 1 chose for the plate built, key -> value), its kind, its choices by name, and what it does.
+    ``level``: "basic" or "advanced", what is shown first."""
     start, cfg = starting_values(preset)
     now = dict(start)
     if saved.strip():
-        now.update({k: v for k, v in flat(tomllib.loads(saved)).items() if not left_out(k)})
+        now.update({k: v for k, v in flat(_parse(saved)).items() if not left_out(k)})
     now.update({k: v for k, v in (page_one or {}).items() if k in PAGE_ONE})
     tuner, texts = i18n.catalogue(code), _texts(code)
     groups: dict[str, dict] = {}
@@ -271,14 +343,18 @@ def page_data(code: str, preset: str, saved: str, page_one: dict | None = None) 
         options = choices(key, cfg)
         default = start.get(key)
         if options is not None:
-            options = [*options, *(v for v in (default, value) if v is not None and v not in options)]
+            there = [v for x in (default, value) if x is not None for v in (x if isinstance(x, list) else [x])]
+            options = [*options, *(v for i, v in enumerate(there) if v not in options and v not in there[:i])]
         fixed = fixed_by(key)
         if fixed == "page1":
             fixed = texts["fixed_page1"].format(field=_page_one_field(PAGE_ONE[key], code))
         elif fixed == "app":
             fixed = texts["fixed_app"]
         entry = {"key": key, "kind": kind_of(key, default if default is not None else value, options),
-                 "start": default, "value": value, "choices": options, "help": explain(key, code), "fixed": fixed}
+                 "start": default, "value": value, "choices": options, "help": explain(key, code), "fixed": fixed,
+                 "title": title_of(key, code), "unit": unit_of(key, code), "basic": help_key(key) in BASIC and not fixed}
+        if options is not None:
+            entry["names"] = [option_name(key, v, cfg, code) for v in options]
         section = parts[0]
         group = groups.setdefault(section, {"id": section, "settings": [], "groups": {},
                                             "title": explanations(code).get(f"sections.{section}")
@@ -300,7 +376,7 @@ def page_data(code: str, preset: str, saved: str, page_one: dict | None = None) 
                                                 if e["name"].split(".")[0] in CLASS_ORDER else len(CLASS_ORDER)))
         group["groups"] = list(group["groups"].values())
     order = [s for s in ORDER if s in groups] + [s for s in groups if s not in ORDER]
-    return {"lang": code, "preset": preset, "text": texts, "groups": [groups[s] for s in order]}
+    return {"lang": code, "preset": preset, "level": level, "text": texts, "groups": [groups[s] for s in order]}
 
 
 def page_html(data: dict) -> str:
@@ -310,7 +386,8 @@ def page_html(data: dict) -> str:
 
 # ---------------------------------------------------------------- saving, key by key
 def _parse(text: str) -> dict:
-    return tomllib.loads(text) if text and text.strip() else {}
+    """Saved settings, without those of earlier versions that are gone."""
+    return without_retired(tomllib.loads(text)) if text and text.strip() else {}
 
 
 def _pruned(data: dict) -> dict:

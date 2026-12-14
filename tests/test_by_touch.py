@@ -31,7 +31,7 @@ from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import load_scene
 
 WINDOW = (78.029, 197.463, 112.029, 219.463)
-HERE, THERE = GeoPoint(98.52, 207.5, 44.53307, 11.3491), GeoPoint(90.0, 208.0, 44.533, 11.348)
+HERE = GeoPoint(98.52, 207.5, 44.53307, 11.3491)
 
 
 def plate(*overrides, geo=(HERE,), settings=("simple",), title="navile"):
@@ -71,21 +71,19 @@ def test_nothing_is_close_to_it():
     cone = next(lyr for lyr in t.layers if lyr.role == "pin")
     around = cone.geom.centroid.buffer(5.99)
     assert all(lyr.geom.intersection(around).area < 1e-6 for lyr in t.layers if lyr.role == "texture")
-    near, _ = plate("position.clear_mm=0", geo=(inside_green,))
+    near, _ = plate("position.pin_mm=3", geo=(inside_green,))  # the room round it follows from its foot: half of it
     ring = cone.geom.centroid.buffer(5.9).difference(cone.geom.centroid.buffer(3.1))
     assert any(lyr.geom.intersection(ring).area > 1 for lyr in near.layers if lyr.role == "texture")
 
 
 @pytest.mark.slow
-def test_it_can_be_a_pin_and_the_second_point_is_two_pins():
-    t, _ = plate("position.pin_shape=pin", geo=(HERE, THERE))
-    first, second = [lyr for lyr in t.layers if lyr.role == "pin"]
-    assert first.profile == "flat" and len(list(polygons(second.geom))) == 2
-    assert second.height_mm == 2.4 and {p["shape"] for p in t.positions} == {"pin"}
-    parts = [p.name for p in build_parts(t) if p.kind == "pin"]
-    assert parts == ["position", "position_2"]
+def test_it_can_be_a_pin_with_straight_sides():
+    t, _ = plate("position.pin_shape=pin")
+    (first,) = [lyr for lyr in t.layers if lyr.role == "pin"]  # one point a plate (14 December 2026)
+    assert first.profile == "flat" and [p["shape"] for p in t.positions] == ["pin"]
+    assert [p.name for p in build_parts(t) if p.kind == "pin"] == ["position"]
     text = short_text(t, load_config(settings=("simple",), overrides=("position.pin_shape=pin",)))
-    assert "Il perno è il posto che apre il QR code, a sinistra del simbolo del nord." in text and "I due perni vicini sono il secondo punto." in text
+    assert "Il perno è il posto che apre il QR code, a sinistra del simbolo del nord." in text and "secondo punto" not in text
 
 
 @pytest.mark.slow
@@ -288,7 +286,7 @@ def test_what_is_high_is_no_way_through(simple):
 
 
 @pytest.mark.parametrize("setting, match", [
-    ("position.pin_shape=star", "pin_shape"), ("position.pin_mm=0", "pins"), ("position.pin_top_mm=7", "pin_top_mm"),
+    ("position.pin_shape=star", "pin_shape"), ("position.pin_mm=0", "the cone"), ("position.pin_top_mm=7", "pin_height_mm"),
     ("position.clear_mm=-1", "clear_mm"), ("features.north_style=star", "north_style")])
 def test_the_settings_are_checked(setting, match):
     with pytest.raises(ValueError, match=match):

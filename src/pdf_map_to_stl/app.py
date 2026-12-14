@@ -41,20 +41,20 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import pymupdf
 
 from . import allsettings, i18n
-from .config import AppRules, load_config, parse_override
+from .config import SETTINGS_LEVELS, AppRules, load_config, parse_override
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
-from .pipeline import CROP_FILES, KEY_FILES, BuildOptions, build
+from .pipeline import CROP_FILES, BuildOptions, build
 
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
 # What Export puts at the top of the chosen folder; everything else goes in "details".
-EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt", *CROP_FILES, *KEY_FILES)
+EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt", *CROP_FILES)
 
 
 def export_top(name: str) -> bool:
-    """A file Export puts at the top: the plate, its halves or its pieces (model_1.stl,
-    model_A1.stl...) and the keys that join them, the legend, the description and the picture of
+    """A file Export puts at the top: the plate, or its files where it is in more than one (model_1.stl,
+    model_A1.stl...), the legend, the description and the picture of
     the chosen part of the map."""
     return name in EXPORT_TOP or bool(re.fullmatch(r"(model|legend)_\w+\.stl", name))
 
@@ -85,7 +85,7 @@ class AppState:
         self.root = (root or Path.cwd()).resolve()
         self.token = secrets.token_urlsafe(18)
         cfg = load_config()
-        self.north_deg, self.blank_share, self.start_writing = cfg.position.north_deg, cfg.position.blank_share, cfg.letters.show
+        self.blank_share, self.start_writing = cfg.position.blank_share, cfg.letters.show
         self.jobs: dict[str, Job] = {}
         self.running: Job | None = None
         self.lock = threading.Lock()
@@ -101,6 +101,11 @@ class AppState:
             if code in i18n.languages():
                 return code
         return i18n.DEFAULT
+
+    def ui_level(self) -> str:
+        """The settings "All settings" shows, "basic" or "advanced": the ones chosen last there, else ``app.settings_level``."""
+        level = self.memory("__app__").get("ui_level")
+        return level if level in SETTINGS_LEVELS else self.rules.settings_level
 
     def t(self, key: str, **values) -> str:
         """A message in the interface's language (a build changes the current language to the plate's)."""
@@ -318,6 +323,8 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
             overrides.append(f"{setting}=false")
     if not details.get("point", True):  # no cone, coordinates and QR code at the middle of the plate by themselves
         overrides.append("position.auto=none")
+    elif details.get("point_middle"):  # asked on the page where the settings say none
+        overrides.append("position.auto=middle")
     if o.get("slopes"):
         overrides.append("relief.enabled=true")
         if o.get("slope_step"):  # the height between one contour line and the next, typed on the page
@@ -340,10 +347,20 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
         validate=validate,
         settings=settings,
         overrides=tuple(overrides),
-        geo=tuple(GeoPoint(float(g["x"]), float(g["y"]), float(g["lat"]), float(g["lon"])) for g in o.get("geo", [])),
+        geo=point_of(o.get("geo") if details.get("point", True) else None),
         plate_mm=plate,
         map_centre=tuple(float(v) for v in o["map_centre"]) if o.get("map_centre") else None,
     )
+
+
+def point_of(asked: list | None) -> tuple[GeoPoint, ...]:
+    """The point chosen on page 1: one (an older page 1 remembered two: the first), with its coordinates if they were typed."""
+    if not asked:
+        return ()
+    g = asked[0]
+    if g.get("lat") is None or g.get("lon") is None:
+        return (GeoPoint(float(g["x"]), float(g["y"])),)
+    return (GeoPoint(float(g["x"]), float(g["y"]), float(g["lat"]), float(g["lon"])),)
 
 
 def ask_folder(title: str) -> str | None:
@@ -432,7 +449,7 @@ class Handler(BaseHTTPRequestHandler):
                 ui = st.ui_lang()
                 page = {**st.pages[map_id], "lang": ui, "plate_lang": st.lang, "text": st.texts("pick", ui)}
                 app = {"token": st.token, "maps": st.maps(), "map": map_id, "ui": st.switch(ui),
-                       "memory": st.memory(map_id).get("state"), "north_deg": st.north_deg,
+                       "memory": st.memory(map_id).get("state"),
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
                        "start_preset": st.rules.start_preset, "start_writing": st.start_writing,
                        "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"),
@@ -448,7 +465,7 @@ class Handler(BaseHTTPRequestHandler):
                     st.map_path(map_id)
                     preset, chosen = preset_of({"preset": (q.get("preset") or [""])[0]}), None
                 ui = st.ui_lang()
-                data = allsettings.page_data(ui, preset, st.saved_settings(map_id, preset), chosen)
+                data = allsettings.page_data(ui, preset, st.saved_settings(map_id, preset), chosen, st.ui_level())
                 data.update(token=st.token, job=jid or None, map=map_id, name=name_parts(Path(map_id).stem)[0], ui=st.switch(ui))
                 self._html(allsettings.page_html(data))
             elif url.path == "/tavoletta":
@@ -521,6 +538,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(st.t("app.bad_request"))
                 st.remember("__app__", ui_lang=data["lang"])
                 self._json({"lang": data["lang"]})
+                return
+            elif url.path == "/api/ui_level":  # "Basic" or "Advanced" in "All settings": for the whole app
+                if data.get("level") not in SETTINGS_LEVELS:
+                    raise ValueError(st.t("app.bad_request"))
+                st.remember("__app__", ui_level=data["level"])
+                self._json({"level": data["level"]})
                 return
             elif url.path == "/api/export":
                 job = st.job(data["job"])

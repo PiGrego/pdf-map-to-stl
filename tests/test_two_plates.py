@@ -149,7 +149,7 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
         "Una linea in rilievo segna dove finisce la mappa.", "",
         "Piatto: strada.", "Piatto, a righe lungo il bordo: portici.", "Basso, a puntini e cupole: bosco.",
         "Basso, a puntini: verde.", "Alto, a solco: edificio.", "Alto, a righe incrociate: ostacolo.",
-        "Alto, a righe incrociate tonde: cespugli.", "Righe basse: scale.",
+        "Alto, a gobbe morbide unite: cespugli.", "Righe basse: scale.",
         "Anello a tacche con il centro incavato: fontana.", "Cupola: albero.",
         "Dove è alto non si passa."]  # the only water is in the fountain: no line of its own (5 December 2026)
     rest = text.replace("1 centimetro sono 10 metri", "").replace("44,53307 N 11,34910 E", "")

@@ -31,7 +31,7 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | canopy | street level, ridges along the edge, 0.6 mm wide and 0.6 apart, 0.6 high: a feel more than a pattern | canopies (portici) |
 | open land | raised 0.6 mm, small close domes (1.2 mm at the foot, 0.8 on top, every 2), no border | 401, 402, 403, 412, 415 |
 | forest | the open-land domes, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); in the legend it is the tree | 405, 406, 408 |
-| impassable vegetation ("cespugli") | soft: a base 0.6 mm high with a round edge, wide rounded crossed ridges 0.6 high on it (1.6 mm every 2.8, up to 4 on wide areas) | 410 |
+| impassable vegetation ("cespugli") | soft: a base 0.6 mm high with a round edge, humps 0.6 high on it (2.2 mm wide, every 2.8, up to 3.6 on wide areas), joined by thin saddles half as high: no way through | 410 |
 | forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross | 520 out of bounds |
 | building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
@@ -77,8 +77,9 @@ Every model also has:
 - **A tactile legend** (`legend.stl`) with one sample of every symbol on the plate, and
   nothing else, each with its name in Braille (and in letters under it, beside a sample as tall as
   both). Flat symbols get a raised frame so they can be found; a low line parts two columns.
-- A **cone** and its **QR code**, which opens the place in a map app: at the point you give, or by itself at the middle of
-  the plate, when the map's file name (or you) says where its middle is. The code is left of
+- A **cone** and its **QR code**, which opens the place in a map app: at the middle of the plate, or at the point you
+  choose on the map; one on a plate. The code needs the coordinates of the middle of the map, from its file name or
+  from you; without them the cone is there alone. The code is left of
   the compass rose, or where it takes least room; its three corner squares stand higher, to know it by touch.
 - **Raised letters** for readers who do not read Braille, most blind people: the plates can be
   written in Braille, in Braille and raised capitals, or in capitals only ("Writing" in the app,
@@ -109,23 +110,22 @@ pdf-map-to-stl build MAP.pdf --set class.canopy.enabled=true  show canopy (porti
 `tuner.html` does the same with switches and a 3D view. Each build writes
 `settings_used.toml` with every value it used. All settings: [docs/SETTINGS.md](docs/SETTINGS.md).
 
-## Where the map is: position points
+## Where the map is: the position point
 
 Blind readers use the map together with a navigation app, so the plate can say where it
-is on Earth. Give one or two points of the map with their latitude and longitude:
+is on Earth. A tall cone marks one place: the middle of the plate by itself, or the one you
+choose, on the page ("Cono", "Dove scelgo io", then a click on the map) or with `--geo`:
 
 ```
-pdf-map-to-stl build MAP.pdf --crop ... --geo 80,200,44.51500,11.34000 --geo "110,220,44°30'50.8\"N,11.341889"
+pdf-map-to-stl build MAP.pdf --crop ... --geo 80,200
+pdf-map-to-stl build MAP.pdf --crop ... --geo 80,200,44.51500,11.34000
 ```
 
-`X,Y` is the place on the PDF page in mm from its top-left corner (`pick.html` gives it:
-"Add a point", click the place, type the coordinates). Coordinates can be decimal, as a
-web map copies them, or degrees, minutes and seconds. On the plate each point gets tall
-a tall cone (point 2: two pins side by side), higher than anything else, and
-its coordinates are in `description.txt` (and in Braille on the plate with `position.coordinates = true`), in decimal degrees: the form
-navigation apps accept. `description.txt` lists them for the reader; `build_notes.txt`
-gives a web-map link of each and, with two points, checks that their distance agrees
-with the map (a typing mistake shows there).
+`X,Y` is the place on the PDF page in mm from its top-left corner. Its latitude and longitude
+are worked out from those of the middle of the map and its scale, or given after it: decimal, as a
+web map copies them, or degrees, minutes and seconds. The cone is higher than anything else;
+its coordinates are in `description.txt` (and in Braille on the plate with `position.coordinates = true`), in
+decimal degrees, the form navigation apps accept, and in the QR code. `build_notes.txt` gives a web-map link.
 
 ## Slopes (experimental)
 
@@ -211,15 +211,18 @@ Double-click **`Avvia mappe tattili.cmd`** in the project folder (or run
    `dettagli` (details) folder.
 
 **Adjust** opens another window with the 3D preview and, for each layer of the plate, its
-height and its texture. Heights show at once; **Update** builds the plate again, and the first
+height and its texture (any texture of the library, the recommended ones first) or, for a tree, a fountain or a
+statue, its shape: a rounded dot (a dome), a flat one (a cylinder), ring, cross, pentagon, square, triangle, or as
+drawn on the map. Heights show at once; **Update** builds the plate again, and the first
 page then shows and saves the new one. Under **Other**: pattern and border of each layer,
 **Join to…** (a layer becomes part of another, for example walls joined to private areas), a
 test tile to try by touch. If the map has symbols the program does not know, the window shows
 each with a picture and asks what it is; the map remembers it.
 
 **All settings** (at the end of **Adjust**, and in **Other options** on the first page) opens a
-window with every setting of the program, its starting value and what it does, in Italian or in
-English: search for a word, change what you need, **Rebuild**. Changed settings are marked, each
+window with the settings of the program, in Italian or in English: **Basic**, the most used ones, or
+**Advanced**, all of them. Beside each one there is a short title; with the pointer (or the keyboard) on it, what it does
+and its starting value. Search for a word, change what you need, **Rebuild**. Changed settings are marked, each
 can be put back to its starting value, and they are kept for that map and that plate only, together
 with those of **Adjust**. **Save as a file** gives them as a `settings.toml` for the terminal way.
 
@@ -232,8 +235,8 @@ program made it. Maps from other programs may need **Adjust** the first time; wh
 missing is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), "Maps from other programs".
 
 **Other options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
-a polygon), what goes on the plate besides the map, its name on the plate, the scale, points, the
-language.
+a polygon), where the cone is, what goes on the plate besides the map, its name on the plate, the scale, the
+language. Here too the explanations open with the pointer or the keyboard on a choice.
 
 Each map remembers its area, its details and its settings (in `maps\.app\`). Keep the
 black window open while you work; close it to quit. The settings are in `[app]`
@@ -258,7 +261,7 @@ and the scale of the tactile map (1:1000 by default), then click on the map wher
 middle of the plate should go, or drag the square. The scale of the printed map, at the
 top of the panel, is filled in when the page states it as text; otherwise type it. The command gets `--plate` and `--scale`: the
 model comes out exactly that size, with the map filling it and the Braille title and
-north symbols in its margins. If the title or the coordinates of position points need
+north symbols in its margins. If the title or the coordinates of the position point need
 more room, the map gets a little less height, and the plate keeps its size.
 
 A polygon window gives a map with the shape of the polygon: the plate stays a
@@ -355,7 +358,7 @@ pdf-map-to-stl size   MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [--map-scale
 pdf-map-to-stl build  MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [--width MM]
                               [--map-scale N] [--scale N] [--plate W,H] [-c CONFIG.toml]
                               [--settings FILE_OR_PROFILE]... [--set SECTION.KEY=VALUE]...
-                              [--no-textures] [--region X0,Y0,X1,Y1] [--geo X,Y,LAT,LON]...
+                              [--no-textures] [--region X0,Y0,X1,Y1] [--geo X,Y[,LAT,LON]]
                               [--title TEXT] [--no-validate] [-o DIR]
 pdf-map-to-stl legend MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [-c CONFIG.toml]
                               [--settings FILE_OR_PROFILE]... [--set SECTION.KEY=VALUE]...
@@ -375,7 +378,7 @@ pdf-map-to-stl legend MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [-c CONFIG.t
   repeatable, applied in order. `--heights` still works for old tuner files.
 - `--set`: change one setting, e.g. `--set smoothing.line_join=mitre`; repeatable, applied last.
 - `--no-textures`: every area smooth.
-- `--geo`: a position point (up to two): `X,Y` on the page in mm, then latitude and longitude.
+- `--geo`: where the cone is: `X,Y` on the page in mm, then, if you have them, latitude and longitude. One on a plate.
 
 ## Development
 

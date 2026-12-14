@@ -20,7 +20,7 @@ from sample_map import CROP_MM, NAVILE, ROOT
 from pdf_map_to_stl.app import EXPORT_TOP, build_options, make_server
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import name_parts
-from pdf_map_to_stl.pipeline import CROP_FILES, KEY_FILES
+from pdf_map_to_stl.pipeline import CROP_FILES
 
 NAVILE_ID = "samples/Navile 1-5000 44.53571, 11.34964.pdf"
 
@@ -161,21 +161,20 @@ def test_build_update_tile_and_export(app):
     assert json.loads((state.job(tile).out / "report.json").read_text(encoding="utf-8"))["region_mm"] == [10, 10, 40, 40]
 
     # "All settings" changes a setting and builds again; "Update" in page 2 keeps it (saved key by key).
-    job4 = call("/api/settings", {"job": job2, "changes": {"pieces.key_gap_mm": 0.15}, "reset": [], "save": True,
+    job4 = call("/api/settings", {"job": job2, "changes": {"pieces.joint_gap_mm": 0.15}, "reset": [], "save": True,
                                   "build": True})["job"]
     assert _wait(call, job4)["state"] == "done"
     job5 = call("/api/rebuild", {"job": job4, "toml": toml})["job"]
     assert _wait(call, job5)["state"] == "done"
     used = (state.job(job5).out / "settings_used.toml").read_text(encoding="utf-8")
-    assert "key_gap_mm = 0.15" in used and "height_mm = 0.6" in used.split("[class.forest]")[1].split("[class.")[0]
+    assert "joint_gap_mm = 0.15" in used and "height_mm = 0.6" in used.split("[class.forest]")[1].split("[class.")[0]
 
     # Export into a folder (the page asks for it in Windows' own window).
     folder = call("/api/export", {"job": job2, "folder": str(tmp / "export")})["folder"]
     names = {p.name for p in (tmp / "export").iterdir()}
     assert len(names) == 1 and folder.endswith(next(iter(names)))
     top = {p.name for p in (tmp / "export" / next(iter(names))).iterdir()}
-    assert set(EXPORT_TOP) - set(CROP_FILES) - set(KEY_FILES) <= top and "dettagli" in top
-    assert not top & set(KEY_FILES)  # one plate, no pieces: no keys to print
+    assert set(EXPORT_TOP) - set(CROP_FILES) <= top and "dettagli" in top
     assert len(top & set(CROP_FILES)) == 1  # the picture of the chosen part of the map, named in the build's language
     assert (tmp / "export" / next(iter(names)) / "dettagli" / "build_notes.txt").exists()
 
@@ -200,20 +199,20 @@ def test_all_settings_are_saved_for_the_map_and_its_plate(app):
     call, state, _ = app
     html = call(f"/regolazioni?map={quote(NAVILE_ID)}&preset=simple")  # from page 1, before a build
     assert "/*__DATA__*/null" not in html and '"preset": "simple"' in html and '"name": "Navile"' in html
-    change = {"map": NAVILE_ID, "preset": "simple", "changes": {"pieces.key_gap_mm": 0.15}, "reset": []}
+    change = {"map": NAVILE_ID, "preset": "simple", "changes": {"pieces.joint_gap_mm": 0.15}, "reset": []}
     detailed = state.saved_settings(NAVILE_ID, "detailed")
     file = call("/api/settings", {**change, "save": False})["toml"]  # "Save as a file": only the file
-    assert "key_gap_mm = 0.15" in file and "--settings simple --settings settings.toml" in file
+    assert "joint_gap_mm = 0.15" in file and "--settings simple --settings settings.toml" in file
     assert state.saved_settings(NAVILE_ID, "simple") == ""
     assert call("/api/settings", {**change, "save": True}) == {"saved": True}
-    assert "key_gap_mm = 0.15" in state.saved_settings(NAVILE_ID, "simple")
+    assert "joint_gap_mm = 0.15" in state.saved_settings(NAVILE_ID, "simple")
     assert state.saved_settings(NAVILE_ID, "detailed") == detailed  # each plate its own
     with pytest.raises(HTTPError) as e:
-        call("/api/settings", {**change, "changes": {"pieces.key_gap_mm": 5}, "save": True})
+        call("/api/settings", {**change, "changes": {"pieces.joint_gap_mm": 5}, "save": True})
     assert e.value.code == 400 and "non vanno" in json.loads(e.value.read())["error"]
-    assert "key_gap_mm = 0.15" in state.saved_settings(NAVILE_ID, "simple")  # nothing saved
-    call("/api/settings", {**change, "changes": {}, "reset": ["pieces.key_gap_mm"], "save": True})
-    assert "key_gap_mm" not in state.saved_settings(NAVILE_ID, "simple")
+    assert "joint_gap_mm = 0.15" in state.saved_settings(NAVILE_ID, "simple")  # nothing saved
+    call("/api/settings", {**change, "changes": {}, "reset": ["pieces.joint_gap_mm"], "save": True})
+    assert "joint_gap_mm" not in state.saved_settings(NAVILE_ID, "simple")
     with pytest.raises(HTTPError) as e:
         call("/regolazioni?map=pyproject.toml")
     assert e.value.code == 404

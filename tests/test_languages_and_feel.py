@@ -107,7 +107,7 @@ def test_heights_include_the_texture_on_top():
     dots = Texture("dots", 3.0, 1.2, 0.5, name="dots")
     assert texture_levels(0.6, dots, cfg) == (0.1, 0.1, 0.6)  # open land: the dots end at 0.6 mm
     assert texture_levels(-0.6, Texture("waves", 3.0, 0.8, 0.4), cfg) == pytest.approx((-0.6, -0.6, -0.2))
-    assert texture_levels(0.0, dots, cfg) is None  # flat and textured: no room for the texture
+    assert texture_levels(0.0, dots, cfg) == (0.0, 0.0, 0.5)  # a street with a texture: it stands on the plate (14 December 2026)
     old = load_config(overrides=["output.heights_include_texture=false"])
     assert texture_levels(0.6, dots, old) == (0.6, 0.6, 1.1)
     load_config()

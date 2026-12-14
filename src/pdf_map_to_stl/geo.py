@@ -1,10 +1,10 @@
-"""Position points: where the map is on Earth, for the reader's navigation app.
+"""The position point: where the map is on Earth, for the reader's navigation app.
 
-One or two points of the map can be given with their latitude and longitude. On the
-plate each point is marked by tall pins, higher than anything else so they are easy to
-find: point 1 is one pin, point 2 two pins side by side. Their coordinates are written
-in Braille in the bottom margin, in decimal degrees ("1: 44.51234, 11.34567"), the form
-navigation apps accept (WGS 84, as GPS and web maps use).
+One point of the map, at its middle or where it is asked, is marked by a cone, higher than anything else so it is
+easy to find. Its latitude and longitude are in the QR code and in description.txt (and on the plate in Braille with
+``position.coordinates``), in decimal degrees ("44.51234, 11.34567"), the form navigation apps accept (WGS 84, as GPS
+and web maps use). Where they are not given they are worked out from the coordinate of the middle of the map; where
+that is not known either there is only the cone.
 
 Coordinates can be typed in any common form: ``44.51234``, ``44.51234 N``,
 ``N 44.51234``, ``-11.3``, ``44°30'44.4"N``, ``44 30 44.4 N``.
@@ -19,24 +19,27 @@ from functools import lru_cache
 
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import unary_union
-
-EARTH_RADIUS_M = 6_371_000.0
-MAX_POINTS = 2
 
 
 @dataclass(frozen=True)
 class GeoPoint:
     x_mm: float  # on the PDF page, from its top-left corner (like --crop)
     y_mm: float
-    lat: float  # decimal degrees, north positive
-    lon: float  # decimal degrees, east positive
+    lat: float | None = None  # decimal degrees, north positive; None = not known (a cone with no QR code)
+    lon: float | None = None  # decimal degrees, east positive
+
+    @property
+    def known(self) -> bool:
+        """Whether its coordinates are known."""
+        return self.lat is not None and self.lon is not None
 
     def text(self, decimals: int = 5) -> str:
         """The coordinates as the build's language writes them (locales: position.format),
         e.g. "44.51234, 11.34567" in English, "44,51234 N 11,34567 E" in Italian."""
         from .i18n import num, t
 
+        if not self.known:
+            return ""
         spec = f".{decimals}f"
         return t("position.format", lat=num(self.lat, spec), lon=num(self.lon, spec),
                  lat_abs=num(abs(self.lat), spec), lon_abs=num(abs(self.lon), spec),
@@ -104,11 +107,13 @@ def name_parts(stem: str) -> tuple[str, float | None, str | None]:
 
 def parse_geo(text: str) -> GeoPoint:
     """``X,Y,LAT,LON``: a point on the PDF page (mm from its top-left corner) and its
-    latitude and longitude."""
+    latitude and longitude; ``X,Y`` alone: they are worked out where the map's middle is known."""
     parts = [p for p in re.split(r"[,;]", text) if p.strip()]
-    if len(parts) != 4:
-        raise ValueError(f"a position point is X,Y,LATITUDE,LONGITUDE, got {text!r}")
+    if len(parts) not in (2, 4):
+        raise ValueError(f"the position point is X,Y,LATITUDE,LONGITUDE, or X,Y alone, got {text!r}")
     x, y = float(parts[0]), float(parts[1])
+    if len(parts) == 2:
+        return GeoPoint(x, y)
     return GeoPoint(x, y, parse_coordinate(parts[2], "lat"), parse_coordinate(parts[3], "lon"))
 
 
@@ -126,19 +131,9 @@ def on_earth(centre: tuple[float, float], dx_mm: float, dy_mm: float, map_scale:
             centre[1] + east / (METRES_PER_DEGREE * math.cos(math.radians(centre[0]))))
 
 
-def pins(index: int, x: float, y: float, diameter_mm: float) -> BaseGeometry:
-    """Point ``index`` (1 or 2) as that many round pins, centred on (x, y)."""
-    r, step = diameter_mm / 2, diameter_mm * 1.5
-    offsets = [(i - (index - 1) / 2) * step for i in range(index)]
-    return unary_union([Point(x + dx, y).buffer(r, 16) for dx in offsets])
-
-
-def ground_distance_m(a: GeoPoint, b: GeoPoint) -> float:
-    """Great-circle distance between two points (haversine)."""
-    p1, p2 = math.radians(a.lat), math.radians(b.lat)
-    dp, dl = p2 - p1, math.radians(b.lon - a.lon)
-    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
+def pin(x: float, y: float, diameter_mm: float) -> BaseGeometry:
+    """The foot of the cone, centred on (x, y)."""
+    return Point(x, y).buffer(diameter_mm / 2, 16)
 
 
 def qr_link(point: GeoPoint, template: str, decimals: int = 5) -> str:
@@ -154,23 +149,3 @@ def qr_matrix(text: str) -> list[list[int]]:
     import segno
 
     return [list(row) for row in segno.make(text, error="m", micro=False).matrix]
-
-
-def check_points(points: list[GeoPoint], map_scale: float) -> list[str]:
-    """Sentences for the description; with two points and a known map scale, a check that
-    the coordinates agree with the map (a typing mistake would show here)."""
-    if len(points) != 2 or not map_scale:
-        return []
-    a, b = points
-    on_map_m = math.hypot(a.x_mm - b.x_mm, a.y_mm - b.y_mm) / 1000 * map_scale
-    ground = ground_distance_m(a, b)
-    from .i18n import t
-
-    if ground <= 0:
-        return [t("position.same_point")]
-    diff = 100 * abs(on_map_m - ground) / ground
-    line = t("position.check", ground=f"{ground:.0f}", on_map=f"{on_map_m:.0f}", scale=f"{map_scale:g}",
-             diff=f"{diff:.0f}")
-    if diff > 5:
-        line += t("position.check_more")
-    return [line]

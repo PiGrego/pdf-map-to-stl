@@ -24,7 +24,7 @@ from shapely.ops import unary_union
 from . import braille, letters
 from .compose import Classified
 from .config import GROOVES, Config, Texture
-from .geo import pins
+from .geo import pin
 from .geometry import polygons
 from .i18n import num, t
 from .model3d import (
@@ -35,8 +35,10 @@ from .model3d import (
     dome_shape,
     maze_geometry,
     notches,
+    own_grid,
     recess_depth,
     round_edges,
+    saddle_layer,
     standard_symbol,
     texture_border,
     texture_foot,
@@ -65,8 +67,16 @@ def order_classes(classes, cfg: Config) -> list[str]:
 
 def legend_classes(classes, cfg: Config) -> list[str]:
     """The entries of the tactile legend: a class with ``legend_as`` is that other class's entry (the
-    forest, its trees: "Albero e bosco alla fine sono la stessa cosa", 6 December 2026)."""
-    return order_classes([cfg.classes[c].legend_as or c if c in cfg.classes else c for c in classes], cfg)
+    forest, its trees: "Albero e bosco alla fine sono la stessa cosa", 6 December 2026), as long as they feel the same:
+    a forest with domes is not explained by trees drawn as triangles, nor one with no domes by a dome."""
+    def entry(c: str) -> str:
+        tc = cfg.classes.get(c)
+        if tc is None or not tc.legend_as:
+            return c
+        other = cfg.classes[tc.legend_as]
+        dome = cfg.shape(other.name) == "dot" and other.profile == "dome"
+        return c if tc.role == "terrain" and other.role == "object" and not (dome and tc.domes_mm > 0) else tc.legend_as
+    return order_classes([entry(c) for c in classes], cfg)
 
 
 def classes_in_model(t: TactileModel, cfg: Config) -> list[str]:
@@ -139,7 +149,7 @@ def shown_pattern(cfg: Config, cls: str, textures: dict | None = None) -> Textur
 
 
 def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TITLE,
-                 textures: dict | None = None, you: bool = False) -> TactileModel:
+                 textures: dict | None = None, you: bool = False, code: bool = True) -> TactileModel:
     """The tactile legend. With ``textures`` (from the map's model) each sample has the
     texture the reader finds on that map: none if no piece of the class has one there."""
     if title is None:
@@ -148,7 +158,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     spec, let = cfg.braille, cfg.letters.for_legend(cfg.printer.min_raised_mm)
     labels = [cfg.classes[c].legend_label for c in classes]
     if you:  # the cone of point 1 (coordinates and QR code) is the first thing of the legend (docs/FONTI.md)
-        labels = [t("legend.you"), *labels]
+        labels = [t("legend.you" if code else "legend.you_alone"), *labels]
     lay = _layout(labels, cfg, title)
     w, h = lay.width, lay.height
 
@@ -214,15 +224,18 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             room = geom.buffer(-(border + cfg.generalize.border_gap_mm)) if border > 0 else geom
             if domes[cls]:
                 room = room.difference(unary_union(domes[cls]).buffer(cfg.generalize.object_clear_mm))
-            tex = texture_geometry(room, pattern, margin_mm=cfg.generalize.texture_margin_mm,
-                                   to_edge=cfg.generalize.texture_to_edge, min_mm=cfg.printer.least(pattern.kind),
-                                   min_share=cfg.generalize.cut_dot_share)
+            tex = own_grid(room, pattern, cfg) if pattern.saddle_mm > 0 else texture_geometry(
+                room, pattern, margin_mm=cfg.generalize.texture_margin_mm, to_edge=cfg.generalize.texture_to_edge,
+                min_mm=cfg.printer.least(pattern.kind), min_share=cfg.generalize.cut_dot_share)
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
             if levels is not None:
                 area.height_mm, z0, top = levels
                 layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls,
                                     round_mm=texture_round_mm(pattern, top - z0, cfg.printer),
                                     foot_mm=texture_foot(cfg, cls, z0), **dome_shape(pattern)))
+                saddles = saddle_layer(cls, tex, room, pattern, z0, cfg)
+                if saddles is not None:
+                    layers.append(saddles)
                 if border > 0:  # the sample has the border the map has, as low as on the map
                     layers.append(border_layer(cls, texture_border(geom, border), z0, top, pattern, cfg, border))
     for cls, gs in hollows.items():
@@ -233,8 +246,8 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             mine.geom = unary_union([mine.geom, *gs])
     if you:
         pr = cfg.position
-        layers.append(Layer("position", "pin", pr.pin_height_mm, pins(1, *here, pr.pin_mm),
-                            profile="cone" if pr.pin_shape == "cone" else "flat", top_mm=pr.pin_top_mm, tip_mm=pr.pin_tip_mm))
+        layers.append(Layer("position", "pin", pr.pin_height_mm, pin(*here, pr.pin_mm),
+                            profile="cone" if pr.pin_shape == "cone" else "flat", tip_mm=pr.pin_tip_mm))
     if cfg.features.legend_column_line:  # a low line between two columns ("al massimo puoi usare una riga per separarle")
         y0, y1 = EDGE_PAD_MM, h - EDGE_PAD_MM - lay.title_h
         lines = [box(x - FRAME_MM / 2, y0, x + FRAME_MM / 2, y1) for x in (c - COLUMN_GAP_MM / 2 for c in lay.col_x[1:])]
@@ -354,7 +367,7 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
         shape = cfg.shape(cls)
         if tc.shape and not shape:
             return t("legend.as_drawn", width=num(tc.min_width_mm), height=num(tc.height_mm))
-        kind = "dome" if shape == "dot" and tc.profile == "dome" else shape if shape in ("dot", "ring", "cross", "pentagon") else "ridge"
+        kind = "dome" if shape == "dot" and tc.profile == "dome" else shape or "ridge"
         size = t("legend.across", size=num(tc.size_mm)) if shape else t("legend.min_wide", width=num(tc.min_width_mm))
         return t("legend.object", name=t(f"legend.{kind}"), size=size, height=num(tc.height_mm))
     if tc.height_mm < 0:

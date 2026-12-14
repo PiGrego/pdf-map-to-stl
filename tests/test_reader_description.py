@@ -12,7 +12,6 @@ S-1 that a reader touches or hears).
 """
 
 import re
-from dataclasses import replace
 from itertools import takewhile
 from types import SimpleNamespace
 
@@ -28,16 +27,16 @@ from pdf_map_to_stl.legend import feel
 from pdf_map_to_stl.model3d import margins
 from pdf_map_to_stl.pipeline import BuildOptions, build
 
-POINTS = (GeoPoint(92, 206, 44.515, 11.34), GeoPoint(104, 211, 44.5141, 11.3419))
+POINTS = (GeoPoint(92, 206, 44.515, 11.34),)  # one point a plate (14 December 2026)
 SETTING_OR_FILE = re.compile(r"\b[a-z_]+\.[a-z_]+\b")  # class.forest.enabled, legend.stl, …
 
 
 @pytest.fixture(scope="module", params=["it", "en"])
 def plate(request, tmp_path_factory):
-    """A 170 x 170 mm plate at 1:1000 with two position points and the QR code."""
+    """A 170 x 170 mm plate at 1:1000 with its position point and the QR code."""
     out = tmp_path_factory.mktemp(f"plate_{request.param}")
     r = build(BuildOptions(NAVILE, out, crop_mm=CROP_MM, plate_mm=(170, 170), scale=1000, geo=POINTS, title="orienteering map sample Navile", validate=False,
-                           overrides=(f"output.language={request.param}", "position.coordinates=true", "position.qr_label=true")))
+                           overrides=(f"output.language={request.param}", "position.coordinates=true")))
     yield request.param, out, r
     load_config()  # back to the default language for the other tests
 
@@ -99,28 +98,21 @@ def test_the_reader_hears_the_legend_an_overview_and_where_it_is(plate):
 
 
 @pytest.mark.slow
-def test_each_point_starts_its_own_braille_line(plate):
+def test_the_point_is_on_one_braille_line(plate):
     lang, out, r = plate
     text = (out / "description.txt").read_text(encoding="utf-8")
     # "44,51500 N 11,34000 E" fits on one line once the QR code moves below it: no north symbol at the
     # bottom left since 5 December 2026, the coordinates have the whole margin
-    assert [p["braille_lines"] for p in r["positions"]] == [1, 1] and r["qr"]["y_mm"] < 10
-    assert {"it": "dopo il numero del punto", "en": "after the point number"}[lang] in text
+    assert [p["braille_lines"] for p in r["positions"]] == [1] and r["qr"]["place"] == "under_north"
+    assert {"it": "numero del punto", "en": "point number"}[lang] not in text  # one point: no number (14 December 2026)
 
 
-def test_coordinates_take_the_whole_margin_when_that_keeps_them_on_one_line():
-    cfg = load_config(overrides=("position.coordinates=true", "position.qr_label=true"))  # as until 14 December 2026, both now a choice
-    narrow = margins(cfg, 160, "a title", POINTS)
-    assert narrow.geo_lines[0].startswith("1: ") and narrow.geo_lines[2].startswith("2: ")
-    assert narrow.geo_lines[1].startswith("    ") and narrow.geo_lines[3].startswith("    ")  # indented longitude
-    assert narrow.qr["down"] == 0  # the QR code stays beside them: it would not save a line
-
+def test_coordinates_are_on_one_line_where_they_fit_else_on_two():
+    cfg = load_config(overrides=("position.coordinates=true", "position.qr_place=bottom"))  # on the plate too: a choice since 14 December 2026
+    narrow = margins(cfg, 140, "a title", POINTS)
+    assert narrow.geo_point_lines == [2] and narrow.geo_lines[0].startswith("44,51500")  # no number: one point on a plate
     wide = margins(cfg, 170, "a title", POINTS)
-    assert wide.geo_point_lines == [1, 1] and wide.qr["down"] > 0  # one line each, the code below them
-
-    beside = margins(replace(cfg, position=replace(cfg.position, coordinates_full_width=False)), 170, "a title", POINTS)
-    assert beside.geo_point_lines == [2, 2] and beside.qr["down"] == 0
-    assert all(not ln.startswith(" ") or ln.strip()[0].isdigit() for ln in beside.geo_lines)
+    assert wide.geo_point_lines == [1] and wide.qr["down"] >= 0
 
 
 def test_water_has_one_depth_and_small_shares_say_so():
