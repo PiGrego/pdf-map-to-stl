@@ -316,6 +316,8 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
                          ("qr", "position.qr"), ("edge", "features.window_edge")):
         if not details.get(key, True):
             overrides.append(f"{setting}=false")
+    if not details.get("point", True):  # no cone, coordinates and QR code at the middle of the plate by themselves
+        overrides.append("position.auto=none")
     if o.get("slopes"):
         overrides.append("relief.enabled=true")
         if o.get("slope_step"):  # the height between one contour line and the next, typed on the page
@@ -340,6 +342,7 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
         overrides=tuple(overrides),
         geo=tuple(GeoPoint(float(g["x"]), float(g["y"]), float(g["lat"]), float(g["lon"])) for g in o.get("geo", [])),
         plate_mm=plate,
+        map_centre=tuple(float(v) for v in o["map_centre"]) if o.get("map_centre") else None,
     )
 
 

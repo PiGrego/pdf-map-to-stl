@@ -29,10 +29,10 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 |---|---|---|
 | paved area | flat, smooth, the lowest level | paved areas |
 | canopy | street level, ridges along the edge, 0.6 mm wide and 0.6 apart, 0.6 high: a feel more than a pattern | canopies (portici) |
-| open land | raised 0.6 mm, small close domes (1.2 mm at the foot, 0.8 on top, every 1.6), no border | 401, 402, 403, 412, 415 |
+| open land | raised 0.6 mm, small close domes (1.2 mm at the foot, 0.8 on top, every 2), no border | 401, 402, 403, 412, 415 |
 | forest | the open-land domes, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); in the legend it is the tree | 405, 406, 408 |
-| impassable vegetation ("cespugli") | a base 0.6 mm high, wide rounded crossed ridges 0.6 high on it (1.2 mm every 2.4) | 410 |
-| forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2) with a round node where they cross | 520 out of bounds |
+| impassable vegetation ("cespugli") | soft: a base 0.6 mm high with a round edge, wide rounded crossed ridges 0.6 high on it (1.6 mm every 2.8, up to 4 on wide areas) | 410 |
+| forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross | 520 out of bounds |
 | building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
 | wall | smooth ridge 1.2 mm high | walls, fences |
@@ -63,22 +63,23 @@ build with `-c config/isom_detailed.toml`.
 
 Every model also has:
 
-- A **compass rose** at the top right: a star of 8 points, each with a high half and a lower
-  one, and an N in raised letters on its north point, like the rose of a tested tactile city
-  model ("rose" in `features.north_style`; the guidebook's symbol, a
+- A **compass rose** at the top right: a star of 8 points standing up, half of each point
+  hollowed out with a rim round it, and an N in raised letters on its north point, like the rose of a tested
+  tactile city model in bronze ("rose" in `features.north_style`; the guidebook's symbol, a
   line along the north edge and an arrow are the other choices), and the **Braille title**
   at the top left. Braille is standard size (dots 1.5 mm, 2.5 mm apart, cells 6 mm apart),
   never scaled with the map.
 - A **scale bar** under the title, to feel distances: 4 cm long at most, in four equal parts
   of a round distance (at 1:1000, 40 m in 40 mm), long ticks at the ends and in the middle,
   short ones between, and the distance in Braille beside it (`[scale_bar]` in docs/SETTINGS.md).
-- A **low line where the map ends**, between the map and the margins with the title and the
-  coordinates, so that a margin is not taken for a street (`features.map_edge`).
+- A **raised line where the map ends**, between the map and the margins with the title and the
+  QR code, so that a margin is not taken for a street (`features.map_edge`).
 - **A tactile legend** (`legend.stl`) with one sample of every symbol on the plate, and
   nothing else, each with its name in Braille (and in letters under it, beside a sample as tall as
   both). Flat symbols get a raised frame so they can be found; a low line parts two columns.
-- A **QR code** of point 1, the point of the cone and of the coordinates: its three corner squares
-  stand a little higher, and "QR" is written beside it in Braille and in letters.
+- A **cone** and its **QR code**, which opens the place in a map app: at the point you give, or by itself at the middle of
+  the plate, when the map's file name (or you) says where its middle is. The code is left of
+  the compass rose, or where it takes least room; its three corner squares stand higher, to know it by touch.
 - **Raised letters** for readers who do not read Braille, most blind people: the plates can be
   written in Braille, in Braille and raised capitals, or in capitals only ("Writing" in the app,
   `[letters]` in docs/SETTINGS.md).
@@ -121,7 +122,7 @@ pdf-map-to-stl build MAP.pdf --crop ... --geo 80,200,44.51500,11.34000 --geo "11
 "Add a point", click the place, type the coordinates). Coordinates can be decimal, as a
 web map copies them, or degrees, minutes and seconds. On the plate each point gets tall
 a tall cone (point 2: two pins side by side), higher than anything else, and
-its coordinates are written in Braille in the bottom margin, in decimal degrees: the form
+its coordinates are in `description.txt` (and in Braille on the plate with `position.coordinates = true`), in decimal degrees: the form
 navigation apps accept. `description.txt` lists them for the reader; `build_notes.txt`
 gives a web-map link of each and, with two points, checks that their distance agrees
 with the map (a typing mistake shows there).
@@ -144,8 +145,7 @@ rounded to a round tactile scale. The map scale is read from the page ("Scala 1:
 or given with `--map-scale`. When the plate is larger than the printer's bed (`size.bed_mm`,
 256 mm; 180 for an A1 mini), it comes out in **pieces** that fit it, `model_A1.stl`,
 `model_A2.stl`… (rows A, B… from the top, columns 1, 2… from the left; each name cut under
-its piece, and butterfly keys printed apart, `chiavette.stl`, that fit into pockets under the
-cuts and hold the pieces together), and the build also says which `--scale` fits the bed in one piece and how much
+its piece, and tabs like swallows' tails that go into the next piece and hold them together), and the build also says which `--scale` fits the bed in one piece and how much
 detail that keeps. Every build also writes a picture of the chosen part of the map
 (`ritaglio.png`, or `crop.png` in English) with the cuts of the pieces; see `[pieces]` in
 [docs/SETTINGS.md](docs/SETTINGS.md).

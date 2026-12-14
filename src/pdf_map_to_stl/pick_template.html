@@ -98,8 +98,8 @@
     <fieldset id="writingBox" hidden>
       <legend data-t="writing"></legend>
       <div class="row">
-        <label><input type="radio" name="writing" value="braille" checked> <span data-t="writing_braille"></span></label>
-        <label><input type="radio" name="writing" value="both"> <span data-t="writing_both"></span></label>
+        <label><input type="radio" name="writing" value="braille"> <span data-t="writing_braille"></span></label>
+        <label><input type="radio" name="writing" value="both" checked> <span data-t="writing_both"></span></label>
         <label><input type="radio" name="writing" value="letters"> <span data-t="writing_letters"></span></label>
       </div>
     </fieldset>
@@ -151,6 +151,7 @@
       <label><input type="checkbox" id="dTitle" checked> <span data-t="d_title"></span></label>
       <label><input type="checkbox" id="dNorth" checked> <span data-t="d_north"></span></label>
       <label><input type="checkbox" id="scalebar" checked> <span data-t="scale_bar"></span></label>
+      <label><input type="checkbox" id="dPoint" checked> <span data-t="d_point"></span></label>
       <label><input type="checkbox" id="dQr" checked> <span data-t="d_qr"></span></label>
       <label><input type="checkbox" id="dEdge" checked> <span data-t="d_edge"></span></label>
       <div class="row"><button id="onlyMap" data-t="only_map"></button></div>
@@ -324,18 +325,32 @@ function showForMode() {
   $("cropForm").hidden = mode === "poly";
   $("dEdge").closest("label").hidden = mode !== "poly";
 }
-function margins(W) {  // top and bottom margins (mm) of a plate W mm wide with the chosen details: none where
+// With no point put by hand, the build puts one at the middle of the plate (position.auto), where the
+// coordinate of the middle of the map and its scale are known.
+function mapCentre() { return parseLatLon(APP ? $("mapCentre").value : PAGE.map_centre || ""); }
+function autoPossible() { return PAGE.auto_point && !geo.length && Number($("mscale").value) > 0 && !!mapCentre(); }
+function autoPoint() { return autoPossible() && $("dPoint").checked; }
+function showPointDetails() {
+  $("dPoint").closest("label").hidden = !autoPossible();
+  $("dQr").closest("label").hidden = !geo.length && !autoPoint();  // the code holds point 1
+}
+function margins(W, H) {  // top and bottom margins (mm) of a plate W mm wide (and H high, if fixed) with the chosen details: none where
   // they go in a box on the map (info.layout: from PAGE.box_from_mm wide up; model3d.info_box)
   if (PAGE.box_from_mm != null && W >= PAGE.box_from_mm - 1e-6) return [0, 0];
-  const key = `${+$("dTitle").checked}${+$("dNorth").checked}${+$("scalebar").checked}${+(geo.length > 0)}${+$("dQr").checked}`;
+  const key = `${+$("dTitle").checked}${+$("dNorth").checked}${+$("scalebar").checked}${+(geo.length > 0 || autoPoint())}`;
   const plate = (APP ? preset() : "detailed") + (writing() === "braille" ? "" : ` ${writing()}`);
-  return (PAGE.margins_by_details[plate] || {})[key] || PAGE.margins_mm;
+  const near = Object.keys(PAGE.margins_by_width).sort((a, b) => Math.abs(a - W) - Math.abs(b - W))[0];
+  const by = PAGE.margins_by_width[near][plate] || {};
+  const coded = by[key + +$("dQr").checked] || PAGE.margins_mm, bare = by[key + "0"] || coded;
+  // The code of the point put by itself gives way on a small plate (position.auto_map_share; pipeline.auto_code_fits).
+  const sum = mg => mg[0] + mg[1];
+  return H && autoPoint() && H - sum(coded) < PAGE.auto_map_share * H && sum(bare) < sum(coded) ? bare : coded;
 }
 function fixedSize() {
   const W = Number($("plateW").value), H = Number($("plateH").value);
   const N = Number($("tscale").value), M = Number($("mscale").value);
   if (!(W > 0 && H > 0 && N > 0 && M > 0)) return null;
-  const mg = margins(W), k = M / N, mapH = H - mg[0] - mg[1];  // k: plate mm per page mm
+  const mg = margins(W, H), k = M / N, mapH = H - mg[0] - mg[1];  // k: plate mm per page mm
   return { W, H, N, M, mapH, w: W / k, h: Math.max(mapH, 0) / k };
 }
 function fixedRect() {
@@ -350,7 +365,7 @@ function fixedInfo() {
   let text, bad = true;
   if (!$("mscale").value) text = T("fixed_no_scale");
   else if (!s) text = T("fixed_missing");
-  else if (s.mapH <= 0) text = T("fixed_no_room", { h: s.H, margins: margins(s.W)[0] + margins(s.W)[1] });
+  else if (s.mapH <= 0) text = T("fixed_no_room", { h: s.H, margins: margins(s.W, s.H)[0] + margins(s.W, s.H)[1] });
   else if (s.w > PAGE.width_mm || s.h > PAGE.height_mm) text = T("fixed_too_big", { n: s.N, w: f(s.w), h: f(s.h) });
   else {
     bad = false;
@@ -371,7 +386,7 @@ function plateSize() {  // the whole plate (mm), its map's part of it and where 
   if (!w) return null;
   if (mode === "fixed") {
     const s = fixedSize();
-    return s && { W: s.W, H: s.H, k: s.M / s.N, win: w, top: margins(s.W)[0] };
+    return s && { W: s.W, H: s.H, k: s.M / s.N, win: w, top: margins(s.W, s.H)[0] };
   }
   const width = Number($("width").value);
   if (!(width > 0)) return null;
@@ -384,8 +399,11 @@ function pieces() {
   const p = plateSize();
   if (!p || !PAGE.pieces) return null;
   const m = PAGE.pieces_margin_mm, b = bed(), usable = [Math.max(b[0] - 2 * m, 1), Math.max(b[1] - 2 * m, 1)];
+  const fits = (u, v) => p.W <= u + 1e-6 && p.H <= v + 1e-6;
+  if (fits(...usable) || fits(usable[1], usable[0])) return { ...p, cols: 1, rows: 1, n: 1 };
+  const room = usable.map((u, i) => Math.max(Math.min(u, b[i] - PAGE.pieces_tab_mm), 1));  // the tabs that join them stand out
   let best = null;
-  for (const [a, c] of [usable, [usable[1], usable[0]]]) {
+  for (const [a, c] of [room, [room[1], room[0]]]) {
     const cols = Math.ceil(p.W / a - 1e-9), rows = Math.ceil(p.H / c - 1e-9);
     if (!best || cols * rows < best.cols * best.rows) best = { cols, rows };
   }
@@ -499,7 +517,8 @@ function command() {
   if (!$("dTitle").checked) c += ' --title ""';
   if (!$("dNorth").checked) c += " --set features.north_symbol=false";
   if (!$("scalebar").checked) c += " --set features.scale_bar=false";
-  if (!$("dQr").checked && geo.length) c += " --set position.qr=false";
+  if (!$("dQr").checked && (geo.length || autoPoint())) c += " --set position.qr=false";
+  if (!$("dPoint").checked && autoPossible()) c += " --set position.auto=none";
   if (!$("dEdge").checked && mode === "poly") c += " --set features.window_edge=false";
   if ($("slopes").checked) c += " --set relief.enabled=true";
   if ($("slopes").checked && slopeStep() !== PAGE.relief_step_mm) c += ` --set relief.step_mm=${slopeStep()}`;
@@ -563,7 +582,7 @@ function geoRows() {
     check();
   });
   $("addGeo").disabled = geo.length >= 2;
-  $("dQr").closest("label").hidden = !geo.length;  // the code holds point 1
+  showPointDetails();
 }
 $("addGeo").addEventListener("click", () => {
   placing = true;
@@ -592,6 +611,7 @@ function update(syncFields = true) {
   }
   $("crop").textContent = text;
   $("cmd").textContent = command();
+  showPointDetails();
   fixedInfo();
   piecesInfo();
   $("undo").disabled = mode !== "poly" || !pts.length;
@@ -614,7 +634,7 @@ $("slopeStep").addEventListener("input", () => { showSlopeStep(); update(false);
 $("lang").addEventListener("change", () => update(false));
 // What the plate holds besides the map: the title and north symbols change the margins,
 // so the window of a fixed-size plate too.
-const DETAILS = ["dTitle", "dNorth", "scalebar", "dQr", "dEdge"];
+const DETAILS = ["dTitle", "dNorth", "scalebar", "dPoint", "dQr", "dEdge"];
 DETAILS.forEach(id => $(id).addEventListener("change", () => { $("detailsStatus").textContent = ""; update(); }));
 $("onlyMap").addEventListener("click", () => {
   DETAILS.forEach(id => { $(id).checked = false; });
@@ -729,7 +749,7 @@ function buildOptions() {
     bed: bed(),
     slope_step: $("slopes").checked ? slopeStep() : null,
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
-               qr: $("dQr").checked, edge: $("dEdge").checked }, geo: [] };
+               point: $("dPoint").checked, qr: $("dQr").checked, edge: $("dEdge").checked }, geo: [], map_centre: mapCentre() };
   if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; o.scale = s.N; } }
   else if ($("width").value) o.width = Number($("width").value);
   for (const g of geo) {
@@ -765,7 +785,7 @@ function useCoordinates() {
   stale();
   const mapText = $("mapCentre").value.trim(), meText = $("mePlace").value.trim();
   if (geo.some(g => g.me)) { geo = geo.filter(g => !g.me); geoRows(); update(false); }  // a place that is no longer said is not marked
-  if (!meText) { say(""); return; }
+  if (!meText) { say(""); update(); return; }  // the middle of the map alone: the point at the middle (position.auto)
   const mapAt = parseLatLon(mapText), me = parseLatLon(meText);
   if (mapText && !mapAt) { stop("coord_bad_map"); return; }
   if (!me) { stop("coord_bad_me"); return; }
@@ -915,7 +935,7 @@ if (APP) {
   if (kept && kept.map !== APP.map) kept = null;
   if (kept) { restoreState(kept.state); $("more").open = kept.more; }
   else if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "detailed"); setWriting(APP.start_writing); }
-  if (APP.map_centre && !$("mapCentre").value.trim()) $("mapCentre").value = APP.map_centre;  // it came in the map's name
+  if (APP.map_centre && !$("mapCentre").value.trim()) { $("mapCentre").value = APP.map_centre; update(); }  // it came in the map's name
   async function building(start) {  // start(): the build's id; then its progress, until it is done
     const status = $("buildStatus"), btn = $("buildBtn");
     btn.setAttribute("aria-disabled", "true");

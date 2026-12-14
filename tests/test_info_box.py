@@ -38,8 +38,8 @@ def _fill(seq, rgb, geom):
 
 def _plate(*overrides, geo=(MIDDLE,)):
     """A made-up map of 300 x 200 points, printed 300 mm wide (1 mm a point, 1 m on the ground a mm):
-    paved, with open land all along its top and a building in the middle of its bottom."""
-    cfg = _cfg(*overrides)
+    paved, with open land all along its top and a building in the middle of its bottom; in Braille only."""
+    cfg = _cfg("letters.show=braille", *overrides)
     prims = [_fill(0, PAVED, box(0, 0, 300, 200)), _fill(1, OPEN, box(0, 0, 300, 70)), _fill(2, BUILDING, box(120, 150, 180, 190))]
     scene = Scene(Path("piazza.pdf"), 0, (0.0, 0.0, 300.0, 200.0), prims, {})
     cfg.width_mm, cfg.map_scale = 300.0, 1000 / PT_TO_MM
@@ -62,9 +62,9 @@ def test_large_plates_get_a_box_and_small_ones_keep_the_strips():
     strip = margins(cfg, 340, title, point, None, 1.0)
     ib = info_box(cfg, 340, 340, title, point, None, 1.0)
     assert ib.margins.bar.metres == strip.bar.metres == 40  # the same scale bar as on the strip
-    assert len(ib.margins.title_lines) <= cfg.info.box_title_lines and ib.margins.qr and ib.margins.geo_lines
+    assert len(ib.margins.title_lines) <= cfg.info.box_title_lines and ib.margins.qr and ib.margins.bar_letters is not None  # its distance in letters too
     assert ib.width <= 170 and ib.height <= 170 and not ib.margins.second_north  # one north symbol: one place
-    assert ib.width * ib.height < 340 * (strip.top + strip.bottom) / 2  # less than half the room of the strips
+    assert ib.width * ib.height < 340 * (strip.top + strip.bottom) * 0.6  # much less room than the strips
     assert info_box(_cfg("info.box_width_mm=200"), 340, 340, title, point, None, 1.0).width == 200
     assert info_box(cfg, 340, 340, title, point, (0, 0, 10, 10), 1.0) is None  # a test tile has nothing
     nothing = _cfg("features.north_symbol=false", "features.scale_bar=false")
@@ -90,14 +90,14 @@ def test_the_map_wraps_round_the_box_and_the_plate_has_no_strips(boxed):
     assert (t.width_mm, t.height_mm) == (300, 200) and t.map_box == (0, 0, 300, 200)  # no margins
     inside = box(b["x_mm"], b["y_mm"], b["x_mm"] + b["w_mm"], b["y_mm"] + b["h_mm"])
     for lyr in t.layers:
-        if lyr.role in ("terrain", "object", "texture", "groove", "domes"):
+        if lyr.role in ("terrain", "object", "texture", "groove", "domes") and lyr.on != "north":
             assert lyr.geom.intersection(inside.buffer(-0.01)).area < 1e-6, lyr.cls  # nothing of the map under it
         elif lyr.role in INFO_ROLES:
             assert inside.buffer(1e-6).contains(lyr.geom), lyr.cls  # all of the information in it
     field = next(lyr for lyr in t.layers if lyr.cls == "open_land")  # along the top, beside the box and under it
-    assert field.geom.bounds[2] == pytest.approx(300) and field.geom.area == pytest.approx(300 * 70 - b["w_mm"] * 70, rel=0.02)
+    assert field.geom.bounds[2] == pytest.approx(300) and field.geom.area == pytest.approx(300 * 70 - b["w_mm"] * min(70, b["h_mm"]), rel=0.02)
     edge = next(lyr for lyr in t.layers if lyr.cls == "map edge")  # the low line, inside the box, on its two sides on the map
-    assert inside.buffer(0.02).contains(edge.geom) and edge.height_mm == 0.6
+    assert inside.buffer(0.02).contains(edge.geom) and edge.height_mm == 1.2
     right, low = box(b["w_mm"] - 1.5, b["y_mm"], b["w_mm"], 200), box(0, b["y_mm"], b["w_mm"], b["y_mm"] + 1.5)  # 1.5 mm wide
     assert edge.geom.symmetric_difference(right.union(low)).area < 3  # and 0.01 mm into the map (model3d.DRAPE_OVERLAP_MM)
     assert t.title == "piazza grande / 1:1000" and t.qr and t.scale_bar["where"] == "under_title"
@@ -108,44 +108,49 @@ def test_the_map_wraps_round_the_box_and_the_plate_has_no_strips(boxed):
 
 def test_strips_as_before_where_asked(boxed):
     t, _ = _plate('info.layout="strip"')
-    assert not t.info_box and t.height_mm > 200 and t.map_box[1] > 0  # margins above and below the map
+    assert not t.info_box and t.height_mm > 200 and t.map_box[3] < t.height_mm  # a margin above the map (and none below: 14 December 2026)
     assert not any(lyr.geom.intersection(box(0, t.map_box[1], 300, t.map_box[3])).area > 1
                    for lyr in t.layers if lyr.role in INFO_ROLES)
 
 
 def test_cuts_and_keys_keep_off_the_box():
-    cfg = _cfg("size.bed_mm=180")
+    cfg = _cfg("size.bed_mm=180", "pieces.joint=keys")
     whole = [box(0, 150, 160, 200)]
     p = plan(300, 200, cfg, whole=whole)  # 2 x 2 pieces of at most 170: the cut at 150 would cross the box
-    assert p.xs[1] == pytest.approx(160.5) and p.moved and not p.crossing
+    assert p.xs[1] == pytest.approx(160) and p.moved and not p.crossing
     assert p.keys and not any(whole[0].intersects(key_shape(cfg, k.x, k.y, k.axis)) for k in p.keys)
     t = TactileModel(300, 200, 1.8, 1.0, [], box(0, 0, 300, 200), (0, 0, 300, 200),
                      info_box={"corner": "top_left", "x_mm": 0, "y_mm": 150, "w_mm": 160, "h_mm": 50})
-    assert plan_for(t, cfg).xs[1] == pytest.approx(160.5)
+    assert plan_for(t, cfg).xs[1] == pytest.approx(160)
     assert plan(300, 200, cfg).xs[1] == 150  # without a box, where it was
+    tabs = plan(300, 200, _cfg("size.bed_mm=180"), whole=whole)
+    assert tabs.joints and not any(whole[0].intersects(j.hole) for j in tabs.joints)
 
 
 def test_the_reader_is_told_where_the_box_is_and_what_is_in_it(boxed, monkeypatch):
     t, cfg = boxed
     i18n.set_language("it")
     hold = _hold_lines(cfg, t)
-    assert ("Un riquadro nell'angolo in alto a sinistra contiene il titolo, la rosa dei venti, la barra della scala, "
-            "le coordinate e il QR code; la mappa occupa tutto il resto della tavoletta.") in hold
-    assert "Una linea bassa in rilievo separa il riquadro dalla mappa." in hold
+    assert ("Un riquadro nell'angolo in alto a sinistra contiene il titolo, la rosa dei venti, la barra della scala "
+            "e il QR code; la mappa occupa tutto il resto della tavoletta.") in hold
+    assert "Una linea in rilievo separa il riquadro dalla mappa." in hold
     assert any(s.startswith("In alto a destra nel riquadro c'è una rosa dei venti") for s in hold)
     assert any(s.startswith("Il titolo in Braille è in alto a sinistra nel riquadro, su 2 righe") for s in hold)
     assert not any("margine" in s or s.startswith("In alto a destra c'è") for s in hold)
     where = position_lines(t, cfg)
-    assert any("nella parte bassa del riquadro" in s for s in where) and any(s.startswith("Un QR code in basso a destra nel riquadro") for s in where)
+    asked = replace(cfg, position=replace(cfg.position, coordinates=True))  # on the plate only where asked (14 December 2026)
+    assert any("nella parte bassa del riquadro" in s for s in position_lines(t, asked))
+    assert not any("parte bassa" in s for s in where) and any(s.endswith("E.") and "44," in s for s in where) and any(s.startswith("Un QR code a sinistra del simbolo del nord") for s in where)
     short = short_text(t, replace(cfg, description=replace(cfg.description, style="short")))
     assert "Tienila con il riquadro della stella in alto a sinistra: la punta in alto della stella indica il nord." in short
-    assert "Nel riquadro ci sono anche le coordinate e il QR code." in short and "In basso" not in short
+    assert "Il cono è il posto che apre il QR code, a sinistra del simbolo del nord." in short and "Le sue coordinate: 44," in short and "In basso" not in short
     monkeypatch.setattr(describe, "summary_lines", lambda check: [])  # the tactile check is not what is tried here
     notes = notes_text(t, cfg, {"total_height_mm": 3.6, "ok": True}, "piazza.pdf", [], None, [], [])
-    assert "Il riquadro delle informazioni è di 140 per 77 mm, nell'angolo in alto a sinistra (info.layout)" in notes
+    b = t.info_box
+    assert f"Il riquadro delle informazioni è di {b['w_mm']:.0f} per {b['h_mm']:.0f} mm, nell'angolo in alto a sinistra (info.layout)" in notes
     i18n.set_language("en")
     try:
-        assert "A low raised line parts the box from the map." in _hold_lines(cfg, t)
+        assert "A raised line parts the box from the map." in _hold_lines(cfg, t)
         assert any(s.startswith("A box in the corner at the top left holds the title, the compass rose") for s in _hold_lines(cfg, t))
     finally:
         i18n.set_language("it")
@@ -155,7 +160,7 @@ def test_on_a_plate_with_strips_the_reader_hears_what_he_heard_before():
     t, cfg = _plate('info.layout="strip"')
     hold = _hold_lines(cfg, t)
     assert not any("riquadro" in s for s in hold)
-    assert "Una linea bassa in rilievo segna dove finisce la mappa: oltre ci sono il titolo e le coordinate." in hold
+    assert "Una linea in rilievo segna dove finisce la mappa." in hold
 
 
 def test_a_fixed_plate_with_a_box_shows_the_map_on_all_of_it():

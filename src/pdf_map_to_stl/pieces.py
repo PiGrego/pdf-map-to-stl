@@ -12,7 +12,14 @@ Pieces are named like the squares of a chessboard read from the top left: rows A
 from the top, columns 1, 2, 3... from the left. With ``pieces.label`` each name is cut into
 the piece's underside, mirrored, so it reads when the piece is turned over.
 
-With ``pieces.keys`` the pieces hold together with butterfly keys ("il top sarebbe una feature
+The pieces hold together with tabs like swallows' tails (``pieces.joint = "dovetail"``; 14 December
+2026: "al posto delle chiavette effetto puzzle con code di rondine o simile"): along each edge two
+pieces share, ``joints_per_cut`` tabs of the left (or upper) piece go into holes of the other,
+``joint_gap_mm`` larger on every side, through the whole plate and what stands on it. A tab is never
+where the Braille, a symbol of the margins or the box is, nor a piece's name, and off the point
+symbols (trees, fountains) where there is room. "puzzle" is the same with round heads.
+
+With ``joint = "keys"`` the pieces hold together with butterfly keys instead ("il top sarebbe una feature
 negativa tra pezzi, e poi stampo la "chiavetta" che li collega"): along each edge two pieces
 share, ``keys_per_cut`` pockets shaped like a bow tie are cut into the underside,
 ``key_depth_mm`` deep, half in each piece; the keys, printed apart, are ``key_gap_mm``
@@ -30,7 +37,7 @@ from dataclasses import dataclass, field, replace
 
 from manifold3d import Manifold
 from shapely import affinity
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
@@ -45,6 +52,9 @@ LABEL_STROKE = 0.12  # the strokes of a piece's name, as a share of its height (
 LABEL_LEAST_MM = 0.8
 KEY_STEP_MM = 0.5  # where a key cannot go, it is tried this much further along its cut, up and down
 KEY_CLEAR_MM = 1.0  # a pocket keeps this far from a piece's name, and from the next pocket
+JOINT_MARGIN_MM = 1.0  # a piece with its tabs keeps at least this much of the bed free on every side
+JOINT_FLOOR_MM = 1.0  # no tab where less plate than this is left (under deep water)
+BEYOND_MM = 5.0  # past the plate's own edges a piece's outline goes on this far, so it never runs along them
 KEYS_APART_MM = 3.0  # the keys lie this far apart in chiavette.stl
 
 
@@ -71,6 +81,22 @@ class Key:
         return {"x_mm": round(self.x, 2), "y_mm": round(self.y, 2), "axis": self.axis, "between": list(self.between)}
 
 
+@dataclass(frozen=True)
+class Joint:
+    """A tab of one piece that goes into the next across a cut, and its hole."""
+
+    x: float  # the middle of its neck, on the cut: mm from the plate's bottom-left corner
+    y: float
+    axis: str  # "x": on an upright cut, the tab going right; "y": on a cut across, the tab going down
+    between: tuple[str, str]  # the piece that has the tab and the one that has the hole
+    tab: Polygon  # from a little inside its own piece to its head
+    hole: Polygon  # the same, pieces.joint_gap_mm larger
+
+    def as_dict(self) -> dict:
+        return {"x_mm": round(self.x, 2), "y_mm": round(self.y, 2), "axis": self.axis, "between": list(self.between),
+                "outline_mm": [[round(a, 2), round(b, 2)] for a, b in self.tab.exterior.coords[:-1]]}
+
+
 @dataclass
 class Pieces:
     bed_mm: tuple[float, float]  # the printer's bed (size.bed_mm)
@@ -81,9 +107,12 @@ class Pieces:
     pieces: list[Piece]  # row by row from the top, each row from the left
     moved: list[dict] = field(default_factory=list)  # cuts moved off something: {"axis", "from_mm", "to_mm"}
     crossing: list[dict] = field(default_factory=list)  # cuts that could not be moved off: {"axis", "at_mm"}
-    keys: list[Key] = field(default_factory=list)  # pieces.keys: the butterfly keys across the cuts
+    keys: list[Key] = field(default_factory=list)  # pieces.joint = "keys": the butterfly keys across the cuts
     keys_missing: list[dict] = field(default_factory=list)  # edges with fewer keys than keys_per_cut: {"between", "placed", "wanted"}
-    key: dict = field(default_factory=dict)  # the size of a key and its pocket (key_info), with pieces.keys
+    key: dict = field(default_factory=dict)  # the size of a key and its pocket (key_info), with the keys
+    joints: list[Joint] = field(default_factory=list)  # pieces.joint = "dovetail" or "puzzle": the tabs across the cuts
+    joints_missing: list[dict] = field(default_factory=list)  # edges with fewer tabs than joints_per_cut
+    joint: dict = field(default_factory=dict)  # the shape and size of a tab (joint_info)
 
     @property
     def rows(self) -> int:
@@ -100,7 +129,8 @@ class Pieces:
                 "cuts_x_mm": [r(v) for v in self.xs[1:-1]], "cuts_y_mm": [r(v) for v in self.ys[1:-1]],
                 "pieces": [{"name": p.name, "box_mm": [r(v) for v in p.box]} for p in self.pieces],
                 "moved": self.moved, "crossing": self.crossing, "keys": [k.as_dict() for k in self.keys],
-                "keys_missing": self.keys_missing, "key": self.key}
+                "keys_missing": self.keys_missing, "key": self.key, "joints": [j.as_dict() for j in self.joints],
+                "joints_missing": self.joints_missing, "joint": self.joint}
 
 
 def usable_bed(cfg: Config) -> tuple[float, float]:
@@ -108,6 +138,20 @@ def usable_bed(cfg: Config) -> tuple[float, float]:
     w, d = cfg.size.bed
     m = cfg.pieces.margin_mm
     return max(w - 2 * m, 1.0), max(d - 2 * m, 1.0)
+
+
+def has_tabs(cfg: Config) -> bool:
+    return cfg.pieces.joint in ("dovetail", "puzzle") and cfg.pieces.joints_per_cut > 0
+
+
+def piece_bed(cfg: Config) -> tuple[float, float]:
+    """The largest piece of a plate that is cut: ``usable_bed``, and with tabs also the bed less a tab and
+    ``JOINT_MARGIN_MM`` on each side (the tabs go into the margin, they do not take it all)."""
+    a, b = usable_bed(cfg)
+    if not has_tabs(cfg):
+        return a, b
+    out = cfg.pieces.joint_mm + 2 * JOINT_MARGIN_MM
+    return max(min(a, cfg.size.bed[0] - out), 1.0), max(min(b, cfg.size.bed[1] - out), 1.0)
 
 
 def fits(width_mm: float, height_mm: float, usable: tuple[float, float]) -> bool:
@@ -138,10 +182,11 @@ def avoid_spans(layers, axis: int, whole=()) -> list[tuple[float, float]]:
     of each piece of Braille, letters, north symbols, scale bar, QR code and position pins, and
     of each shape in ``whole`` (the box of the information: one piece holds all of it)."""
     out = []
-    shapes = [p for lyr in layers if lyr.role in AVOID for p in polygons(lyr.geom)] + [p for g in whole for p in polygons(g)]
-    for p in shapes:
+    shapes = [(p, CLEAR_MM) for lyr in layers if lyr.role in AVOID for p in polygons(lyr.geom)]
+    shapes += [(p, 0.0) for g in whole for p in polygons(g)]  # a cut along the very edge of the box is the best of all
+    for p, clear in shapes:
         b = p.bounds
-        out.append((b[axis] - CLEAR_MM, b[axis + 2] + CLEAR_MM))
+        out.append((b[axis] - clear, b[axis + 2] + clear))
     out.sort()
     merged: list[list[float]] = []
     for a, b in out:
@@ -184,6 +229,7 @@ def plan(width_mm: float, height_mm: float, cfg: Config, layers=(), plate=None, 
     usable = usable_bed(cfg)
     if not cfg.pieces.enabled or fits(width_mm, height_mm, usable):
         return None
+    usable = piece_bed(cfg)
     cols, rows, most_w, most_h = grid(width_mm, height_mm, usable)
     move = cfg.pieces.move_mm
     xs, mx, cx = _cuts(width_mm, cols, most_w, avoid_spans(layers, 0, whole), move, "x")
@@ -191,9 +237,14 @@ def plan(width_mm: float, height_mm: float, cfg: Config, layers=(), plate=None, 
     pieces = [Piece(f"{row_name(r)}{c + 1}", (xs[c], ys[rows - 1 - r], xs[c + 1], ys[rows - r]))
               for r in range(rows) for c in range(cols)]
     p = Pieces(cfg.size.bed, usable, (width_mm, height_mm), xs, ys, pieces, mx + my, cx + cy)
-    if cfg.pieces.keys and cfg.pieces.keys_per_cut > 0:
-        base = cfg.base_mm if base_mm is None else base_mm
-        outline = box(0, 0, width_mm, height_mm) if plate is None else plate
+    base = cfg.base_mm if base_mm is None else base_mm
+    outline = box(0, 0, width_mm, height_mm) if plate is None else plate
+    if has_tabs(cfg):
+        blocked = no_go(p, cfg, layers, base, JOINT_FLOOR_MM, prefix, whole)
+        points = unary_union([lyr.geom for lyr in layers if lyr.role == "object" and cfg.shape(lyr.cls)])
+        p.joints, p.joints_missing = _joints(p, cfg, blocked, points, outline)
+        p.joint = joint_info(cfg)
+    elif cfg.pieces.joint == "keys" and cfg.pieces.keys_per_cut > 0:
         p.keys, p.keys_missing = _keys(p, cfg, no_keys(p, cfg, layers, base, prefix, whole), outline)
         p.key = key_info(cfg)
     return p
@@ -255,19 +306,16 @@ def key_info(cfg: Config) -> dict:
             "gap_mm": k.key_gap_mm, "thick_mm": key_thickness(cfg), "per_cut": k.keys_per_cut}
 
 
-def no_keys(p: Pieces, cfg: Config, layers, base_mm: float, prefix: str = "", whole=()):
-    """Where no pocket may go: under the Braille, the letters and the symbols of the margins
-    (``AVOID``, ``CLEAR_MM`` around them) and under ``whole`` (the box of the information), on the
-    names cut under the pieces, and where a recess from the top (the water) leaves less than
-    ``MIN_FLOOR_MM`` over the pocket."""
-    depth, out = key_depth(cfg), [g.buffer(CLEAR_MM) for g in whole]
+def no_go(p: Pieces, cfg: Config, layers, base_mm: float, floor_mm: float, prefix: str = "", whole=()):
+    """Where nothing that joins the pieces may go: under the Braille, the letters and the symbols of the
+    margins (``AVOID``, ``CLEAR_MM`` around them) and under ``whole`` (the box of the information), on the
+    names cut under the pieces, and where a recess from the top (the water) leaves less than ``floor_mm``."""
+    out = [g.buffer(CLEAR_MM) for g in whole]
     for lyr in layers:
         if lyr.role in AVOID:
             out.append(lyr.geom.buffer(CLEAR_MM))
-        elif lyr.role == "terrain" and lyr.height_mm < 0:
-            floor = base_mm - recess_depth(lyr.height_mm, base_mm)
-            if floor - depth < MIN_FLOOR_MM - 1e-9:
-                out.append(lyr.geom)
+        elif lyr.role == "terrain" and lyr.height_mm < 0 and base_mm - recess_depth(lyr.height_mm, base_mm) < floor_mm - 1e-9:
+            out.append(lyr.geom)
     if cfg.pieces.label:
         for piece in p.pieces:
             shape = label_shape(piece, cfg, prefix)
@@ -276,39 +324,126 @@ def no_keys(p: Pieces, cfg: Config, layers, base_mm: float, prefix: str = "", wh
     return unary_union(out)
 
 
-def _keys(p: Pieces, cfg: Config, blocked, plate) -> tuple[list[Key], list[dict]]:
-    """``keys_per_cut`` keys along each edge two pieces share, each in its own share of the
-    edge, as near its middle as it can be: at least ``key_edge_mm`` from the pieces' corners,
-    inside the two pieces and the plate, off ``blocked``."""
-    k, n = cfg.pieces, cfg.pieces.keys_per_cut
-    edge = max(k.key_edge_mm, k.key_width_mm / 2 + KEY_CLEAR_MM)  # never across the next cut
-    room = (k.key_width_mm + KEY_CLEAR_MM) / 2  # each key within its share of the edge
+def no_keys(p: Pieces, cfg: Config, layers, base_mm: float, prefix: str = "", whole=()):
+    """``no_go`` for the pockets of the keys: ``MIN_FLOOR_MM`` stay over a pocket."""
+    return no_go(p, cfg, layers, base_mm, MIN_FLOOR_MM + key_depth(cfg), prefix, whole)
+
+
+def _places(p: Pieces, n: int, width: float, edge: float, plate, fits_at) -> tuple[list[tuple], list[dict]]:
+    """Where ``n`` joints ``width`` wide go along each edge two pieces share, each in its own share of the
+    edge (where that has no room, anywhere else along the edge, clear of the others), as near its middle as ``fits_at(x, y, axis, room)`` lets it (``room``: the two pieces, prepared), at
+    least ``edge`` from the pieces' corners: (x, y, axis, the two pieces), and the edges with fewer."""
+    room = (width + KEY_CLEAR_MM) / 2  # each within its share of the edge
     boxes = {q.name: box(*q.box) for q in p.pieces}
-    hit = None if blocked.is_empty else prep(blocked)
-    keys, missing = [], []
+    found, missing = [], []
     for axis, at, lo, hi, between in seams(p):
         inside = prep(boxes[between[0]].union(boxes[between[1]]).intersection(plate))
-        share, placed = (hi - lo) / n, 0
-        for i in range(n):
-            a = max(lo + i * share + room, lo + edge)
-            b = min(lo + (i + 1) * share - room, hi - edge)
+        share, here = (hi - lo) / n, []
+
+        def place(best: float, a: float, b: float, at=at, axis=axis, inside=inside, here=here) -> bool:
+            """The free place nearest to ``best`` between ``a`` and ``b``, kept in ``here``."""
             if b < a - 1e-9:
-                continue
-            best = min(max(lo + (i + 0.5) * share, a), b)
+                return False
+            best = min(max(best, a), b)
             tries, j = [best], 1
             while best - j * KEY_STEP_MM >= a - 1e-9 or best + j * KEY_STEP_MM <= b + 1e-9:
                 tries += [v for v in (best + j * KEY_STEP_MM, best - j * KEY_STEP_MM) if a - 1e-9 <= v <= b + 1e-9]
                 j += 1
             for v in tries:
                 x, y = (at, v) if axis == "x" else (v, at)
-                shape = key_shape(cfg, x, y, axis)
-                if inside.contains(shape) and (hit is None or not hit.intersects(shape)):
-                    keys.append(Key(x, y, axis, between))
-                    placed += 1
-                    break
-        if placed < n:
-            missing.append({"between": list(between), "placed": placed, "wanted": n})
-    return keys, missing
+                if all(abs(v - o) >= 2 * room - 1e-9 for o in here) and fits_at(x, y, axis, inside):
+                    here.append(v)
+                    return True
+            return False
+        left_over = [i for i in range(n) if not place(lo + (i + 0.5) * share, max(lo + i * share + room, lo + edge),
+                                                      min(lo + (i + 1) * share - room, hi - edge))]
+        for i in left_over:
+            place(lo + (i + 0.5) * share, lo + edge, hi - edge)
+        found += [(*((at, v) if axis == "x" else (v, at)), axis, between) for v in sorted(here)]
+        if len(here) < n:
+            missing.append({"between": list(between), "placed": len(here), "wanted": n})
+    return found, missing
+
+
+def _keys(p: Pieces, cfg: Config, blocked, plate) -> tuple[list[Key], list[dict]]:
+    """``keys_per_cut`` keys along each edge two pieces share (``_places``), inside the two pieces and the
+    plate, off ``blocked``."""
+    k = cfg.pieces
+    hit = None if blocked.is_empty else prep(blocked)
+
+    def fits_at(x: float, y: float, axis: str, inside) -> bool:
+        shape = key_shape(cfg, x, y, axis)
+        return inside.contains(shape) and (hit is None or not hit.intersects(shape))
+    edge = max(k.key_edge_mm, k.key_width_mm / 2 + KEY_CLEAR_MM)  # never across the next cut
+    found, missing = _places(p, k.keys_per_cut, k.key_width_mm, edge, plate, fits_at)
+    return [Key(*f) for f in found], missing
+
+
+def joint_shape(cfg: Config, x: float = 0.0, y: float = 0.0, axis: str = "x", gap: float = 0.0) -> Polygon:
+    """A tab whose neck is at (x, y) on a cut, from 1 mm inside its own piece to its head ``joint_mm`` into
+    the next one: to the right on an upright cut, down on a cut across. With ``gap``, its hole."""
+    k, r = cfg.pieces, cfg.pieces.joint_round_mm
+    n, w, length = k.joint_neck_mm / 2, k.joint_width_mm / 2, k.joint_mm
+    far = 4 * (w + length)  # its own piece, as far as the rounding can see
+    if k.joint == "puzzle":
+        a = 0.375 * length  # a round head, three quarters of the tab
+        head = affinity.translate(affinity.scale(Point(0, 0).buffer(1.0, 24), a, w), length - a, 0.0)
+        shape = unary_union([head, box(-far, -n, length - a, n)])
+    else:
+        shape = unary_union([Polygon([(0, -n), (length, -w), (length, w), (0, n)]), box(-far, -n, 0.01, n)])
+        shape = shape.buffer(-r, 16).buffer(r, 16)  # the corners of the head
+    shape = unary_union([shape, box(-far, -far, 0.0, far)]).buffer(r, 16).buffer(-r, 16)  # ...and where the neck leaves the piece
+    if gap > 0:
+        shape = shape.buffer(gap, 16)
+    shape = shape.intersection(box(-1.0, -(w + r + 1), length + 1, w + r + 1))
+    if axis == "y":
+        shape = affinity.rotate(shape, -90, origin=(0, 0))
+    return affinity.translate(shape, x, y)
+
+
+def joint_info(cfg: Config) -> dict:
+    """The shape and the size of a tab as it comes out (its corners rounded), for the notes."""
+    k, tab = cfg.pieces, joint_shape(cfg)
+    across = [tab.intersection(LineString([(x, -99), (x, 99)])).length for x in (k.joint_mm * i / 60 for i in range(1, 60))]
+    head = max(across[30:])  # (near the cut it is wide again, where its neck joins the piece)
+    return {"kind": k.joint, "length_mm": k.joint_mm, "width_mm": round(head, 1), "neck_mm": round(min(across[:30]), 1),
+            "gap_mm": k.joint_gap_mm, "per_cut": k.joints_per_cut}
+
+
+def _joints(p: Pieces, cfg: Config, blocked, points, plate) -> tuple[list[Joint], list[dict]]:
+    """``joints_per_cut`` tabs along each edge two pieces share (``_places``), off ``blocked``; off the point
+    symbols too (``points``: a tree cut by a tab is hard to read), where there is such a place."""
+    k = cfg.pieces
+    hit, soft = (None if g.is_empty else prep(g) for g in (blocked, points))
+
+    def free(x: float, y: float, axis: str, inside) -> bool:
+        shape = joint_shape(cfg, x, y, axis, k.joint_gap_mm)
+        return inside.contains(shape) and (hit is None or not hit.intersects(shape))
+
+    def clear(x: float, y: float, axis: str, inside) -> bool:
+        return free(x, y, axis, inside) and (soft is None or not soft.intersects(joint_shape(cfg, x, y, axis, k.joint_gap_mm)))
+    edge = max(k.joint_edge_mm, k.joint_width_mm / 2 + k.joint_mm + KEY_CLEAR_MM)  # clear of the tabs of the next cut
+    found, missing = _places(p, k.joints_per_cut, k.joint_width_mm, edge, plate, clear)
+    if missing and soft is not None:
+        again, missing = _places(p, k.joints_per_cut, k.joint_width_mm, edge, plate, free)
+        short = {tuple(f[3]) for f in again} - {tuple(f[3]) for f in found}
+        count = lambda fs, b: sum(f[3] == b for f in fs)
+        found = [f for f in found if count(found, f[3]) >= count(again, f[3])] + [
+            f for f in again if f[3] in short or count(again, f[3]) > count(found, f[3])]
+    return [Joint(x, y, axis, between, joint_shape(cfg, x, y, axis), joint_shape(cfg, x, y, axis, k.joint_gap_mm))
+            for x, y, axis, between in found], missing
+
+
+def piece_outline(p: Pieces, piece: Piece) -> Polygon:
+    """A piece seen from above: its rectangle with its tabs, without the holes for the tabs of its neighbours.
+    Past the plate's own edges it goes on ``BEYOND_MM``."""
+    x0, y0, x1, y1 = piece.box
+    w, h = p.plate_mm
+    whole = box(x0 - BEYOND_MM if x0 <= 1e-9 else x0, y0 - BEYOND_MM if y0 <= 1e-9 else y0,
+                x1 + BEYOND_MM if x1 >= w - 1e-9 else x1, y1 + BEYOND_MM if y1 >= h - 1e-9 else y1)
+    tabs = [j.tab for j in p.joints if j.between[0] == piece.name]
+    holes = [j.hole for j in p.joints if j.between[1] == piece.name]
+    return unary_union([whole, *tabs]).difference(unary_union(holes))
 
 
 def pockets(p: Pieces, cfg: Config) -> Manifold:
@@ -353,9 +488,25 @@ def _slices(solid: Manifold, cuts: list[float], normal: tuple[float, float, floa
 def cut(solid: Manifold, p: Pieces) -> list[Manifold]:
     """The solid in pieces, in the order of ``p.pieces`` (an empty solid where a piece holds
     nothing of it)."""
+    if p.joints:
+        return [_piece(solid, p, piece) for piece in p.pieces]
     columns = _slices(solid, p.xs[1:-1], (1.0, 0.0, 0.0))
     cells = [_slices(col, p.ys[1:-1], (0.0, 1.0, 0.0)) for col in columns]  # cells[column][row from the bottom]
     return [cells[c][p.rows - 1 - r] for r in range(p.rows) for c in range(p.columns)]
+
+
+def _piece(solid: Manifold, p: Pieces, piece: Piece) -> Manifold:
+    """What of the solid is within a piece's ``piece_outline``."""
+    if solid.is_empty():
+        return solid
+    shape = piece_outline(p, piece)
+    x0, y0, x1, y1 = shape.bounds
+    for normal, at in (((1.0, 0.0, 0.0), x0 - 1), ((-1.0, 0.0, 0.0), -x1 - 1), ((0.0, 1.0, 0.0), y0 - 1), ((0.0, -1.0, 0.0), -y1 - 1)):
+        solid = solid.trim_by_plane(normal, at)  # first the neighbourhood: quicker
+    if solid.is_empty():
+        return solid
+    z0, z1 = solid.bounding_box()[2], solid.bounding_box()[5]
+    return solid ^ _cross_section(shape).extrude(z1 - z0 + 2).translate((0.0, 0.0, z0 - 1))
 
 
 def label_shape(piece: Piece, cfg: Config, prefix: str = ""):

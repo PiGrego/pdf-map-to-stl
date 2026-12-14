@@ -19,7 +19,7 @@ from pdf_map_to_stl.model3d import (
 def test_meadow_dots_are_small_domes_not_cylinders():
     cfg = load_config()  # "il prato dovrebbero essere puntini sferici non cilindrici"
     dots = cfg.texture("open_land")
-    assert (dots.size_mm, dots.pitch_mm, dots.edge) == (1.2, 1.6, "dome")
+    assert (dots.size_mm, dots.pitch_mm, dots.edge) == (1.2, 2.0, "dome")  # "prato un poco più rado" (14 December 2026)
     top = texture_round_mm(dots, dots.height_mm, cfg.printer)
     solid = texture_solid(_cross_section(Point(0, 0).buffer(dots.size_mm / 2, 32)), 0, dots.height_mm, top, dome_mm=dots.size_mm)
     widths = []
@@ -57,12 +57,12 @@ def test_in_the_legend_the_braille_is_over_the_letters_beside_a_tall_sample():
 
 
 def test_two_legend_columns_are_close_with_a_line_between():
-    cfg = load_config(overrides=("output.legend_max_height_mm=80",))
+    cfg = load_config(overrides=("output.legend_max_height_mm=80", "letters.show=braille"))  # measured in Braille only (the starting value until 8 December 2026)
     t = build_legend(["paved", "open_land", "building", "forbidden", "water", "canopy"], cfg)
     frames = next(lyr for lyr in t.layers if lyr.role == "frame")
     lines = [p for p in polygons(frames.geom) if p.bounds[3] - p.bounds[1] > 30 and p.bounds[2] - p.bounds[0] < 1.0]
     assert len(lines) == 1  # "al massimo puoi usare una riga per separarle"
-    off = load_config(overrides=("output.legend_max_height_mm=80", "features.legend_column_line=false"))
+    off = load_config(overrides=("output.legend_max_height_mm=80", "features.legend_column_line=false", "letters.show=braille"))
     plain = build_legend(["paved", "open_land", "building", "forbidden", "water", "canopy"], off)
     assert not any(lyr.role == "frame" and lyr.geom.intersects(lines[0]) for lyr in plain.layers)
 

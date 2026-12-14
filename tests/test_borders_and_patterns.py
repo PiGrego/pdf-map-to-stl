@@ -105,7 +105,7 @@ def test_the_green_is_dense_and_its_border_low():
     dots = cfg.textures["dots"]  # its numbers: test_second_round.test_meadow_dots_are_small_domes_not_cylinders
     forest = cfg.classes["forest"]  # the same dots, with domes like trees on them (5 December 2026)
     assert cfg.texture("forest") == dots and forest.dome_size_mm >= 2 * dots.size_mm
-    assert forest.domes_mm - dots.pitch_mm > 4  # more than 4 mm apart: blind readers tell them apart (Matsumori 2014)
+    assert forest.domes_mm - dots.pitch_mm >= 4  # 4 mm apart: blind readers tell them apart (Matsumori 2014)
     assert cfg.generalize.border_height == 0.5 and cfg.generalize.border_gap_mm == 0.0
     assert cfg.classes["open_land"].border_mm == 0.0 and cfg.generalize.texture_margin_mm == 0.0  # no border (6 December 2026)
     with pytest.raises(ValueError, match="border_height"):

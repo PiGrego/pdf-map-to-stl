@@ -85,7 +85,7 @@ def test_it_can_be_a_pin_and_the_second_point_is_two_pins():
     parts = [p.name for p in build_parts(t) if p.kind == "pin"]
     assert parts == ["position", "position_2"]
     text = short_text(t, load_config(settings=("simple",), overrides=("position.pin_shape=pin",)))
-    assert "Il perno è il punto delle coordinate e del QR code." in text and "I due perni vicini sono il secondo punto." in text
+    assert "Il perno è il posto che apre il QR code, a sinistra del simbolo del nord." in text and "I due perni vicini sono il secondo punto." in text
 
 
 @pytest.mark.slow
@@ -95,10 +95,10 @@ def test_it_is_the_first_thing_of_the_legend(simple):
     legend = build_legend(classes, cfg, textures=t.textures, you=True)
     cone = next(lyr for lyr in legend.layers if lyr.role == "pin")
     assert cone.profile == "cone" and cone.geom.bounds[3] - cone.geom.bounds[1] == pytest.approx(6.0, abs=0.01)
-    others = [lyr.geom for lyr in legend.layers if lyr.role == "terrain"]
-    assert cone.geom.centroid.y > max(g.bounds[3] for g in others)
+    others = [q for lyr in legend.layers if lyr.role == "terrain" for q in polygons(lyr.geom) if q.bounds[0] < cone.geom.bounds[2]]
+    assert cone.geom.centroid.y > max(q.bounds[3] for q in others)  # the top of the first column (the legend may have two)
     without = build_legend(classes, cfg, textures=t.textures)
-    assert not [lyr for lyr in without.layers if lyr.role == "pin"] and legend.height_mm > without.height_mm
+    assert not [lyr for lyr in without.layers if lyr.role == "pin"] and len(legend.braille_dots) > len(without.braille_dots)
 
 
 @pytest.mark.slow
@@ -151,8 +151,9 @@ def test_a_sharp_notch_makes_no_spike():
 # ---------------------------------------------------------------- north
 @pytest.mark.parametrize("style, room", [("symbol", 30.0), ("line", 22.3), ("arrow", 22.0)])
 def test_north_takes_little_room(style, room):
-    cfg = load_config(settings=("simple",), overrides=(f"features.north_style={style}", "features.second_north_symbol=false"))
-    assert margins(cfg, 170.0, "navile", (HERE,)).top == pytest.approx(room, abs=0.15)
+    cfg = load_config(settings=("simple",), overrides=(f"features.north_style={style}", "features.second_north_symbol=false",
+                                                       "letters.show=braille"))  # measured in Braille only (the starting value until 8 December 2026)
+    assert margins(cfg, 170.0, "navile").top == pytest.approx(room, abs=0.15)  # with no QR code beside it
 
 
 @pytest.mark.slow

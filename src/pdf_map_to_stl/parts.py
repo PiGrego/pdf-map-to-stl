@@ -65,7 +65,20 @@ def _column(geom, z0: float, z1: float, round_mm: float = 0.0) -> Manifold:
     return cs.extrude(z1 - z0).translate((0, 0, z0))
 
 
+PATTERN_STEP_MM = 0.2  # the rounded tops of a pattern's dots and ridges, in a part: steps about this high
+
+
+def _pattern(geom, layer, base_z: float) -> Manifold:
+    """A texture as it stands on the model: its dots domes, its ridges rounded."""
+    z0, z1 = base_z + (layer.z0_mm if layer.foot_mm is None else layer.foot_mm), base_z + layer.height_mm
+    cs = _cross_section(geom)
+    if cs.is_empty() or z1 <= z0:
+        return Manifold()
+    return texture_solid(cs, z0, z1, layer.round_mm, PATTERN_STEP_MM, layer.size_mm if layer.profile == "dome" else 0.0)
+
+
 def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None = None) -> list[Part]:
+    """The model in parts, each as in ``model.stl``: with the rounded tops of the patterns."""
     base_z = tm.base_mm
     skin = max(0.2, min(top_skin_mm, base_z - 0.4))
     parts: list[Part] = []
@@ -119,7 +132,9 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
     textured: dict[str, list] = {}  # a texture and its lower border: one part
     for layer in (lyr for lyr in tm.layers if lyr.role == "texture"):
         geom = layer.geom.difference(object_area) if not object_area.is_empty else layer.geom
-        solid = _column(geom, base_z + layer.z0_mm, base_z + layer.height_mm)
+        solid = _pattern(geom, layer, base_z)
+        if layer.foot_mm is not None and ground is not None:  # its sides go down through the area, whose edge is rounded
+            solid = solid - ground
         if not solid.is_empty():
             textured.setdefault(layer.cls, []).append((layer, solid))
     for name, pieces in textured.items():
@@ -143,7 +158,7 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
         parts.append(Part("braille", "braille", _union(dots), base_z + spec.dot_height_mm, t("parts.braille")))
     if grooves is not None:
         for p in parts:
-            if p.kind in ("terrain", "object"):
+            if p.kind in ("terrain", "object", "north"):
                 p.solid = p.solid - grooves
     if tm.relief or tm.surface is not None:  # slopes: every part rises with the ground; the plate fills the gap
         for p in parts:

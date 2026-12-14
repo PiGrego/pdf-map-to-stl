@@ -50,7 +50,7 @@ def test_the_simple_plate_has_eight_things_and_three_textures(tmp_path):  # stai
     text = (tmp_path / "description.txt").read_text(encoding="utf-8")
     assert "Piatto: strada." in text and "Basso, a puntini: verde." in text and "Alto, a righe incrociate: ostacolo." in text
     assert "Alto, a solco: edificio." in text  # as high as the obstacles, with a groove (5 December 2026)
-    assert len(text.splitlines()) < 20 and len(text.split()) < 110  # woods, plants, fountains: a line each (5 December)
+    assert len(text.splitlines()) < 20 and len(text.split()) < 115  # the cone and its coordinates too since 14 December 2026
 
 
 @pytest.mark.slow
@@ -145,14 +145,15 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     r, text, _ = simple
     assert text.splitlines() == [
         "Navile.", "1 centimetro sono 10 metri.", "Tienila con la stella in alto a destra: la sua punta in alto indica il nord.",
-        "Il cono è il punto delle coordinate e del QR code.", "In basso ci sono le coordinate e il QR code.",
-        "Una linea bassa in rilievo segna dove finisce la mappa: oltre ci sono il titolo e le coordinate.", "",
+        "Il cono è il posto che apre il QR code, a sinistra del simbolo del nord.", "Le sue coordinate: 44,53307 N 11,34910 E.",
+        "Una linea in rilievo segna dove finisce la mappa.", "",
         "Piatto: strada.", "Piatto, a righe lungo il bordo: portici.", "Basso, a puntini e cupole: bosco.",
         "Basso, a puntini: verde.", "Alto, a solco: edificio.", "Alto, a righe incrociate: ostacolo.",
         "Alto, a righe incrociate tonde: cespugli.", "Righe basse: scale.",
         "Anello a tacche con il centro incavato: fontana.", "Cupola: albero.",
         "Dove è alto non si passa."]  # the only water is in the fountain: no line of its own (5 December 2026)
-    assert not re.search(r"\d", text.replace("1 centimetro sono 10 metri", ""))  # no other number
+    rest = text.replace("1 centimetro sono 10 metri", "").replace("44,53307 N 11,34910 E", "")
+    assert not re.search(r"\d", rest)  # no other number
     assert {lyr["class"] for lyr in r["layers"] if lyr["role"] == "terrain"} == {
         "paved", "canopy", "forest", "open_land", "forbidden", "forbidden_plants", "building", "water"}  # 5 December
     assert r["stl"]["open_edges"] == 0 and not any(p.get("open_edges") for p in r["parts"])
@@ -160,20 +161,20 @@ def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
 
 
 @pytest.mark.slow
-def test_a_compass_rose_for_north_the_name_only_the_coordinates_and_the_code():
+def test_a_compass_rose_for_north_the_name_only_and_the_code():
     cfg = load_config(settings=("simple",))
     scene = load_scene(NAVILE, 0, WINDOW_SIMPLE, cfg.smoothing.curve_step_mm)
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     t = build_layers(build_map(scene, cfg), cfg, None, "navile", (HERE,))
     north = next(lyr for lyr in t.layers if lyr.role == "north")
     x0, y0, x1, y1 = north.geom.bounds
-    assert x1 - x0 == pytest.approx(20) == y1 - y0 and y1 == pytest.approx(t.height_mm - 5 - 2 - 7)  # a rose, at the top right,
+    assert x1 - x0 == pytest.approx(24) == y1 - y0 and y1 == pytest.approx(t.height_mm - 5 - 2 - 7)  # a rose, at the top right,
     # under its N (6 December 2026)
     assert x1 > t.width_mm - 35 and len(list(polygons(north.geom))) == 1
     assert t.title == "navile" and t.qr and len(t.positions) == 1
     assert t.scale_bar["length_mm"] == 40.0 and t.scale_bar["divisions"] == 4  # 4 cm in four parts (5 December 2026)
     assert t.map_box[3] - t.map_box[1] == pytest.approx(110.0, abs=0.5)  # the map loses nothing for it
-    assert t.positions[0]["braille_lines"] == 2  # two short lines, beside the code
+    assert t.positions[0]["braille_lines"] == 0  # its coordinates are in the code and in the text (14 December 2026)
     assert any(lyr.role == "pin" for lyr in t.layers)
 
 

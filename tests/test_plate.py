@@ -1,18 +1,19 @@
 """A plate of fixed size (--plate): the window is made to fill it at the chosen scale."""
 
 import argparse
+from pathlib import Path
 
 import pytest
 from sample_map import CROP_MM, NAVILE
 
 from pdf_map_to_stl.cli import _plate
 from pdf_map_to_stl.config import load_config
-from pdf_map_to_stl.pipeline import BuildOptions, build, plate_window
+from pdf_map_to_stl.pipeline import BuildOptions, auto_code_fits, build, plate_window
 from pdf_map_to_stl.scene import page_size_mm
 
 
 def _cfg():
-    cfg = load_config()
+    cfg = load_config(overrides=("letters.show=braille",))  # measured in Braille only (the starting value until 8 December 2026)
     cfg.map_scale = 5000  # as printed on the Navile map
     return cfg
 
@@ -20,7 +21,7 @@ def _cfg():
 @pytest.mark.slow
 def test_the_plate_comes_out_at_its_size_centred_on_the_picked_window(tmp_path):
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, scale=2500, plate_mm=(120.0, 100.0), validate=False,
-                           title="orienteering map sample Navile"))
+                           title="orienteering map sample Navile", overrides=("letters.show=braille",)))  # in both, no room for the map
     m = r["model"]
     assert m["width_mm"] == pytest.approx(120, abs=0.01) and m["height_mm"] == pytest.approx(100, abs=0.01)
     x0, y0, x1, y1 = r["size"]["window_mm"]
@@ -34,6 +35,21 @@ def test_the_plate_comes_out_at_its_size_centred_on_the_picked_window(tmp_path):
     assert (bar["metres"], bar["length_mm"], bar["divisions"], bar["label"]) == (100, 40.0, 4, "100 m")
     assert "barra in rilievo misura 100 m" in (tmp_path / "description.txt").read_text(encoding="utf-8")
     assert list((tmp_path / "parts").glob("*_scale_bar.stl"))  # its own part, for a colour of its own
+    # The cone put by itself is there, its QR code is not: it would leave a strip of map (14 December 2026).
+    assert len(r["positions"]) == 1 and not r["qr"]
+    assert "senza QR code" in (tmp_path / "build_notes.txt").read_text(encoding="utf-8")
+
+
+def test_the_code_put_by_itself_gives_way_to_the_map_on_a_small_plate():
+    def fits(*plate, share=0.5, name="navile", show="both"):
+        cfg = load_config(overrides=(f"position.auto_map_share={share}", f"letters.show={show}"))
+        cfg.map_scale = 5000
+        return auto_code_fits(BuildOptions(NAVILE, Path("out"), scale=1000, plate_mm=plate, title=name), cfg, (44.5, 11.3))
+    assert fits(170.0, 170.0) and fits(180.0, 180.0, name="parco della montagnola")  # an A1 mini's plate has it
+    assert not fits(120.0, 100.0) and fits(120.0, 100.0, share=0)  # "0": always
+    assert fits(340.0, 340.0)  # in the box
+    with pytest.raises(ValueError, match="auto_map_share"):
+        load_config(overrides=("position.auto_map_share=1",))
 
 
 def test_a_long_title_or_coordinates_take_room_from_the_map_not_the_plate(tmp_path):

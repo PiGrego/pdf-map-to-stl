@@ -113,8 +113,8 @@ def test_only_the_fields_of_the_chosen_shape_are_shown(pick_page):
         p.click(f"input[name=mode][value={mode}]")
         shown[mode] = {i for i in ("cropForm", "pointsBox", "undo", "close", "dEdge", "dQr", "fixedBox", "widthBox")
                        if p.locator(f"#{i}").is_visible()}
-    assert shown == {"rect": {"cropForm", "widthBox"}, "poly": {"pointsBox", "undo", "close", "dEdge", "widthBox"},
-                     "fixed": {"cropForm", "fixedBox"}}
+    assert shown == {"rect": {"cropForm", "widthBox", "dQr"}, "poly": {"pointsBox", "undo", "close", "dEdge", "widthBox", "dQr"},
+                     "fixed": {"cropForm", "fixedBox", "dQr"}}  # the QR code: a point in the middle by itself (14 December 2026)
 
 
 def test_only_the_map_switches_off_everything_besides_the_map(pick_page):
@@ -233,7 +233,8 @@ def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url
 def test_the_plate_can_be_written_in_letters(context, app_url):
     p = _open(context, app_url)
     p.get_by_label("Semplice").check()  # the detailed plate's 30 mm margins hold the letters too
-    assert p.get_by_role("radio", name="Braille", exact=True).is_checked()  # as it was
+    assert p.get_by_role("radio", name="Braille e lettere").is_checked()  # the start since 8 December 2026
+    p.get_by_role("radio", name="Braille", exact=True).check()
     fixed = p.evaluate("() => fixedSize().mapH")
     p.get_by_role("radio", name="Braille", exact=True).focus()
     p.keyboard.press("ArrowRight")  # without a mouse
@@ -244,7 +245,7 @@ def test_the_plate_can_be_written_in_letters(context, app_url):
     assert p.evaluate("() => pageState().writing") == "letters"
     p.reload()
     p.wait_for_function("() => document.getElementById('page').complete")
-    assert p.get_by_role("radio", name="Braille", exact=True).is_checked()  # kept only with a build (pageState)
+    assert p.get_by_role("radio", name="Braille e lettere").is_checked()  # kept only with a build (pageState)
 
 
 @pytest.mark.slow
@@ -540,7 +541,7 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     assert names[:4] == ["Italiano", "English", "Cerca", "Solo quelle cambiate"]
     assert names[-3:] == ["Salva per questa mappa", "Salva come file", "Chiudi"]
     groups = names[4:-3]
-    assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[2] == "Pezzi e chiavette (14)"
+    assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[2] == "Pezzi e incastri (21)"
     assert groups[3] == "Riquadro delle informazioni (5)" and len(groups) == 20
     assert w.locator("#count").text_content().startswith("Regolazioni: ") and w.locator("h2").count() == 21
 
@@ -558,7 +559,7 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     describe = "id => document.getElementById(id).getAttribute('aria-describedby').split(' ').map(x => document.getElementById(x).innerText).join(' ')"
     said = w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')")
     assert "chiavetta è più piccola" in said and "Di partenza: 0,1 · cambiata" in said
-    assert "Pezzi e chiavette (14; cambiate: 1)" in w.locator("#groups").inner_text()
+    assert "Pezzi e incastri (21; cambiate: 1)" in w.locator("#groups").inner_text()
     assert w.locator("#pending").text_content() == "Da salvare: 1."
     w.fill("#search", "")
     w.check("#onlyChanged")  # only what is changed: here, and by the slow tests before this one (page 2 saved them)

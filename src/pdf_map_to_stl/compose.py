@@ -24,7 +24,7 @@ from shapely.geometry import MultiLineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .config import Config, estimate_size_scale
+from .config import NOT_SHOWN, Config, estimate_size_scale
 from .geometry import polygons
 from .outlines import not_walls
 from .scene import PT_TO_MM, Primitive, Scene
@@ -68,7 +68,7 @@ def classify(scene: Scene, cfg: Config) -> list[Classified]:
         source, isom = cfg.classify(p)
         shown = cfg.shown_as(source)
         out.append(Classified(p, shown or source, isom, cfg.role(shown) if shown else "ignore", source))
-    return _stairs(_filled_rings(_lone_dashes(_course_halos(out, cfg), cfg), cfg), cfg)
+    return _stairs(_filled_rings(_symbol_discs(_lone_dashes(_course_halos(out, cfg), cfg), cfg), cfg), cfg)
 
 
 RING_NOTE = "small closed ring, filled"
@@ -270,6 +270,30 @@ def _lone_dashes(items: list[Classified], cfg: Config) -> list[Classified]:
         c = items[i]
         out[i] = Classified(c.prim, shown or target, f"{c.isom}: no stroke crosses it, so a dash of a line",
                             cfg.role(shown) if shown else "ignore", target)
+    return out
+
+
+DISC_NOTE = "disc under a point symbol, part of it"
+DISC_OFF_MM = 0.15  # a disc and its symbol have the same middle, within this (page mm)
+
+
+def _symbol_discs(items: list[Classified], cfg: Config) -> list[Classified]:
+    """Map programs draw a tree as a green ring on a small white disc. The disc is part of the symbol, not a
+    bit of white forest: taken as ground it put a smooth step under the tree's dome (14 December 2026: "perché
+    ci sono alberi con una sorta di base?"). A fill of a ground class at most ``recognition.symbol_disc_mm``
+    across (page mm), with its middle on the middle of a point symbol, is not shown: what is under it is."""
+    most = cfg.recognition.symbol_disc_mm
+    points = [c.prim.geom.centroid for c in items if c.role == "object" and cfg.classes[c.cls].shape and not c.prim.geom.is_empty]
+    if most <= 0 or not points:
+        return items
+    tree = cKDTree([(p.x, p.y) for p in points])
+    out = list(items)
+    for i, c in enumerate(items):
+        if c.role != "terrain" or c.prim.kind != "fill" or c.prim.extent_mm > most or c.prim.geom.is_empty:
+            continue
+        p = c.prim.geom.centroid
+        if tree.query((p.x, p.y))[0] * PT_TO_MM <= DISC_OFF_MM:
+            out[i] = Classified(c.prim, NOT_SHOWN, f"{c.isom}: {DISC_NOTE}", "ignore", NOT_SHOWN)
     return out
 
 

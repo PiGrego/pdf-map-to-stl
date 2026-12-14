@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
@@ -111,6 +112,20 @@ def parse_geo(text: str) -> GeoPoint:
     return GeoPoint(x, y, parse_coordinate(parts[2], "lat"), parse_coordinate(parts[3], "lon"))
 
 
+METRES_PER_DEGREE = 111_320.0  # of latitude
+
+
+def on_earth(centre: tuple[float, float], dx_mm: float, dy_mm: float, map_scale: float, north_deg: float = 0.0) -> tuple[float, float]:
+    """(latitude, longitude) of a place ``dx_mm`` to the right of the middle of the page and ``dy_mm`` below
+    it, on a map 1:``map_scale`` whose middle is at ``centre`` and whose north points ``north_deg`` east of
+    true north. The other way round of "Where I am" in the app (pick_template.html, placeOnPage)."""
+    a, k = math.radians(north_deg), map_scale / 1000  # metres on the ground per mm on the page
+    right, up = dx_mm * k, -dy_mm * k
+    east, north = right * math.cos(a) + up * math.sin(a), up * math.cos(a) - right * math.sin(a)
+    return (centre[0] + north / METRES_PER_DEGREE,
+            centre[1] + east / (METRES_PER_DEGREE * math.cos(math.radians(centre[0]))))
+
+
 def pins(index: int, x: float, y: float, diameter_mm: float) -> BaseGeometry:
     """Point ``index`` (1 or 2) as that many round pins, centred on (x, y)."""
     r, step = diameter_mm / 2, diameter_mm * 1.5
@@ -131,6 +146,7 @@ def qr_link(point: GeoPoint, template: str, decimals: int = 5) -> str:
     return template.format(lat=f"{point.lat:.{decimals}f}", lon=f"{point.lon:.{decimals}f}")
 
 
+@lru_cache(maxsize=64)  # the head of a plate is tried in many ways with the same code (read it, do not change it)
 def qr_matrix(text: str) -> list[list[int]]:
     """The dark (1) and light (0) squares of a QR code holding ``text``, without border.
     The error correction is at least M (15 % of the code can be damaged); higher when it

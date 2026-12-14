@@ -27,7 +27,7 @@ from . import i18n, pieces
 from .compose import build_map, classify
 from .config import Config, load_config, settings_dict, to_toml
 from .describe import describe, tactile_scale, write_description
-from .geo import MAX_POINTS, GeoPoint, check_points, name_parts
+from .geo import MAX_POINTS, GeoPoint, check_points, name_parts, on_earth
 from .legend import DEFAULT_TITLE, build_legend, classes_in_map, classes_in_model, legend_text
 from .model3d import (
     TactileModel,
@@ -43,7 +43,7 @@ from .parts import build_parts, write_parts
 from .preview import check_image, crop_image, plate_pieces_image, relief_image, terraces_image
 from .relief import clip_relief, find_relief
 from .report import symbol_inventory, write_csv, write_json, write_layers_svg
-from .scene import PT_TO_MM, Window, load_scene, page_size_mm, read_map_scale
+from .scene import PT_TO_MM, Scene, Window, load_scene, page_size_mm, read_map_scale
 from .size import SizeSuggestion, describe_size, suggest_size
 from .tactile_check import check_model
 from .tuner import write_tuner
@@ -110,6 +110,7 @@ class BuildOptions:
     overrides: tuple = ()  # "section.key=value" strings, applied last
     geo: tuple[GeoPoint, ...] = ()  # position points: where the map is on Earth (geo.py)
     plate_mm: tuple[float, float] | None = None  # fixed plate size (--plate): the window is made to fill it
+    map_centre: tuple[float, float] | None = None  # latitude and longitude of the middle of the page; None = from the file name
 
 
 def describe_window(crop_mm) -> str:
@@ -187,7 +188,8 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
         map_h = h - mg.top - mg.bottom
     if map_h < MIN_PLATE_MAP_MM:
         raise ValueError(f"a {w:g} by {h:g} mm plate leaves no room for the map: the Braille title, north symbols "
-                         f"and coordinates take {mg.top + mg.bottom:g} mm of its height")
+                         f"and coordinates take {mg.top + mg.bottom:g} mm of its height. Give a shorter name (--title), "
+                         "a larger plate, or one writing only (--set letters.show=braille)")
     enlarge = cfg.map_scale / o.scale  # mm on the plate per mm on the page
     ww, wh = w / enlarge, map_h / enlarge
     if ww > page_w + 1e-6 or wh > page_h + 1e-6:
@@ -198,6 +200,70 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     y0 = min(max(cy - wh / 2, 0.0), page_h - wh)
     # Rounded as the description and the rebuild command write it, so a rebuild is identical.
     return (round(x0, 3), round(y0, 3), round(x0 + ww, 3), round(y0 + wh, 3))
+
+
+def map_centre(o: BuildOptions, cfg: Config) -> tuple[float, float] | None:
+    """The coordinate of the middle of the map's page: given, else at the end of the file name."""
+    if o.map_centre:
+        return o.map_centre
+    text = name_parts(o.pdf.stem)[2] if cfg.app.centre_from_name else None
+    if not text:
+        return None
+    lat, lon = (float(v) for v in text.split(","))
+    return lat, lon
+
+
+def wants_auto_point(o: BuildOptions, cfg: Config) -> bool:
+    """Whether the build puts the cone, its coordinates and the QR code at the middle of the plate by itself
+    (``position.auto``): no point asked, not a test tile, the map's scale and its middle's coordinate known."""
+    return (cfg.position.auto == "middle" and not o.geo and o.region_mm is None and bool(cfg.map_scale)
+            and map_centre(o, cfg) is not None)
+
+
+def auto_code_fits(o: BuildOptions, cfg: Config, centre: tuple[float, float]) -> bool:
+    """Whether the QR code of ``position.auto`` goes on a plate of fixed size: not where the map would have less than
+    ``position.auto_map_share`` of its height, and more without the code. Nobody asked for it: the map comes first."""
+    w, h = o.plate_mm
+    if not (cfg.position.qr and cfg.map_scale and o.scale):
+        return True
+    title, metres_per_mm, there = plate_title(o, cfg, o.scale), o.scale / 1000, (GeoPoint(0.0, 0.0, *centre),)
+    if info_box(cfg, w, h, title, there, None, metres_per_mm) is not None:
+        return True
+    plain = replace(cfg, position=replace(cfg.position, qr=False))
+    coded, bare = (m.top + m.bottom for m in (margins(c, w, title, there, None, metres_per_mm) for c in (cfg, plain)))
+    return h - coded >= cfg.position.auto_map_share * h or bare >= coded
+
+
+def auto_point(o: BuildOptions, cfg: Config, scene: Scene, title: str, centre: tuple[float, float]) -> GeoPoint:
+    """The point of ``position.auto``: the middle of the window (of a polygon, a place inside it), moved off
+    the cuts of a plate in pieces, where the cone would be cut in two."""
+    k = cfg.width_mm / (scene.width_pt * PT_TO_MM)  # plate mm per page mm
+    x0, y0 = scene.page_rect[:2]
+    w, h = cfg.width_mm, scene.height_pt * PT_TO_MM * k
+    x, y = w / 2, h / 2  # on the map's part of the plate, from its top-left corner
+    if scene.is_polygon:
+        p = scene.window.centroid if scene.window.contains(scene.window.centroid) else scene.window.representative_point()
+        x, y = (p.x - x0) * PT_TO_MM * k, (p.y - y0) * PT_TO_MM * k
+    else:
+        there = (GeoPoint(0.0, 0.0, *centre),)
+        metres_per_mm = cfg.map_scale / k / 1000
+        mg = None if info_box(cfg, w, h, title, there, None, metres_per_mm) else margins(cfg, w, title, there, None, metres_per_mm)
+        top, total = (mg.top, mg.top + h + mg.bottom) if mg else (0.0, h)
+        reach = cfg.position.pin_mm / 2 + cfg.position.clear_mm
+        plan = pieces.plan(w, total, cfg)
+        if plan is not None:
+            x = _off(x, plan.xs[1:-1], reach, w)
+            y = _off(y, [total - c - top for c in plan.ys[1:-1]], reach, h)
+    px, py = round(x0 * PT_TO_MM + x / k, 3), round(y0 * PT_TO_MM + y / k, 3)  # page mm, as --geo writes it
+    page_w, page_h = page_size_mm(o.pdf, o.page)
+    return GeoPoint(px, py, *on_earth(centre, px - page_w / 2, py - page_h / 2, cfg.map_scale, cfg.position.north_deg))
+
+
+def _off(v: float, cuts: list[float], reach: float, length: float) -> float:
+    """``v``, or the nearest place to it at least ``reach`` from every cut and from the two ends."""
+    tries = [v, *(c + s * reach for c in cuts for s in (1, -1))]
+    free = [t for t in tries if reach <= t <= length - reach and all(abs(t - c) >= reach - 1e-9 for c in cuts)]
+    return min(free, key=lambda t: abs(t - v)) if free else v
 
 
 def _set_size(cfg: Config, o: BuildOptions, scene_width_pt: float, sg: SizeSuggestion) -> str:
@@ -404,8 +470,12 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
     # 2. Scene: every paint operation of the page (or crop) as a clipped polygon. A fixed
     #    plate (--plate) first sets the window that fills it.
     map_scale_source = set_map_scale(cfg, o.map_scale, o.pdf, o.page)
-    if o.plate_mm:
-        o = replace(o, crop_mm=plate_window(o, cfg))
+    centre = map_centre(o, cfg) if wants_auto_point(o, cfg) else None  # position.auto: a point at the middle
+    coded = not (centre and o.plate_mm) or auto_code_fits(o, cfg, centre)
+    if not coded:
+        cfg.position = replace(cfg.position, qr=False)
+    if o.plate_mm:  # (its code takes room in the margins: there already, its place only once the window is known)
+        o = replace(o, crop_mm=plate_window(replace(o, geo=(GeoPoint(0.0, 0.0, *centre),)) if centre else o, cfg))
     step("page")
     scene = load_scene(o.pdf, o.page, o.crop_mm, cfg.smoothing.curve_step_mm)
 
@@ -424,10 +494,14 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
         size_lines.append(i18n.t("size.plate_fixed_box" if filled else "size.plate_fixed", w=i18n.num(o.plate_mm[0]),
                                  h=i18n.num(o.plate_mm[1]), scale=f"{o.scale:g}", ww=i18n.num(x1 - x0, ".1f"),
                                  wh=i18n.num(y1 - y0, ".1f")))
+        if not coded:
+            size_lines.append(i18n.t("size.no_code"))
     write_settings(cfg, o.out / "settings_used.toml", o.pdf.name)
 
     # 5. Tactile model and legend at print scale; one body and one part per layer each.
     title = plate_title(o, cfg, cfg.map_scale * scene.width_pt * PT_TO_MM / cfg.width_mm)
+    if centre:
+        o = replace(o, geo=(auto_point(o, cfg, scene, title, centre),))
     if len(o.geo) > MAX_POINTS:
         raise ValueError(f"at most {MAX_POINTS} position points (--geo)")
     relief = None

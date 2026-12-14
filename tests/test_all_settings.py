@@ -56,7 +56,7 @@ def test_every_setting_says_what_it_does_in_both_languages(code):
 
 def test_each_setting_has_its_field():
     by_key = {e["key"]: e for e in _every(allsettings.page_data("it", "detailed", ""))}
-    assert by_key["pieces.keys"]["kind"] == "bool" and by_key["pieces.key_gap_mm"]["kind"] == "number"
+    assert by_key["pieces.joint"]["choices"] == ["dovetail", "puzzle", "keys", "none"] and by_key["pieces.key_gap_mm"]["kind"] == "number"
     assert by_key["smoothing.line_join"]["choices"] == ["round", "mitre", "bevel"]
     assert by_key["class.paved.texture"]["choices"][0] == "none" and "dots" in by_key["class.paved.texture"]["choices"]
     assert by_key["features.rose_points"]["choices"] == [4, 8]

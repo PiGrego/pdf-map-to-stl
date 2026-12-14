@@ -23,16 +23,18 @@ from .config import load_config
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .model3d import margins
+from .pieces import JOINT_MARGIN_MM, has_tabs
 from .pipeline import short_name
 from .scene import PT_TO_MM, image_only, read_map_scale
 
 PREVIEW_LONG_SIDE_PX = 2400
 MARGIN_WIDTH_MM = 170.0  # the plate the app starts with
+MARGIN_WIDTHS_MM = (100.0, 120.0, 140.0, MARGIN_WIDTH_MM, 200.0, 230.0)  # a narrow plate stacks more of its head: the page takes the nearest
 A_POINT = (GeoPoint(0.0, 0.0, 44.0, 11.0),)
 
 
-def _margins_by_details() -> dict[str, dict[str, list[float]]]:
-    """The usual top and bottom margins (mm) of the detailed and of the simple plate, for
+def _margins_by_details(width_mm: float = MARGIN_WIDTH_MM) -> dict[str, dict[str, list[float]]]:
+    """The usual top and bottom margins (mm) of the detailed and of the simple plate, this wide, for
     each choice of what is on it besides the map: key "TNBPQ" with 1 or 0 for the
     title, the north symbols, the scale bar, a position point and its QR code. With raised
     letters, the same under "simple both", "simple letters"... The page uses them to size a
@@ -46,7 +48,7 @@ def _margins_by_details() -> dict[str, dict[str, list[float]]]:
             for title, north, bar, point, qr in product((1, 0), repeat=5):
                 c = replace(cfg, features=replace(cfg.features, north_symbol=bool(north), scale_bar=bool(bar)),
                             position=replace(cfg.position, qr=bool(qr)), letters=replace(cfg.letters, show=show))
-                m = margins(c, MARGIN_WIDTH_MM, "title" if title else "", A_POINT if point else (), metres_per_mm=1.0)
+                m = margins(c, width_mm, "title 1:1000" if title else "", A_POINT if point else (), metres_per_mm=1.0)
                 by[f"{title}{north}{bar}{point}{qr}"] = [round(m.top, 2), round(m.bottom, 2)]
     i18n.set_language(lang)
     return out
@@ -78,11 +80,17 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "bed_mm": list(cfg.size.bed),  # the printer's bed: a larger plate comes out in pieces (pieces.py)
         "pieces": cfg.pieces.enabled,
         "pieces_margin_mm": cfg.pieces.margin_mm,
+        "pieces_tab_mm": cfg.pieces.joint_mm + 2 * JOINT_MARGIN_MM if has_tabs(cfg) else 0,  # what a tab takes of the bed
         "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,
+        "margins_by_width": {f"{w:g}": by_details if w == MARGIN_WIDTH_MM else _margins_by_details(w) for w in MARGIN_WIDTHS_MM},
         # the title, north... in a box on the map, no margins, from this plate width up (info.layout); None: never
         "box_from_mm": (None if cfg.info.layout == "strip" or not cfg.wants_box(float("inf"))
                         else 0.0 if cfg.info.layout == "box" else cfg.info.box_from_mm),
+        # with no point put by hand, one at the middle of the plate (position.auto), where the middle of the map is known
+        "auto_point": cfg.position.auto == "middle",
+        "auto_map_share": cfg.position.auto_map_share,  # ...without its code where the map would have less than this
+        "map_centre": name_parts(pdf.stem)[2] if cfg.app.centre_from_name else None,
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)
         "languages": {code: i18n.catalogue(code)["meta.name"] for code in i18n.languages()},
         "text": {k.removeprefix("pick."): v for k, v in i18n.catalogue(i18n.language()).items() if k.startswith("pick.")},

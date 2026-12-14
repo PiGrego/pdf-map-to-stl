@@ -23,6 +23,8 @@ BACKGROUND = (255, 255, 255)
 PLATE = (205, 205, 198)
 TEXTURE_SHADE = 0.8  # textures drawn a little darker than their class
 BRAILLE = (40, 40, 40)
+GROOVE_SHADE = 0.7  # the bottom of a groove, darker than what it is cut into...
+HOLLOW = (150, 150, 145)  # ...and lighter in the compass rose, which is drawn black
 
 # Okabe-Ito colours: distinguishable with colour-vision deficiencies.
 CHECK_COLOURS = {
@@ -47,6 +49,10 @@ def relief_image(t: TactileModel, colours: dict, px_per_mm: float = 8.0) -> Imag
     rgb[plate] = PLATE
     for layer in sorted(t.layers, key=lambda lyr: lyr.height_mm):
         mask = _mask(layer.geom, (w, h), px_per_mm) & plate
+        if layer.role == "groove":  # cut into what is there (a building, the compass rose)
+            z[mask] = layer.z0_mm
+            rgb[mask] = rgb[mask] * GROOVE_SHADE if layer.on != "north" else HOLLOW
+            continue
         top = layer.height_mm
         sel = mask & (top >= z) if top >= 0 else mask
         z[sel] = top
@@ -128,7 +134,7 @@ def _font(px: int):
 
 def draw_pieces(img: Image.Image, pieces: dict, to_px, inside: tuple[float, float, float, float] | None = None) -> Image.Image:
     """The cuts of a plate in pieces (pieces.py) on a picture of it, each piece's name in its
-    middle and each key as a small bow tie on its cut. ``to_px`` turns plate mm (x, y up) into
+    middle, each tab that goes into the next piece and each key as a small bow tie on its cut. ``to_px`` turns plate mm (x, y up) into
     picture pixels; ``inside`` (plate mm) is the part of the plate the picture shows, where the
     names go."""
     out = img.convert("RGB")
@@ -145,6 +151,10 @@ def draw_pieces(img: Image.Image, pieces: dict, to_px, inside: tuple[float, floa
         if 0 < py < h:
             dw.line([(0, py), (w, py)], fill=HALO, width=3 * line)
             dw.line([(0, py), (w, py)], fill=CUT_COLOUR, width=line)
+    for j in pieces.get("joints") or []:  # each tab as it goes into the next piece
+        along = [to_px(x, y) for x, y in j["outline_mm"]]
+        for colour, width in ((HALO, 3 * line), (CUT_COLOUR, line)):
+            dw.line([*along, along[0]], fill=colour, width=width, joint="curve")
     for key in pieces.get("keys") or []:
         dw.polygon([to_px(x, y) for x, y in bow_tie(key, pieces["key"])], fill=HALO, outline=CUT_COLOUR, width=max(2, line // 2))
     font = _font(max(18, round(min(w, h) / 25)))

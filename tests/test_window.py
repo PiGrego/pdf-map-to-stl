@@ -67,7 +67,7 @@ def test_description_tells_the_map_has_the_window_shape(polygon_build):
     out, _ = polygon_build
     text = (out / "description.txt").read_text(encoding="utf-8")
     notes = (out / "build_notes.txt").read_text(encoding="utf-8")
-    assert "finestra a poligono di 5 punti" in notes and "linea bassa in rilievo" in text
+    assert "finestra a poligono di 5 punti" in notes and "lungo il suo bordo corre una linea in rilievo" in text
 
 
 @pytest.mark.slow

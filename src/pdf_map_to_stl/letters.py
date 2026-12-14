@@ -30,7 +30,7 @@ STYLES = ("plain", "lve")  # "plain": no serifs (an I is one stroke); "lve": the
 class LetterSpec:
     """Physical size of the raised letters; never scaled with the map (docs/FONTI.md)."""
 
-    show: str = "braille"  # what the plates are written in: "braille", "both" or "letters"
+    show: str = "both"  # what the plates are written in: "braille", "both" (since 8 December 2026) or "letters"
     style: str = "plain"  # "plain": no serifs, an I is one stroke (blind readers, 5 December 2026); "lve": the I of Verdana
     height_mm: float = 10.0  # of a capital
     stroke_mm: float = 1.2
@@ -39,6 +39,7 @@ class LetterSpec:
     stem_gap_mm: float = 1.5  # more than that, between an I and a letter with a stem
     space_mm: float = 8.0  # between two words
     line_spacing_mm: float = 14.0  # from a line to the next
+    scale: bool = True  # "both": the scale too, after the name ("1:1000") and beside the scale bar ("40 M")
     legend_max_width_mm: float = 170.0  # "both", legend_layout "beside": on a wider legend the letters go under the Braille
     legend_layout: str = "stacked"  # "both": "stacked" = the name in Braille, the same in letters under it, beside a sample
     # as tall as both; "beside" = the letters at the right of the Braille
