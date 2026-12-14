@@ -29,8 +29,11 @@ Two shapes (``relief.shape``):
   is flat at its band's level; between two lines the ground rises evenly, like a soap
   film stretched between them (the Laplace equation on a grid, ``smooth_surface``). The
   surface is then rounded by ``relief.round_mm``, so the crease where it crosses a line
-  becomes a curve. The top of a hill inside its last contour stays flat at that contour's
-  height: the map does not say how much higher it goes.
+  becomes a curve. Beside water the ground leaves the water's height little by little, over
+  ``relief.bank_mm``: a contour line that runs along a canal would otherwise be a cliff, and a
+  cliff between two cells of the grid comes out as the teeth of a saw (14 December 2026). The top
+  of a hill inside its last contour stays flat at that contour's height: the map does not say how
+  much higher it goes.
 """
 
 from __future__ import annotations
@@ -63,6 +66,7 @@ MIN_BAND_MM2 = 1.0  # bands smaller than this (page mm²) are slivers between li
 MIN_WATER_MM2 = 4.0  # water smaller than this (fountains, wells) does not mark low ground
 SURFACE_CELL_MM = 0.5  # smooth slopes: grid of the surface on the model (coarser on large plates)
 SURFACE_MAX_CELLS = 300_000  # ...so that the grid has at most about this many cells
+SHORE_CELLS = 1.5  # with a bank, the ground is as flat as the water this many cells past its edge: the edge is level
 
 
 @dataclass
@@ -89,13 +93,42 @@ class Surface:
     cell: float  # side of a cell, mm
     area: BaseGeometry  # where the ground rises (the map), model mm
     top: float = 0.0  # the highest ground on the map, mm
-    mesh_mm: float = 1.0  # the longest side of a triangle once the model follows the surface
+    smooth: bool = False  # no cliffs in it (relief.bank_mm): read between the cells in curves
+    _curves: np.ndarray | None = field(default=None, repr=False, compare=False)
+    _bent: np.ndarray | None = field(default=None, repr=False, compare=False)  # where it bends (``bends``), kept
+    mesh_mm: float = 0.3  # where the ground bends, the model's triangles are halved down to about this side...
+    accuracy_mm: float = 0.015  # ...until the model is this near to the surface
 
     def at(self, x, y) -> np.ndarray:
-        """The height at model points (x, y arrays), between the cell centres."""
+        """The height at model points (x, y arrays), between the cell centres: in curves (cubic) where the
+        ground has no cliff, so the cells are not seen on a steep bank; else in straight lines, which do not
+        swing past the cliff."""
         col = (np.asarray(x, float) - self.x0) / self.cell - 0.5
         row = (np.asarray(y, float) - self.y0) / self.cell - 0.5
-        return ndimage.map_coordinates(self.heights, [np.atleast_1d(row), np.atleast_1d(col)], order=1, mode="nearest")
+        at = [np.atleast_1d(row), np.atleast_1d(col)]
+        if not self.smooth:
+            return ndimage.map_coordinates(self.heights, at, order=1, mode="nearest")
+        if self._curves is None:
+            self._curves = ndimage.spline_filter(self.heights, order=3, mode="nearest")
+        return np.clip(ndimage.map_coordinates(self._curves, at, order=3, mode="nearest", prefilter=False), 0.0, None)
+
+
+    def bends(self, box_lo: np.ndarray, box_hi: np.ndarray, eps: float = 2e-4) -> np.ndarray:
+        """For each rectangle (``box_lo``, ``box_hi``: n x 2 model points), whether the ground bends
+        anywhere in it; where it does not, one flat triangle follows it exactly."""
+        if self._bent is None:
+            h = np.pad(self.heights, 1, mode="edge")
+            bent = ((np.abs(h[2:, 1:-1] - 2 * h[1:-1, 1:-1] + h[:-2, 1:-1]) > eps)
+                    | (np.abs(h[1:-1, 2:] - 2 * h[1:-1, 1:-1] + h[1:-1, :-2]) > eps)
+                    | (np.abs(h[2:, 2:] - h[2:, :-2] - h[:-2, 2:] + h[:-2, :-2]) > 4 * eps))
+            self._bent = np.pad(bent.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))  # sums over rectangles
+        rows, cols = self.heights.shape
+        origin = np.array([self.x0, self.y0])
+        lo = np.floor((box_lo - origin) / self.cell - 1.0).astype(int)
+        hi = np.ceil((box_hi - origin) / self.cell + 1.0).astype(int)
+        c0, c1 = np.clip(lo[:, 0], 0, cols), np.clip(hi[:, 0], 0, cols)
+        r0, r1 = np.clip(lo[:, 1], 0, rows), np.clip(hi[:, 1], 0, rows)
+        return self._bent[r1, c1] - self._bent[r0, c1] - self._bent[r1, c0] + self._bent[r0, c0] > 0
 
 
 def low_water(m: MapModel) -> BaseGeometry:
@@ -117,7 +150,8 @@ PULL = 1e-4  # a free patch with no fixed edge stays at its band's height (keeps
 
 
 def smooth_surface(bands: list[tuple[BaseGeometry, float]], area: BaseGeometry, water: BaseGeometry,
-                   round_mm: float, mesh_mm: float = 1.0, show: BaseGeometry | None = None) -> Surface | None:
+                   round_mm: float, mesh_mm: float = 0.3, show: BaseGeometry | None = None, bank_mm: float = 0.0,
+                   accuracy_mm: float = 0.015) -> Surface | None:
     """The smooth ground through the contour lines (``relief.shape = "smooth"``), on the model.
 
     ``bands`` are the bands with the height of their level (mm), ``area`` the map, ``water``
@@ -125,7 +159,9 @@ def smooth_surface(bands: list[tuple[BaseGeometry, float]], area: BaseGeometry, 
     the ground is held at the band's height, and water is held flat at its band's height.
     Every other cell takes the mean of its four neighbours (the Laplace equation), so the
     ground rises evenly from one contour line to the next. Then the surface is rounded by a
-    Gaussian blur of ``round_mm / 2`` (0 = not rounded), and water is made flat again.
+    Gaussian blur of ``round_mm / 2`` (0 = not rounded), and water is made flat again. With
+    ``bank_mm`` the ground beside water starts at the water's height and reaches its own over that
+    distance, in a curve: no cliff along a canal.
     ``show`` is the part of ``area`` that the plate shows (default: all of it): the surface
     is worked out on the whole area, so a piece of a map slopes as the whole map does, then
     lowered so that the lowest ground the plate shows is at 0."""
@@ -184,6 +220,12 @@ def smooth_surface(bands: list[tuple[BaseGeometry, float]], area: BaseGeometry, 
         blurred = ndimage.gaussian_filter(np.where(inside, h, 0.0), sigma)
         h = np.where(inside, blurred / np.maximum(weight, 1e-9), h)
         h[wet] = level[wet]  # water stays flat
+    if bank_mm > 0 and wet.any():
+        away, shore = ndimage.distance_transform_edt(~wet, return_indices=True)
+        share = np.clip((away - SHORE_CELLS) * cell / bank_mm, 0.0, 1.0)
+        share = share * share * (3 - 2 * share)  # level at the water, level again where it joins the ground
+        low = level[shore[0], shore[1]]
+        h = np.where(inside, low + (h - low) * share, h)
     # Beyond the map's edge, the nearest value inside: the edge is sampled without dropping.
     near = ndimage.distance_transform_edt(~inside, return_distances=False, return_indices=True)
     h = h[near[0], near[1]]
@@ -193,7 +235,8 @@ def smooth_surface(bands: list[tuple[BaseGeometry, float]], area: BaseGeometry, 
         h = h - float(h[shown].min())
     h = np.clip(h, 0.0, None)
     top = float(h[shown].max()) if shown.any() else 0.0
-    return Surface(h, x0, y0, cell, show, top, mesh_mm)
+    return Surface(h, x0, y0, cell, show, top, mesh_mm=mesh_mm, accuracy_mm=accuracy_mm,
+                   smooth=round_mm > 0 and (bank_mm > 0 or not wet.any()))
 
 
 def clip_relief(r: Relief, window: BaseGeometry) -> Relief:

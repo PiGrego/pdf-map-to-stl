@@ -37,7 +37,7 @@ def plate(request, tmp_path_factory):
     """A 170 x 170 mm plate at 1:1000 with two position points and the QR code."""
     out = tmp_path_factory.mktemp(f"plate_{request.param}")
     r = build(BuildOptions(NAVILE, out, crop_mm=CROP_MM, plate_mm=(170, 170), scale=1000, geo=POINTS, title="orienteering map sample Navile", validate=False,
-                           overrides=(f"output.language={request.param}",)))
+                           overrides=(f"output.language={request.param}", "position.coordinates=true", "position.qr_label=true")))
     yield request.param, out, r
     load_config()  # back to the default language for the other tests
 
@@ -78,7 +78,7 @@ def test_the_title_is_read_without_a_slash(plate):
     heading = text.splitlines()[0]
     assert "/" not in heading.split(":", 1)[1]
     assert " / " in r["model"]["braille_title"]  # on the plate the title has two lines
-    assert {"it": "su 2 righe", "en": "on 2 lines"}[lang] in text  # the compass rose takes the top right (narrower since 6 December)
+    assert {"it": "su 3 righe", "en": "on 3 lines"}[lang] in text  # the name on two, the scale under it (14 December 2026)
     assert "/" not in (out / "parts" / "README.txt").read_text(encoding="utf-8").splitlines()[0]
 
 
@@ -109,7 +109,7 @@ def test_each_point_starts_its_own_braille_line(plate):
 
 
 def test_coordinates_take_the_whole_margin_when_that_keeps_them_on_one_line():
-    cfg = load_config()
+    cfg = load_config(overrides=("position.coordinates=true", "position.qr_label=true"))  # as until 14 December 2026, both now a choice
     narrow = margins(cfg, 160, "a title", POINTS)
     assert narrow.geo_lines[0].startswith("1: ") and narrow.geo_lines[2].startswith("2: ")
     assert narrow.geo_lines[1].startswith("    ") and narrow.geo_lines[3].startswith("    ")  # indented longitude

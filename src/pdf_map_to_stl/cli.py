@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--geo", type=_geo, action="append", default=[], metavar="X,Y,LAT,LON",
                    help="a position point: X,Y in mm from the page's top-left corner (as --crop; pick.html "
                         "gives them), and its latitude and longitude (44.51234 or 44°30'44\"N). Marked by pins, "
-                        "coordinates in Braille in the bottom margin. Up to two")
+                        "coordinates in description.txt and in a QR code. Up to two")
     b.add_argument("--no-validate", action="store_true", help="skip the pixel check against the PDF")
     b.add_argument("-o", "--out", type=Path, help="output folder (default outputs/<map name>)")
 

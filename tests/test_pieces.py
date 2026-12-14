@@ -2,6 +2,7 @@
 the chosen part of the map (7 December 2026: "dare la dimensione dell'area che si vuole
 renderizzare 3D ma allo stesso tempo l'area di stampa (così da avere già i modelli divisi)";
 "avere nella cartella di output anche l'immagine del ritaglio stampato 3D"), held together by
+tabs like swallows' tails (tests/test_after_the_event.py), or by
 butterfly keys ("il top sarebbe una feature negativa tra pezzi, e poi stampo la "chiavetta" che li
 collega"; "basterebbe un incavo di 0.6"; "un decimo di millimetro va bene")."""
 
@@ -98,7 +99,8 @@ def test_the_pieces_are_closed_files_with_their_names_underneath(tmp_path):
     assert not (tmp_path / "model.stl").exists()
     assert r["open_edges"] == 0 and all(f["open_edges"] == 0 and f["genus"] == 0 for f in r["pieces"]["files"])
     a1 = next(f for f in r["pieces"]["files"] if f["name"] == "A1")
-    assert a1["bounds_mm"][0] == pytest.approx(0) and a1["bounds_mm"][1] == pytest.approx(50, abs=0.01)
+    assert a1["bounds_mm"][0] == pytest.approx(0)  # the cut is at 50, its tabs go 6 mm into the piece under it
+    assert a1["bounds_mm"][1] == pytest.approx(50 - cfg.pieces.joint_mm, abs=0.01)
     whole = write_model(t, tmp_path, "model", _cfg())
     assert whole["files"] == ["model.stl"] and not list(tmp_path.glob("model_*.stl"))  # no pieces of before
     assert whole["volume_mm3"] > r["volume_mm3"]  # the names are cut out of the pieces
@@ -167,15 +169,13 @@ def test_a_real_map_in_pieces_with_its_crop_picture(tmp_path):
     notes = (tmp_path / "build_notes.txt").read_text(encoding="utf-8")
     assert "PEZZI" in notes
     assert "pezzi da accostare" in (tmp_path / "description.txt").read_text(encoding="utf-8")
-    keys = r["keys"]  # the pockets are under the pieces and under their base in parts/, the keys in one file
-    assert keys and keys["file"] == "chiavette.stl" and (tmp_path / "chiavette.stl").exists()
-    assert keys["count"] == len(p["keys"]) + len((r["legend_stl"].get("pieces") or {}).get("keys") or []) >= 1
-    assert keys["open_edges"] == 0 and f"Stampa chiavette.stl: {keys['count']} chiavette" in notes
+    assert p["joints"] and not r["keys"] and not (tmp_path / "chiavette.stl").exists()  # tabs: nothing to print apart
+    assert "a coda di rondine" in notes and "linguett" not in (tmp_path / "description.txt").read_text(encoding="utf-8")
     assert "chiavett" not in (tmp_path / "description.txt").read_text(encoding="utf-8")  # less is more
 
 
 def _key_cfg(*overrides):
-    return _cfg("size.bed_mm=180", *overrides)
+    return _cfg("size.bed_mm=180", "pieces.joint=keys", *overrides)  # a choice: the tabs since 14 December 2026
 
 
 def test_two_keys_sit_across_each_cut_away_from_the_corners_and_the_names():
@@ -195,7 +195,7 @@ def test_two_keys_sit_across_each_cut_away_from_the_corners_and_the_names():
         assert not any(pocket.intersects(n) for n in names)
     a1_a2 = sorted(k.y for k in p.keys if k.between == ("A1", "A2"))
     assert a1_a2 == pytest.approx([130 + 130 / 4, 130 + 3 * 130 / 4])  # spread along the edge
-    assert not plan(300, 260, _key_cfg("pieces.keys=false")).keys
+    assert not plan(300, 260, _key_cfg("pieces.joint=none")).keys
     assert len(plan(300, 260, _key_cfg("pieces.keys_per_cut=1")).keys) == 4
 
 

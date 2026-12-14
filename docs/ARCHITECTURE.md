@@ -49,7 +49,7 @@ and a tactile legend, and checks what is still too fine. Pixels are used only to
  tactile model (mm) ──▶ model.stl (one body)
    │
    ├─ pieces.py         model_A1.stl… (a plate larger than the printer's bed, cut into pieces that fit it)
-   │                    chiavette.stl / keys.stl (butterfly keys; their pockets under the cuts)
+   │                    (tabs like swallows' tails hold them; or butterfly keys in chiavette.stl / keys.stl)
    ├─ parts.py          parts/*.stl    (one STL per layer, aligned, non-overlapping; parts/A1/… for pieces)
    ├─ legend.py         legend.stl     (tactile key: samples + Braille labels)
    ├─ tactile_check.py  can it be read by touch? thin parts, gaps, height steps…
@@ -100,7 +100,7 @@ each step to a `progress` callback, in the interface's language when the app ask
 | `letters.py` | text → raised capitals in mm, drawn as strokes (no font needed) | `shape`, `width_mm`, `wrap` |
 | `legend.py` | the tactile legend plate and its text | `build_legend`, `classes_in_map` |
 | `parts.py` | one STL per layer for slicers, with a README | `build_parts`, `write_parts` |
-| `pieces.py` | a plate larger than the printer's bed, cut into equal pieces that fit it, named A1, A2…, cuts kept off the Braille; butterfly keys across the cuts (pockets underneath, keys printed apart) | `plan`, `cut`, `label`, `carve`, `keys_solid` |
+| `pieces.py` | a plate larger than the printer's bed, cut into equal pieces that fit it, named A1, A2…, cuts kept off the Braille; tabs like swallows' tails that go into the next piece (or butterfly keys printed apart, with pockets underneath) | `plan`, `piece_outline`, `cut`, `label`, `carve`, `keys_solid` |
 | `tactile_check.py` | readability-by-touch checks | `check_model` |
 | `describe.py` | the reader's description and the operator's build notes | `describe`, `reader_text`, `notes_text`, `automatic_changes` |
 | `validate.py` | pixel check against the PDF | `validate` |

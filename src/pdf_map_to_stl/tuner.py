@@ -43,7 +43,8 @@ def _hex(rgb) -> str:
 def _pattern(tex) -> dict:
     """The numbers of a texture that the page can change."""
     return {"kind": tex.kind, "pitch_mm": tex.pitch_mm, "size_mm": tex.size_mm, "height_mm": tex.height_mm,
-            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm, "edge": tex.edge, "node_mm": tex.node_mm}
+            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm, "edge": tex.edge, "node_mm": tex.node_mm,
+            "pitch_wide_mm": tex.pitch_wide_mm, "wide_from_mm": tex.wide_from_mm, "wide_to_mm": tex.wide_to_mm}
 
 
 def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:

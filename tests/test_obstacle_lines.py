@@ -29,7 +29,7 @@ def test_a_tail_too_narrow_for_the_pattern_is_smooth_not_a_hole():
     assert use.normal == 1 and use.smooth == 0 and use.narrow_area_mm2 > TAIL.area * 0.9
     assert smooth.intersection(TAIL).area == pytest.approx(TAIL.area, rel=0.02)
     assert smooth.intersection(box(5, 5, 25, 15)).area == 0  # the wide part keeps its pattern
-    assert tex.intersection(box(5, 5, 25, 15)).area > 70  # 0.45 mm ridges every 2 mm, and their nodes
+    assert tex.intersection(box(5, 5, 25, 15)).area > 50  # 0.45 mm ridges, and their nodes; 20 mm wide, so every 3.2 mm
     off = load_config(overrides=("generalize.fill_narrow_parts=false",))
     assert place_texture(AREA, off.texture("forbidden"), off)[1].is_empty  # as before
 

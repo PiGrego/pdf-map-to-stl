@@ -102,7 +102,7 @@ def test_legend_sample_lists_the_symbols_found(tmp_path):
     assert "boulder" not in r["classes"]  # not on this map
     assert r["legend_stl"]["genus"] == 0
     text = (tmp_path / "legend.txt").read_text(encoding="utf-8")
-    assert 'Braille "prato"' in text
+    assert "prato" in text and "in Braille e in lettere in rilievo" in text  # each name in both (14 December 2026)
 
 
 @pytest.mark.slow

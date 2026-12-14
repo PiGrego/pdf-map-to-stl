@@ -25,6 +25,7 @@ from importlib import resources
 
 from . import i18n
 from .config import (
+    AUTO_POINTS,
     BLEND_FRAMES,
     CAPS,
     CLASS_GROUPS,
@@ -36,6 +37,7 @@ from .config import (
     FEELS,
     INFO_LAYOUTS,
     JOINS,
+    JOINTS,
     LEGEND_LAYOUTS,
     MAP_EDGES,
     NARROW_TEXTURE,
@@ -43,10 +45,12 @@ from .config import (
     NOT_SHOWN,
     PIN_SHAPES,
     PROFILES,
+    QR_PLACES,
     RELIEF_LOWS,
     RELIEF_SHAPES,
     ROLES,
     ROSE_POINTS,
+    ROSE_STYLES,
     SHAPES,
     START_PRESETS,
     START_SHAPES,
@@ -71,20 +75,22 @@ LEFT_OUT = ("recognition.known",)  # the symbols told by hand: "Symbols" in page
 AUTO = ("output.width_mm", "recognition.size_scale", "recognition.outline_width_mm")  # a number, or "auto"
 # Chosen on page 1 at every build (app.build_options), which would undo a change made here: the text of its field.
 PAGE_ONE = {"output.language": "language", "letters.show": "writing", "output.title": "d_title",
-            "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr",
+            "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "d_point",
             "features.window_edge": "d_edge", "relief.enabled": "slopes", "relief.step_mm": "slope_step",
             "size.bed_mm": "bed", "output.map_scale": "map_scale", "output.width_mm": "width"}
 # The app reads these when it starts, for every map: they are changed in config/default.toml.
 WHOLE_APP = ("app.", "position.north_deg", "position.blank_share")
 # The order of a class's settings in the window: what is felt first.
-CLASS_ORDER = ("enabled", "role", "height_mm", "texture", "border_mm", "shape", "size_mm", "min_width_mm", "profile",
+CLASS_ORDER = ("enabled", "role", "height_mm", "texture", "border_mm", "edge_mm", "shape", "size_mm", "min_width_mm", "profile",
                "feel", "pitch_mm", "notches", "notch_mm", "merge_gaps", "domes_mm", "dome_size_mm", "dome_height_mm",
                "merge_into", "same_as", "legend_as", "group", "choices", "label", "colour")
 FIXED_CHOICES = {
     "smoothing.line_join": JOINS, "smoothing.line_cap": CAPS, "generalize.narrow_texture": NARROW_TEXTURE,
     "generalize.blend_frame": BLEND_FRAMES, "relief.low": RELIEF_LOWS, "relief.shape": RELIEF_SHAPES,
-    "features.north_style": NORTH_STYLES, "features.rose_points": ROSE_POINTS, "features.map_edge": MAP_EDGES,
-    "info.layout": INFO_LAYOUTS, "info.corner": CORNERS,
+    "features.north_style": NORTH_STYLES, "features.rose_points": ROSE_POINTS, "features.rose_style": ROSE_STYLES,
+    "features.map_edge": MAP_EDGES,
+    "pieces.joint": JOINTS, "info.layout": INFO_LAYOUTS, "info.corner": CORNERS,
+    "position.auto": AUTO_POINTS, "position.qr_place": QR_PLACES,
     "position.pin_shape": PIN_SHAPES, "description.style": DESCRIPTION_STYLES, "app.start_shape": START_SHAPES,
     "app.start_preset": START_PRESETS, "braille.dot_shape": DOT_SHAPES, "letters.show": LETTERS_SHOW,
     "letters.style": LETTER_STYLES, "letters.legend_layout": LEGEND_LAYOUTS,
@@ -130,7 +136,7 @@ def _class_values(tc: TactileClass) -> dict:
         if tc.role == "terrain" or tc.texture:
             d["texture"] = (tc.texture.name or _texture_dict(tc.texture)) if tc.texture else "none"
         if tc.role == "terrain":
-            d.update(border_mm=tc.border_mm, merge_into=tc.merge_into, choices=list(tc.choices))
+            d.update(border_mm=tc.border_mm, edge_mm=tc.edge_mm, merge_into=tc.merge_into, choices=list(tc.choices))
         else:
             d.update(shape=tc.shape or "as_drawn", size_mm=tc.size_mm, min_width_mm=tc.min_width_mm, profile=tc.profile,
                      feel=tc.feel, pitch_mm=tc.pitch_mm, notches=tc.notches, notch_mm=tc.notch_mm, merge_gaps=tc.merge_gaps)

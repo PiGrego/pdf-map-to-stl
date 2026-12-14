@@ -13,6 +13,7 @@ rather than tables, no colours. The texts are in ``locales/``.
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -94,6 +95,10 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
         lines.append(t("describe.textures_off"))
     elif textured:
         lines.append(t("describe.textures", list="; ".join(textured)))
+    varied = [(c, sorted(u.pitches)) for c, u in sorted(tm.textures.items()) if len(u.pitches) > 1]
+    if varied:  # texture.NAME.pitch_wide_mm
+        lines.append(t("describe.textures_wide", list="; ".join(
+            t("describe.textures_wide_one", name=_name(cfg, c), least=num(ps[0]), most=num(ps[-1])) for c, ps in varied)))
     lines += narrow_texture_lines(cfg, tm)
     counts = Counter(c.cls for c in items if c.role == "object")
     standard = [t("describe.standard_item", name=_name(cfg, c), size=num(cfg.classes[c].size_mm),
@@ -200,12 +205,21 @@ def box_lines(tm: TactileModel, cfg: Config) -> list[str]:
         what.append(t(f"box_what.{cfg.features.north_style}"))
     if tm.scale_bar:
         what.append(t("box_what.bar"))
-    if tm.positions:
+    if tm.positions and cfg.position.coordinates:
         what.append(t("box_what.coordinates"))
     if tm.qr:
         what.append(t("box_what.qr"))
     listed = ", ".join(what[:-1]) + t("describe.list_and") + what[-1] if len(what) > 1 else "".join(what)
     return [t("describe.box", corner=t(f"corner.{tm.info_box['corner']}"), what=listed)]
+
+
+def qr_where(tm: TactileModel) -> str:
+    """Where the QR code is (``position.qr_place``), in words; "" without one."""
+    if not tm.qr:
+        return ""
+    north = any(lyr.role == "north" for lyr in tm.layers)
+    place = tm.qr["place"] if north or tm.qr["place"] == "bottom" else "top"
+    return t(f"qr_where.{place}" + (_box(tm) if place in ("bottom", "top") else ""))
 
 
 def position_lines(tm: TactileModel, cfg: Config) -> list[str]:
@@ -217,10 +231,13 @@ def position_lines(tm: TactileModel, cfg: Config) -> list[str]:
     if lines:
         split = any(p.get("braille_lines", 1) > 1 for p in tm.positions)
         lines.append(t("describe.coordinates"))
+    if lines and cfg.position.coordinates:  # on the plate too
         lines.append(t(("describe.coordinates_in_letters" if not cfg.letters.braille else
                         "describe.coordinates_split" if split else "describe.coordinates_in_braille") + _box(tm)))
     if tm.qr:
-        lines.append(t("describe.qr" + _box(tm), script=_script(cfg)))
+        lines.append(t("describe.qr", where=qr_where(tm)))
+        if tm.qr.get("label"):
+            lines.append(t("describe.qr_label", script=_script(cfg)))
         if tm.qr.get("corners_higher"):
             lines.append(t("describe.qr_corners"))
         if tm.qr.get("letters"):
@@ -312,6 +329,23 @@ def pieces_reader_line(pieces: dict | None) -> list[str]:
     return [t(f"describe.pieces_reader_{key}", n=n, rows=rows, columns=cols)]
 
 
+def joints_notes(pieces: dict | None, legend: dict | None = None) -> list[str]:
+    """For whoever prints it: the tabs that join the pieces (``pieces.joint``), which edges have fewer than
+    ``pieces.joints_per_cut``, and how to put the pieces together."""
+    plates = [p for p in (pieces, legend) if p and p.get("joints")]
+    missing = [(m, prefix) for p, prefix in ((pieces, ""), (legend, "L")) if p for m in p.get("joints_missing") or []]
+    if not plates:
+        return [t("describe.pieces_joints_none")] if missing else []
+    j = plates[0]["joint"]
+    lines = [t("describe.pieces_joints", per=j["per_cut"], kind=t(f"describe.pieces_joint_kind.{j['kind']}"), length=num(j["length_mm"]),
+               width=num(j["width_mm"]), neck=num(j["neck_mm"]), gap=num(j["gap_mm"]))]
+    if missing:
+        lines.append(t("describe.pieces_joints_missing", list="; ".join(
+            t("describe.pieces_keys_missing_one", a=prefix + m["between"][0], b=prefix + m["between"][1], placed=m["placed"],
+              wanted=m["wanted"]) for m, prefix in missing)))
+    return [*lines, t("describe.pieces_joints_how")]
+
+
 def keys_notes(pieces: dict | None, legend: dict | None = None) -> list[str]:
     """For whoever prints it: how many butterfly keys to print, where each pocket is, which edges
     have fewer keys than pieces.keys_per_cut, and how to put the pieces together."""
@@ -345,7 +379,7 @@ def pieces_notes(pieces: dict | None, legend: dict | None = None) -> list[str]:
     Braille and those that could not be, and the keys that join them."""
     legend_line = [t("describe.pieces_legend", n=len(legend["pieces"]), first=legend["files"][0]["file"])] if legend else []
     if not pieces:
-        return [*legend_line, *keys_notes(None, legend)]
+        return [*legend_line, *joints_notes(None, legend), *keys_notes(None, legend)]
     (w, h), (bw, bd), (uw, ud) = pieces["plate_mm"], pieces["bed_mm"], pieces["usable_mm"]
     lines = [t("describe.pieces_bed", w=num(w, ".0f"), h=num(h, ".0f"), bw=num(bw), bd=num(bd), m=num((bw - uw) / 2),
                n=len(pieces["pieces"]), rows=pieces["rows"], columns=pieces["columns"], uw=num(uw), ud=num(ud))]
@@ -364,8 +398,9 @@ def pieces_notes(pieces: dict | None, legend: dict | None = None) -> list[str]:
                        list="; ".join(cut(c, c["at_mm"]) for c in pieces["crossing"])))
     if pieces.get("label"):
         lines.append(t("describe.pieces_label"))
-    keys = keys_notes(pieces, legend)
-    where = t("describe.pieces_where_keys" if pieces.get("keys") else "describe.pieces_where", crop=t("pipeline.crop_file"))
+    keys = [*joints_notes(pieces, legend), *keys_notes(pieces, legend)]
+    where = t("describe.pieces_where_joints" if pieces.get("joints") else "describe.pieces_where_keys" if pieces.get("keys")
+              else "describe.pieces_where", crop=t("pipeline.crop_file"))
     return [*lines, *legend_line, *keys, where]
 
 
@@ -397,13 +432,14 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
         title = lines[0] if len(lines) == 1 else t("describe.then").join(f'"{s}"' for s in lines)
         hold.append(t("describe.title" + _box(tm), title=title, n=len(lines), script=_script(cfg)))
         if cfg.letters.show == "both":
-            hold.append(t("describe.title_letters"))
+            hold.append(t("describe.title_letters_scale" if any(re.search(r"\b1:\d+$", s) for s in tm.letters) else "describe.title_letters"))
     if tm.scale_bar:
         b = tm.scale_bar
-        where = t(f"bar.box_{b['where']}" if tm.info_box and b["where"] in ("under_coordinates", "top_left")
+        where = t(f"bar.box_{b['where']}" if tm.info_box and b["where"] in ("under_coordinates", "beside_qr", "top_left")
                   else f"bar.{b['where']}")
         ticks = t("describe.bar_ticks", metres=num(b["metres"] / b["divisions"])) if b["divisions"] > 1 else ""
-        hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks, script=_script(cfg)))
+        hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks,
+                      script=t("describe.in_both") if b.get("letters") else _script(cfg)))
     elif cfg.features.scale_bar and not cfg.map_scale:
         hold.append(t("describe.no_bar"))
     return hold
@@ -466,10 +502,15 @@ def short_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str
     corner = t(f"corner.{tm.info_box['corner']}") if tm.info_box else ""
     lines.append(t(f"short.hold_{cfg.features.north_style}{_box(tm)}", corner=corner) if north else t("short.hold"))
     if tm.positions:
-        lines.append(t("short.you", what=t(f"short.{cfg.position.pin_shape}")))
+        on_plate = cfg.position.coordinates  # the coordinates on the plate too; else only here, under the sentence of the cone
+        lines.append(t("short.you" if on_plate else "short.you_qr" if tm.qr else "short.you_alone", where=qr_where(tm),
+                       what=t(f"short.{cfg.position.pin_shape}")))
         if len(tm.positions) > 1:
             lines.append(t("short.second_point"))
-        lines.append(t(("short.coordinates_qr" if tm.qr else "short.coordinates") + _box(tm)))
+        if on_plate:
+            lines.append(t(("short.coordinates_qr" if tm.qr else "short.coordinates") + _box(tm)))
+        else:
+            lines += [t("short.point" if len(tm.positions) == 1 else "short.point_n", point=p["point"], text=p["text"]) for p in tm.positions]
     for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
         lines.append(t("describe.edge" if edge == "edge" else "describe.edge_box" if tm.info_box else "describe.edge_margins"))
     lines += pieces_reader_line(pieces)

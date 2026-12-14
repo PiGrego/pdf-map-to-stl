@@ -36,7 +36,7 @@ Serve un computer con Windows e la connessione a internet.
    una mappa tua: "Altre opzioni", poi "Aggiungi una mappa
    (PDF)", oppure trascina il PDF sulla pagina. Il PDF deve essere disegnato a linee
    (vettoriale), non un'immagine: altrimenti la pagina lo dice subito.
-3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille", "Braille e lettere"
+3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille e lettere" (già scelto), "Braille"
    o "Solo lettere".
 4. **La zona della mappa**, in uno dei due modi:
    - con il mouse: sposta il quadrato sulla mappa;
@@ -54,11 +54,9 @@ Serve un computer con Windows e la connessione a internet.
    - `model.stl`: la tavoletta da stampare. Se è più grande del piatto della stampante,
      esce in pezzi che ci stanno, `model_A1.stl`, `model_A2.stl`… (righe A, B… dall'alto,
      colonne 1, 2… da sinistra; sotto ogni pezzo c'è il suo nome). Il piatto si scrive in
-     "Altre opzioni", "Piatto della stampante" (di partenza 256 × 256 mm; 180 per la A1 mini);
-   - `chiavette.stl` (solo per una tavoletta in pezzi): le chiavette a farfalla che tengono
-     uniti i pezzi. Sotto i pezzi, a cavallo di ogni taglio, ci sono gli incavi: metti i pezzi
-     a faccia in giù, premi una chiavetta in ogni incavo e gira la tavoletta (ce n'è una per
-     incavo);
+     "Altre opzioni", "Piatto della stampante" (di partenza 256 × 256 mm; 180 per la A1 mini).
+     I pezzi si incastrano con linguette a coda di rondine: appoggia il pezzo in basso a destra
+     e cala gli altri dall'alto, andando verso sinistra e verso l'alto;
    - `parts`: la stessa tavoletta, un file per strato, per darle più colori;
    - `legend.stl`: la legenda tattile;
    - `description.txt`: il testo per chi legge la tavoletta;

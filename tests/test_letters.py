@@ -28,7 +28,8 @@ SIMPLE = ["punto qr", "acqua", "strada", "portici", "verde", "edificio", "ostaco
 
 
 def plate(show, settings=("simple",), geo=(HERE,), title="navile"):
-    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_style=arrow", "position.qr_letters=false"))
+    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_style=arrow", "position.qr_label=true",
+                                                       "position.qr_letters=false", "position.coordinates=true"))
     scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)  # the title alone in letters: no N on a rose, no "QR"
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     return build_layers(build_map(scene, cfg), cfg, None, title, geo), cfg
@@ -94,7 +95,7 @@ def test_braille_and_letters_beside_it(plates):
     braille_only, _ = plates["braille"]
     lyr = raised(t)
     assert lyr.height_mm == 1.2 and t.letters == ["NAVILE"]  # the name; the rest stays in Braille
-    x0, y0, _, y1 = lyr.geom.bounds
+    x0, y0, _, y1 = unary_union([p for p in polygons(lyr.geom) if p.bounds[1] > t.map_box[3]]).bounds  # not the scale bar's 40 M
     title_dots = [d for d in t.braille_dots if d[1] > t.map_box[3] and d[0] < x0]  # not the n of the compass rose
     assert x0 >= max(x for x, _ in title_dots) + 9  # at the right of the Braille
     assert y0 - t.map_box[3] >= 3 - 0.01 and y1 == pytest.approx(max(y for _, y in title_dots) + 0.75, abs=0.01)
@@ -135,7 +136,9 @@ def test_the_description_says_how_it_is_written():
     text = reader_text(t2, cfg2, check)
     assert 'Il titolo in lettere in rilievo, "navile 1:1000"' in text and "Braille" not in text
     t3, cfg3 = plate("both", settings=(), title="navile 1:1000")
-    assert "Il nome è scritto anche in lettere in rilievo" in reader_text(t3, cfg3, check)
+    assert "Il nome e la scala sono scritti anche in lettere in rilievo" in reader_text(t3, cfg3, check)  # 14 December 2026
+    t4, cfg4 = plate("both", settings=(), title="navile")
+    assert "Il nome è scritto anche in lettere in rilievo" in reader_text(t4, cfg4, check)
 
 
 # ---------------------------------------------------------------- the legend

@@ -39,6 +39,7 @@ from .model3d import (
     round_edges,
     standard_symbol,
     texture_border,
+    texture_foot,
     texture_geometry,
     texture_levels,
     texture_round_mm,
@@ -52,7 +53,7 @@ LABEL_GAP_MM = 6.0
 COLUMN_GAP_MM = 8.0
 STACK_GAP_MM = 3.0  # a name in Braille and, under it, in raised letters
 FRAME_MM = 0.8  # width of the frame around flat samples
-FRAME_HEIGHT_MM = 0.6
+COLUMN_LINE_HEIGHT_MM = 0.6  # the line between two columns
 DEFAULT_TITLE = None  # the word for "legend" in the build's language (locales: legend.title)
 
 
@@ -220,7 +221,8 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             if levels is not None:
                 area.height_mm, z0, top = levels
                 layers.append(Layer(f"{cls} texture", "texture", top, tex, z0_mm=z0, on=cls,
-                                    round_mm=texture_round_mm(pattern, top - z0, cfg.printer), **dome_shape(pattern)))
+                                    round_mm=texture_round_mm(pattern, top - z0, cfg.printer),
+                                    foot_mm=texture_foot(cfg, cls, z0), **dome_shape(pattern)))
                 if border > 0:  # the sample has the border the map has, as low as on the map
                     layers.append(border_layer(cls, texture_border(geom, border), z0, top, pattern, cfg, border))
     for cls, gs in hollows.items():
@@ -235,9 +237,11 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
                             profile="cone" if pr.pin_shape == "cone" else "flat", top_mm=pr.pin_top_mm, tip_mm=pr.pin_tip_mm))
     if cfg.features.legend_column_line:  # a low line between two columns ("al massimo puoi usare una riga per separarle")
         y0, y1 = EDGE_PAD_MM, h - EDGE_PAD_MM - lay.title_h
-        frames += [box(x - FRAME_MM / 2, y0, x + FRAME_MM / 2, y1) for x in (c - COLUMN_GAP_MM / 2 for c in lay.col_x[1:])]
+        lines = [box(x - FRAME_MM / 2, y0, x + FRAME_MM / 2, y1) for x in (c - COLUMN_GAP_MM / 2 for c in lay.col_x[1:])]
+        if lines:
+            layers.append(Layer("column line", "frame", COLUMN_LINE_HEIGHT_MM, unary_union(lines)))
     if frames:
-        layers.append(Layer("frame", "frame", FRAME_HEIGHT_MM, unary_union(frames)))
+        layers.append(Layer("frame", "frame", cfg.printer.whole(cfg.features.legend_frame_mm), unary_union(frames)))
     r = spec.dot_diameter_mm / 2
     if dots:
         layers.append(Layer("braille", "braille", spec.dot_height_mm, unary_union([Point(p).buffer(r, 8) for p in dots])))
