@@ -1,19 +1,13 @@
 """The blind readers' second round and Gregorio's words on the 0.4.0 plates (6 December 2026):
 domed meadow dots, the legend (Braille over letters, the forest shown by the tree), the QR code's
-corners and letters, letters spaced and rounded by one layer."""
+corners, letters spaced and rounded by one layer."""
 import pytest
 from shapely.geometry import Point
 
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geometry import polygons
 from pdf_map_to_stl.legend import build_legend, legend_classes
-from pdf_map_to_stl.model3d import (
-    QR_LETTERS_GAP_MM,
-    _cross_section,
-    _qr_letters,
-    texture_round_mm,
-    texture_solid,
-)
+from pdf_map_to_stl.model3d import _cross_section, texture_round_mm, texture_solid
 
 
 def test_meadow_dots_are_small_domes_not_cylinders():
@@ -67,15 +61,9 @@ def test_two_legend_columns_are_close_with_a_line_between():
     assert not any(lyr.role == "frame" and lyr.geom.intersects(lines[0]) for lyr in plain.layers)
 
 
-def test_the_qr_code_has_higher_corners_and_qr_in_letters():
-    cfg = load_config()
-    pos = cfg.position
-    assert pos.qr_height_mm < pos.qr_corner_height_mm <= pos.qr_frame_height_mm and pos.qr_letters
-    block = (25 + 2 * pos.qr_quiet_modules) * pos.qr_module_mm + 2 * pos.qr_frame_mm
-    assert _qr_letters(cfg, block) and not _qr_letters(cfg, cfg.braille.cell_height_mm + QR_LETTERS_GAP_MM)
-    assert not _qr_letters(load_config(overrides=("letters.show=letters",)), block)  # the label is in letters already
-    with pytest.raises(ValueError, match="qr_corner_height_mm"):
-        load_config(overrides=("position.qr_corner_height_mm=2.4",))
+def test_the_qr_code_has_higher_corners():
+    pos = load_config().position
+    assert pos.qr_height_mm < pos.qr_corner_height_mm == pos.qr_frame_height_mm  # one setting says them all
 
 
 def test_letters_are_spaced_and_rounded_by_one_layer():

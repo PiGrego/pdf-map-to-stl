@@ -19,14 +19,9 @@ pieces share, ``joints_per_cut`` tabs of the left (or upper) piece go into holes
 where the Braille, a symbol of the margins or the box is, nor a piece's name, and off the point
 symbols (trees, fountains) where there is room. "puzzle" is the same with round heads.
 
-With ``joint = "keys"`` the pieces hold together with butterfly keys instead ("il top sarebbe una feature
-negativa tra pezzi, e poi stampo la "chiavetta" che li collega"): along each edge two pieces
-share, ``keys_per_cut`` pockets shaped like a bow tie are cut into the underside,
-``key_depth_mm`` deep, half in each piece; the keys, printed apart, are ``key_gap_mm``
-smaller than their pockets on every side. A pocket is never under the Braille, the letters, a
-symbol of the margins or the box of the information, never on a piece's name, never near a piece's corner, and never where
-the plate would be left thinner than ``model3d.MIN_FLOOR_MM`` (under the water, cut 0.6 mm
-from the top of the 1.8 mm base, 0.6 mm are left).
+The size of a tab is one setting (``joint_mm``): its width, its neck and its rounding follow from it. A plate may come
+out in more pieces than the bed asks (``least``): where one would have more triangles than the slicer takes
+(``output.split_over_max``, pipeline._write_pieces).
 """
 
 from __future__ import annotations
@@ -44,18 +39,17 @@ from shapely.prepared import prep
 from . import letters
 from .config import Config
 from .geometry import polygons
-from .model3d import MIN_FLOOR_MM, _cross_section, recess_depth
+from .model3d import _cross_section, recess_depth
 
 AVOID = ("braille", "letters", "north", "scale_bar", "qr", "qr_frame", "pin")  # what a cut does not cross
 CLEAR_MM = 0.5  # ...and how far it keeps from them
 LABEL_STROKE = 0.12  # the strokes of a piece's name, as a share of its height (at least LABEL_LEAST_MM)
 LABEL_LEAST_MM = 0.8
-KEY_STEP_MM = 0.5  # where a key cannot go, it is tried this much further along its cut, up and down
-KEY_CLEAR_MM = 1.0  # a pocket keeps this far from a piece's name, and from the next pocket
+STEP_MM = 0.5  # where a tab cannot go, it is tried this much further along its cut, up and down
+APART_MM = 1.0  # a tab keeps this far from a piece's name, and from the next tab
 JOINT_MARGIN_MM = 1.0  # a piece with its tabs keeps at least this much of the bed free on every side
 JOINT_FLOOR_MM = 1.0  # no tab where less plate than this is left (under deep water)
 BEYOND_MM = 5.0  # past the plate's own edges a piece's outline goes on this far, so it never runs along them
-KEYS_APART_MM = 3.0  # the keys lie this far apart in chiavette.stl
 
 
 @dataclass(frozen=True)
@@ -66,19 +60,6 @@ class Piece:
     @property
     def size(self) -> tuple[float, float]:
         return self.box[2] - self.box[0], self.box[3] - self.box[1]
-
-
-@dataclass(frozen=True)
-class Key:
-    """A butterfly key across a cut: its pocket, half in each piece, and the key that fits it."""
-
-    x: float  # its middle, on the cut: mm from the plate's bottom-left corner
-    y: float
-    axis: str  # "x": on an upright cut, the key lying left to right; "y": on a cut across, lying bottom to top
-    between: tuple[str, str]  # the two pieces it joins: left and right, or top and bottom
-
-    def as_dict(self) -> dict:
-        return {"x_mm": round(self.x, 2), "y_mm": round(self.y, 2), "axis": self.axis, "between": list(self.between)}
 
 
 @dataclass(frozen=True)
@@ -107,9 +88,6 @@ class Pieces:
     pieces: list[Piece]  # row by row from the top, each row from the left
     moved: list[dict] = field(default_factory=list)  # cuts moved off something: {"axis", "from_mm", "to_mm"}
     crossing: list[dict] = field(default_factory=list)  # cuts that could not be moved off: {"axis", "at_mm"}
-    keys: list[Key] = field(default_factory=list)  # pieces.joint = "keys": the butterfly keys across the cuts
-    keys_missing: list[dict] = field(default_factory=list)  # edges with fewer keys than keys_per_cut: {"between", "placed", "wanted"}
-    key: dict = field(default_factory=dict)  # the size of a key and its pocket (key_info), with the keys
     joints: list[Joint] = field(default_factory=list)  # pieces.joint = "dovetail" or "puzzle": the tabs across the cuts
     joints_missing: list[dict] = field(default_factory=list)  # edges with fewer tabs than joints_per_cut
     joint: dict = field(default_factory=dict)  # the shape and size of a tab (joint_info)
@@ -128,8 +106,7 @@ class Pieces:
                 "plate_mm": [r(v) for v in self.plate_mm], "rows": self.rows, "columns": self.columns,
                 "cuts_x_mm": [r(v) for v in self.xs[1:-1]], "cuts_y_mm": [r(v) for v in self.ys[1:-1]],
                 "pieces": [{"name": p.name, "box_mm": [r(v) for v in p.box]} for p in self.pieces],
-                "moved": self.moved, "crossing": self.crossing, "keys": [k.as_dict() for k in self.keys],
-                "keys_missing": self.keys_missing, "key": self.key, "joints": [j.as_dict() for j in self.joints],
+                "moved": self.moved, "crossing": self.crossing, "joints": [j.as_dict() for j in self.joints],
                 "joints_missing": self.joints_missing, "joint": self.joint}
 
 
@@ -219,18 +196,19 @@ def _cuts(length: float, n: int, most: float, avoid: list[tuple[float, float]], 
 
 
 def plan(width_mm: float, height_mm: float, cfg: Config, layers=(), plate=None, base_mm: float | None = None,
-         prefix: str = "", whole=()) -> Pieces | None:
-    """How a plate this size is cut to fit the printer's bed, and where its keys go; None when it
+         prefix: str = "", whole=(), least: tuple[int, int] = (1, 1)) -> Pieces | None:
+    """How a plate this size is cut to fit the printer's bed, and where its tabs go; None when it
     fits in one piece or ``pieces.enabled`` is false. ``layers`` (the model's) say where the cuts
-    and the keys must not fall; ``plate`` is its outline (a rectangle if not given), ``base_mm``
+    and the tabs must not fall; ``plate`` is its outline (a rectangle if not given), ``base_mm``
     its thickness (``output.base_mm`` if not given), ``prefix`` goes before the names cut under
-    the pieces (``L`` for the legend's), where no key goes either; ``whole`` are shapes (the box of the
-    information) that no cut crosses and no key goes under."""
+    the pieces (``L`` for the legend's), where no tab goes either; ``whole`` are shapes (the box of the
+    information) that no cut crosses and no tab goes under. ``least``: at least this many columns and rows."""
     usable = usable_bed(cfg)
     if not cfg.pieces.enabled or fits(width_mm, height_mm, usable):
         return None
     usable = piece_bed(cfg)
     cols, rows, most_w, most_h = grid(width_mm, height_mm, usable)
+    cols, rows = max(cols, least[0]), max(rows, least[1])
     move = cfg.pieces.move_mm
     xs, mx, cx = _cuts(width_mm, cols, most_w, avoid_spans(layers, 0, whole), move, "x")
     ys, my, cy = _cuts(height_mm, rows, most_h, avoid_spans(layers, 1, whole), move, "y")
@@ -244,17 +222,26 @@ def plan(width_mm: float, height_mm: float, cfg: Config, layers=(), plate=None, 
         points = unary_union([lyr.geom for lyr in layers if lyr.role == "object" and cfg.shape(lyr.cls)])
         p.joints, p.joints_missing = _joints(p, cfg, blocked, points, outline)
         p.joint = joint_info(cfg)
-    elif cfg.pieces.joint == "keys" and cfg.pieces.keys_per_cut > 0:
-        p.keys, p.keys_missing = _keys(p, cfg, no_keys(p, cfg, layers, base, prefix, whole), outline)
-        p.key = key_info(cfg)
     return p
 
 
-def plan_for(t, cfg: Config, prefix: str = "") -> Pieces | None:
+PIECE_LEAST_MM = 40.0  # output.split_over_max: no piece smaller than this, with its tabs
+
+
+def one_more(p: Pieces) -> tuple[int, int] | None:
+    """(columns, rows) of the same plate with one more column or row, across the longer side of its pieces; None where
+    they would be smaller than ``PIECE_LEAST_MM``."""
+    w, h = p.plate_mm[0] / p.columns, p.plate_mm[1] / p.rows
+    if w >= h:
+        return (p.columns + 1, p.rows) if p.plate_mm[0] / (p.columns + 1) >= PIECE_LEAST_MM else None
+    return (p.columns, p.rows + 1) if p.plate_mm[1] / (p.rows + 1) >= PIECE_LEAST_MM else None
+
+
+def plan_for(t, cfg: Config, prefix: str = "", least: tuple[int, int] = (1, 1)) -> Pieces | None:
     """``plan`` for a tactile model (model3d.TactileModel), kept off the box of its information."""
     b = getattr(t, "info_box", None) or {}
     whole = [box(b["x_mm"], b["y_mm"], b["x_mm"] + b["w_mm"], b["y_mm"] + b["h_mm"])] if b else []
-    return plan(t.width_mm, t.height_mm, cfg, t.layers, t.plate, t.base_mm, prefix, whole)
+    return plan(t.width_mm, t.height_mm, cfg, t.layers, t.plate, t.base_mm, prefix, whole, least)
 
 
 def seams(p: Pieces) -> list[tuple[str, float, float, float, tuple[str, str]]]:
@@ -271,41 +258,6 @@ def seams(p: Pieces) -> list[tuple[str, float, float, float, tuple[str, str]]]:
     return out
 
 
-def key_shape(cfg: Config, x: float = 0.0, y: float = 0.0, axis: str = "x", gap: float = 0.0) -> Polygon:
-    """A pocket: a bow tie ``key_mm`` long across the cut, ``key_width_mm`` wide at its ends and
-    ``key_waist_mm`` in the middle, on the cut, at (x, y); with ``gap``, the key: that much
-    smaller on every side."""
-    k = cfg.pieces
-    a, b, c = k.key_mm / 2, k.key_width_mm / 2, k.key_waist_mm / 2
-    shape = Polygon([(-a, -b), (0, -c), (a, -b), (a, b), (0, c), (-a, b)])
-    if gap > 0:
-        shape = shape.buffer(-gap, join_style="mitre")
-    if axis == "y":
-        shape = affinity.rotate(shape, 90, origin=(0, 0))
-    return affinity.translate(shape, x, y)
-
-
-def key_depth(cfg: Config) -> float:
-    """How deep a pocket is cut from below: ``key_depth_mm`` in whole layers."""
-    return cfg.printer.whole(cfg.pieces.key_depth_mm)
-
-
-def key_thickness(cfg: Config) -> float:
-    """How thick a key is: its pocket less ``key_gap_mm``, in whole layers rounded down, so it
-    never stands out under the plate."""
-    pr, t = cfg.printer, key_depth(cfg) - cfg.pieces.key_gap_mm
-    if not pr.whole_layers:
-        return round(t, 6)
-    return round(max(1, math.floor(t / pr.layer_mm + 1e-6)) * pr.layer_mm, 6)
-
-
-def key_info(cfg: Config) -> dict:
-    """The size of a key and of its pocket, for the notes and the pictures."""
-    k = cfg.pieces
-    return {"length_mm": k.key_mm, "width_mm": k.key_width_mm, "waist_mm": k.key_waist_mm, "depth_mm": key_depth(cfg),
-            "gap_mm": k.key_gap_mm, "thick_mm": key_thickness(cfg), "per_cut": k.keys_per_cut}
-
-
 def no_go(p: Pieces, cfg: Config, layers, base_mm: float, floor_mm: float, prefix: str = "", whole=()):
     """Where nothing that joins the pieces may go: under the Braille, the letters and the symbols of the
     margins (``AVOID``, ``CLEAR_MM`` around them) and under ``whole`` (the box of the information), on the
@@ -320,20 +272,15 @@ def no_go(p: Pieces, cfg: Config, layers, base_mm: float, floor_mm: float, prefi
         for piece in p.pieces:
             shape = label_shape(piece, cfg, prefix)
             if shape is not None:
-                out.append(shape.buffer(KEY_CLEAR_MM))
+                out.append(shape.buffer(APART_MM))
     return unary_union(out)
-
-
-def no_keys(p: Pieces, cfg: Config, layers, base_mm: float, prefix: str = "", whole=()):
-    """``no_go`` for the pockets of the keys: ``MIN_FLOOR_MM`` stay over a pocket."""
-    return no_go(p, cfg, layers, base_mm, MIN_FLOOR_MM + key_depth(cfg), prefix, whole)
 
 
 def _places(p: Pieces, n: int, width: float, edge: float, plate, fits_at) -> tuple[list[tuple], list[dict]]:
     """Where ``n`` joints ``width`` wide go along each edge two pieces share, each in its own share of the
     edge (where that has no room, anywhere else along the edge, clear of the others), as near its middle as ``fits_at(x, y, axis, room)`` lets it (``room``: the two pieces, prepared), at
     least ``edge`` from the pieces' corners: (x, y, axis, the two pieces), and the edges with fewer."""
-    room = (width + KEY_CLEAR_MM) / 2  # each within its share of the edge
+    room = (width + APART_MM) / 2  # each within its share of the edge
     boxes = {q.name: box(*q.box) for q in p.pieces}
     found, missing = [], []
     for axis, at, lo, hi, between in seams(p):
@@ -346,8 +293,8 @@ def _places(p: Pieces, n: int, width: float, edge: float, plate, fits_at) -> tup
                 return False
             best = min(max(best, a), b)
             tries, j = [best], 1
-            while best - j * KEY_STEP_MM >= a - 1e-9 or best + j * KEY_STEP_MM <= b + 1e-9:
-                tries += [v for v in (best + j * KEY_STEP_MM, best - j * KEY_STEP_MM) if a - 1e-9 <= v <= b + 1e-9]
+            while best - j * STEP_MM >= a - 1e-9 or best + j * STEP_MM <= b + 1e-9:
+                tries += [v for v in (best + j * STEP_MM, best - j * STEP_MM) if a - 1e-9 <= v <= b + 1e-9]
                 j += 1
             for v in tries:
                 x, y = (at, v) if axis == "x" else (v, at)
@@ -363,20 +310,6 @@ def _places(p: Pieces, n: int, width: float, edge: float, plate, fits_at) -> tup
         if len(here) < n:
             missing.append({"between": list(between), "placed": len(here), "wanted": n})
     return found, missing
-
-
-def _keys(p: Pieces, cfg: Config, blocked, plate) -> tuple[list[Key], list[dict]]:
-    """``keys_per_cut`` keys along each edge two pieces share (``_places``), inside the two pieces and the
-    plate, off ``blocked``."""
-    k = cfg.pieces
-    hit = None if blocked.is_empty else prep(blocked)
-
-    def fits_at(x: float, y: float, axis: str, inside) -> bool:
-        shape = key_shape(cfg, x, y, axis)
-        return inside.contains(shape) and (hit is None or not hit.intersects(shape))
-    edge = max(k.key_edge_mm, k.key_width_mm / 2 + KEY_CLEAR_MM)  # never across the next cut
-    found, missing = _places(p, k.keys_per_cut, k.key_width_mm, edge, plate, fits_at)
-    return [Key(*f) for f in found], missing
 
 
 def joint_shape(cfg: Config, x: float = 0.0, y: float = 0.0, axis: str = "x", gap: float = 0.0) -> Polygon:
@@ -422,7 +355,7 @@ def _joints(p: Pieces, cfg: Config, blocked, points, plate) -> tuple[list[Joint]
 
     def clear(x: float, y: float, axis: str, inside) -> bool:
         return free(x, y, axis, inside) and (soft is None or not soft.intersects(joint_shape(cfg, x, y, axis, k.joint_gap_mm)))
-    edge = max(k.joint_edge_mm, k.joint_width_mm / 2 + k.joint_mm + KEY_CLEAR_MM)  # clear of the tabs of the next cut
+    edge = max(k.joint_edge_mm, k.joint_width_mm / 2 + k.joint_mm + APART_MM)  # clear of the tabs of the next cut
     found, missing = _places(p, k.joints_per_cut, k.joint_width_mm, edge, plate, clear)
     if missing and soft is not None:
         again, missing = _places(p, k.joints_per_cut, k.joint_width_mm, edge, plate, free)
@@ -444,35 +377,6 @@ def piece_outline(p: Pieces, piece: Piece) -> Polygon:
     tabs = [j.tab for j in p.joints if j.between[0] == piece.name]
     holes = [j.hole for j in p.joints if j.between[1] == piece.name]
     return unary_union([whole, *tabs]).difference(unary_union(holes))
-
-
-def pockets(p: Pieces, cfg: Config) -> Manifold:
-    """The pockets of the keys, as one solid: from just under the plate up to ``key_depth``."""
-    cs = _cross_section(unary_union([key_shape(cfg, k.x, k.y, k.axis) for k in p.keys]))
-    return cs.extrude(key_depth(cfg) + 0.01).translate((0.0, 0.0, -0.01))
-
-
-def carve(solid: Manifold, p: Pieces, cfg: Config, pocket: Manifold | None = None) -> Manifold:
-    """The solid with the pockets of the keys cut into its underside (``pocket``: ``pockets``,
-    when already made). A solid that starts above them (a part on top of the plate) stays as it is."""
-    if not p.keys or solid.is_empty() or solid.bounding_box()[2] >= key_depth(cfg) - 1e-6:
-        return solid
-    return solid - (pocket if pocket is not None else pockets(p, cfg))
-
-
-def key_solid(cfg: Config) -> Manifold:
-    """One key lying flat, its middle at (0, 0): its pocket ``key_gap_mm`` smaller on every side,
-    ``key_thickness`` thick."""
-    return _cross_section(key_shape(cfg, gap=cfg.pieces.key_gap_mm)).extrude(key_thickness(cfg))
-
-
-def keys_solid(n: int, cfg: Config) -> Manifold:
-    """``n`` keys lying flat in rows, ``KEYS_APART_MM`` apart, rows as wide as the bed takes."""
-    k, one = cfg.pieces, key_solid(cfg)
-    dx, dy = k.key_mm + KEYS_APART_MM, k.key_width_mm + KEYS_APART_MM
-    per_row = max(1, int((usable_bed(cfg)[0] + KEYS_APART_MM) // dx))
-    return Manifold.compose([one.translate((k.key_mm / 2 + (i % per_row) * dx, k.key_width_mm / 2 + (i // per_row) * dy, 0.0))
-                             for i in range(n)])
 
 
 def _slices(solid: Manifold, cuts: list[float], normal: tuple[float, float, float]) -> list[Manifold]:

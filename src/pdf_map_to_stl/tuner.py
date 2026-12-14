@@ -43,7 +43,7 @@ def _hex(rgb) -> str:
 def _pattern(tex) -> dict:
     """The numbers of a texture that the page can change."""
     return {"kind": tex.kind, "pitch_mm": tex.pitch_mm, "size_mm": tex.size_mm, "height_mm": tex.height_mm,
-            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm, "edge": tex.edge, "node_mm": tex.node_mm,
+            "angle_deg": tex.angle_deg, "line_mm": tex.line_mm, "edge": tex.edge, "node_mm": tex.node_mm, "saddle_mm": tex.saddle_mm,
             "pitch_wide_mm": tex.pitch_wide_mm, "wide_from_mm": tex.wide_from_mm, "wide_to_mm": tex.wide_to_mm}
 
 
@@ -65,10 +65,14 @@ def _class_row(cls: str, cfg: Config, colours: dict, areas: dict) -> dict:
         "height_mm": tc.height_mm,
         "texture": texture,
         "texture_text": tc.texture.describe() if tc.texture else i18n.t("tuner.smooth"),
-        "choices": list(tc.choices),  # the short menu (class.NAME.choices); [] = the whole library
+        "choices": list(tc.choices),  # the recommended ones (class.NAME.choices), first in the menu of the whole library
         "shape": tc.shape or "as_drawn",
-        "point_symbol": bool(tc.shape),
+        "profile": tc.profile,
+        "feel": tc.feel,
+        # a tree, a fountain: any symbol, also after it was "as on the map"; a wall, a hedge: a line of some kind
+        "point_symbol": tc.role == "object" and tc.group != "lines" and (bool(tc.shape) or tc.size_mm > 0),
         "size_mm": tc.size_mm,
+        "pitch_mm": tc.pitch_mm,
         "min_width_mm": tc.min_width_mm,
         "area_mm2": round(areas.get(cls, 0.0), 1),
         "on_model": cls in areas,
@@ -147,6 +151,9 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
         "check_lines": summary_lines(check),
         "check_ok": check["ok"],
         "features": {"textures": cfg.features.textures, "standard_symbols": cfg.features.standard_symbols},
+        "beads": next(({"size_mm": tc.size_mm, "pitch_mm": tc.pitch_mm} for tc in cfg.classes.values() if tc.feel == "beads"),
+                      {"size_mm": 1.6, "pitch_mm": 1.2}),  # for a wall made of domes like the hedge
+        "fountain": cfg.recognition.fill_rings_symbol,  # the only one that can be a basin: its water is on the map
         "texture_library": [{"name": n, "text": tex.describe(), "def": _pattern(tex)} for n, tex in cfg.textures.items()],
         "classes": [_class_row(c, cfg, colours, areas) for c in names],
         "layers": layers,

@@ -3,9 +3,14 @@
   The window "All settings" of the app (allsettings.py, route /regolazioni in app.py): every setting of
   config/default.toml for one map and one plate. The data is put where DATA appears below.
 
-  Keyboard and screen reader: each group is a heading with a button that opens it; each setting is a field
-  with its name as label, described by what it does, its starting value and whether it is changed.
-  Numbers are typed with a comma or a dot; lists with ";" between the items.
+  Each setting is one line: what it is, in a few words, and its name in the files, small; its field, with the
+  unit. What it does, what its values mean and where it starts from are in a bubble, as in slicers: with the
+  pointer on the line, or the focus on the field; Esc closes it, and the pointer can go onto it.
+  "Basic" and "Advanced", at the top: the most used settings, or all. The search looks in all of them.
+
+  Keyboard and screen reader: each group is a heading with a button that opens it; each field has what it is
+  as label, and is described by all that the bubble says. Numbers are typed with a comma or a dot; lists with
+  ";" between the items; lists of names are boxes to tick.
 -->
 <html lang="it">
 <head>
@@ -25,7 +30,7 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 16px 20px 24px; background: var(--panel); }
+  main { max-width: 980px; min-height: calc(100vh - 92px); margin: 0 auto; padding: 16px 20px 24px; background: var(--panel); }
   .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
@@ -50,16 +55,26 @@
     font-weight: inherit; }
   .opener::before { content: "▸"; color: var(--muted); }
   .opener[aria-expanded=true]::before { content: "▾"; }
-  .setting { display: grid; grid-template-columns: minmax(9em, 15em) minmax(0, 1fr); gap: 2px 14px; padding: 8px 6px;
+  .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 23em); gap: 2px 14px; padding: 4px 6px; align-items: center;
     border-top: 1px solid var(--line); }
-  .setting > label { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 14px; word-break: break-all; padding-top: 4px; }
-  .control { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .setting p { grid-column: 2; margin: 0; font-size: 14px; }
-  .setting .meta { color: var(--muted); }
-  .setting .warn { color: var(--warn); font-weight: 600; }
+  .name { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; cursor: help; }
+  .key { font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); word-break: break-all; }
+  .control { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .unit { color: var(--muted); font-size: 14px; }
+  .setting input[type=text] { width: 13em; } .setting input.num { width: 6em; }
+  .setting select { max-width: 17em; }
+  .many { max-width: 100%; } .many > summary { cursor: pointer; padding: 3px 6px; border: 1px solid var(--muted); border-radius: 4px;
+    background: var(--field); } .many label { display: block; padding: 2px 6px; }
+  .many > div { max-height: 16em; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 2px; }
+  .setting .warn { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--warn); font-weight: 600; }
+  /* What a setting does, with the pointer or the focus on it. */
+  #tip { position: fixed; z-index: 5; width: min(34rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
+    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; }
+  #tip p { margin: 0 0 6px; } #tip p:last-child { margin: 0; color: var(--muted); font-size: 14px; }
+  .level { display: flex; gap: 6px; align-items: center; } .level button { padding: 4px 14px; }
+  .level button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   .setting .warn:empty { display: none; }
   .setting.changed { background: var(--changed); box-shadow: inset 4px 0 0 var(--accent); }
-  .mark { font-weight: 600; color: var(--text); }
   .reset { font-size: 14px; padding: 2px 10px; }
   footer { position: sticky; bottom: 0; max-width: 980px; margin: 0 auto; padding: 8px 20px 12px; background: var(--panel);
     border-top: 2px solid var(--line); }
@@ -76,7 +91,6 @@
   [hidden] { display: none !important; }
   @media (max-width: 640px) {
     .setting { grid-template-columns: 1fr; }
-    .setting p { grid-column: 1; }
     input[type=search] { width: 100%; }
   }
 </style>
@@ -88,6 +102,8 @@
   <p class="sub" id="sub"></p>
   <p class="hint" id="intro"></p>
   <div class="tools">
+    <div class="level" role="group" aria-labelledby="levelLabel"><span id="levelLabel"></span>
+      <button type="button" id="basic"></button><button type="button" id="advanced"></button></div>
     <div role="search"><label for="search" id="searchLabel"></label> <input type="search" id="search" autocomplete="off"
       spellcheck="false"></div>
     <label><input type="checkbox" id="onlyChanged"> <span id="onlyChangedText"></span></label>
@@ -96,6 +112,7 @@
   <p class="visually-hidden" id="found" role="status" aria-live="polite"></p>
   <div id="groups"></div>
 </main>
+<div id="tip" aria-hidden="true" hidden></div>
 <footer>
   <h2 id="actionsTitle" class="visually-hidden"></h2>
   <div class="buttons">
@@ -121,6 +138,7 @@ $("intro").textContent = T("intro");
 $("searchLabel").textContent = T("search");
 $("search").placeholder = T("search_hint");
 $("onlyChangedText").textContent = T("only_changed");
+$("levelLabel").textContent = T("level");
 $("actionsTitle").textContent = T("actions");
 $("send").textContent = T(DATA.job ? "rebuild" : "save");
 $("saveFile").textContent = T("save_file");
@@ -149,14 +167,15 @@ function read(e) {  // the value in the field; with e.error set when it cannot b
   switch (e.kind) {
     case "bool": return el.checked;
     case "choice": return e.choices[Number(el.value)];
+    case "many": return e.choices.filter((c, k) => e.boxes[k].checked);
     case "number": {
       const v = number(el.value);
       if (v === undefined) e.error = T("bad_number");
       return v;
     }
     case "auto": {
-      if (el.value.trim().toLowerCase() === "auto") return "auto";
-      const v = number(el.value);
+      if (el.value === "auto") return "auto";
+      const v = number(e.num.value);
       if (v === undefined) e.error = T("bad_auto");
       return v;
     }
@@ -173,8 +192,23 @@ function read(e) {  // the value in the field; with e.error set when it cannot b
 function put(e, v) {
   if (e.kind === "bool") e.field.checked = !!v;
   else if (e.kind === "choice") e.field.value = String(Math.max(0, e.choices.findIndex(c => same(c, v))));
+  else if (e.kind === "many") { e.boxes.forEach((b, k) => { b.checked = v.includes(e.choices[k]); }); chosen(e); }
+  else if (e.kind === "auto") { e.field.value = v === "auto" ? "auto" : "own"; e.num.value = v === "auto" ? "" : text(v); own(e); }
   else e.field.value = text(v);
 }
+
+const nameOf = (e, v) => {  // a choice in words: its name, or the value itself
+  const k = (e.choices || []).findIndex(c => same(c, v));
+  return (k >= 0 && e.names[k]) || said(v);
+};
+function saidOf(e, v) {  // a value of this setting, as the page says it, with its unit
+  if (e.kind === "many") return v.length ? v.map(x => nameOf(e, x)).join(", ") : T("none_chosen");
+  if (e.kind === "choice") return nameOf(e, v);
+  if (e.kind === "auto" && v === "auto") return T("automatic");
+  return said(v) + (e.unit && typeof v === "number" ? ` ${e.unit}` : "");
+}
+function chosen(e) { e.field.textContent = saidOf(e, read(e)); }  // a list of names: those ticked
+function own(e) { e.num.hidden = e.unitBox.hidden = e.field.value === "auto"; }  // a number only with "my own value"
 
 // ---------------------------------------------------------------- the groups and their settings
 const ENTRIES = [], GROUPS = [];
@@ -184,26 +218,33 @@ function settingRow(e) {
   const i = ENTRIES.length, id = `f-${i}`, row = document.createElement("div");
   ENTRIES.push(e);
   row.className = "setting";
+  row.dataset.key = e.key;
+  const names = k => esc(e.names[k] || (e.choices[k] === "" ? T("empty") : said(e.choices[k]))), unit = `<span class="unit">${esc(e.unit)}</span>`;
   let control;
   if (e.kind === "bool") control = `<input type="checkbox" id="${id}">`;
-  else if (e.kind === "choice") control = `<select id="${id}">${e.choices.map((c, k) =>
-    `<option value="${k}">${esc(c === "" ? T("empty") : said(c))}</option>`).join("")}</select>`;
-  else control = `<input type="text" id="${id}"${e.kind === "number" || e.kind === "auto" ? ' inputmode="decimal"' : ""}
-    autocomplete="off" spellcheck="false">`;
-  row.innerHTML = `<label for="${id}" title="${esc(e.key)}">${esc(e.name)}</label>
+  else if (e.kind === "choice") control = `<select id="${id}">${e.choices.map((c, k) => `<option value="${k}">${names(k)}</option>`).join("")}</select>`;
+  else if (e.kind === "many") control = `<details class="many"><summary id="${id}"></summary><div role="group" aria-label="${esc(e.title)}">${
+    e.choices.map((c, k) => `<label><input type="checkbox"> ${names(k)}</label>`).join("")}</div></details>`;
+  else if (e.kind === "auto") control = `<select id="${id}"><option value="auto">${esc(T("automatic"))}</option><option value="own">${
+    esc(T("own_value"))}</option></select><input type="text" class="num" inputmode="decimal" autocomplete="off" aria-label="${
+    esc(T("own_value_of", { name: e.title }))}">${unit}`;
+  else control = `<input type="text" id="${id}"${e.kind === "number" ? ' class="num" inputmode="decimal"' : ""} autocomplete="off" spellcheck="false">${unit}`;
+  row.innerHTML = `<div class="name">${e.kind === "many" ? `<span id="l-${i}">${esc(e.title)}</span>` : `<label for="${id}">${esc(e.title)}</label>`
+    } <span class="key" aria-hidden="true">${esc(e.name)}</span></div>
     <div class="control">${control}<button type="button" class="reset" hidden>${esc(T("reset"))}</button></div>
-    <p class="help" id="h-${i}">${esc(e.help)}</p>
-    <p class="meta" id="s-${i}">${esc(T("start", { value: said(e.start) }))}<span class="mark" hidden> · ${esc(T("changed"))}</span></p>
-    ${e.fixed ? `<p class="meta" id="x-${i}">${esc(e.fixed)}</p>` : ""}
+    <span class="visually-hidden" id="h-${i}">${esc(e.help)} ${esc(T("start", { value: saidOf(e, e.start) }))} ${esc(e.fixed || "")}</span>
     <p class="warn" id="e-${i}"></p>`;
   e.row = row;
   e.field = row.querySelector(`#${id}`);
-  e.field.setAttribute("aria-describedby", [`h-${i}`, `s-${i}`, e.fixed ? `x-${i}` : "", `e-${i}`].filter(Boolean).join(" "));
-  e.field.disabled = !!e.fixed;
-  e.mark = row.querySelector(".mark");
+  e.num = row.querySelector(".num");
+  e.unitBox = row.querySelector(".unit");
+  e.boxes = [...row.querySelectorAll(".many input")];
+  if (e.kind === "many") e.field.setAttribute("aria-labelledby", `l-${i} ${id}`);
+  e.field.setAttribute("aria-describedby", `h-${i} e-${i}`);
+  for (const el of [e.kind === "many" ? null : e.field, e.num, ...e.boxes]) if (el) el.disabled = !!e.fixed;
   e.reset = row.querySelector(".reset");
   e.errorBox = row.querySelector(`#e-${i}`);
-  e.reset.setAttribute("aria-label", T("reset_aria", { name: e.name, value: said(e.start) }));
+  e.reset.setAttribute("aria-label", T("reset_aria", { name: e.title, value: saidOf(e, e.start) }));
   e.now = e.value;
   put(e, e.value);
   const update = () => {
@@ -212,9 +253,21 @@ function settingRow(e) {
     if (!e.bad) e.now = v;
     changed(e);
   };
-  e.field.addEventListener("change", update);
-  if (e.field.tagName === "INPUT" && e.field.type === "text")
-    e.field.addEventListener("keydown", ev => { if (ev.key === "Enter") update(); });
+  if (e.kind === "auto") {
+    e.field.addEventListener("change", () => {
+      own(e);
+      if (e.field.value === "auto" || e.num.value) { update(); return; }  // a number is still to be typed: nothing changes yet
+      e.num.focus();
+    });
+    e.num.addEventListener("change", update);
+  } else if (e.kind === "many") for (const b of e.boxes) b.addEventListener("change", () => { update(); chosen(e); });
+  else e.field.addEventListener("change", update);
+  const typed = e.num || (e.field.type === "text" ? e.field : null);
+  if (typed) typed.addEventListener("keydown", ev => { if (ev.key === "Enter") update(); });
+  row.addEventListener("mouseenter", () => tell(e, 350));
+  row.addEventListener("mouseleave", () => hush(200));
+  row.addEventListener("focusin", ev => { if (ev.target.matches(":focus-visible")) tell(e, 0); });
+  row.addEventListener("focusout", () => hush(0));
   e.reset.addEventListener("click", () => { put(e, e.start); update(); e.field.focus(); });
   return row;
 }
@@ -245,28 +298,69 @@ function groupBox(g, level, parent) {
   return group;
 }
 function show(g, on) { g.body.hidden = !on; g.button.setAttribute("aria-expanded", String(on)); }
+// ---------------------------------------------------------------- what a setting does: the bubble
+const tip = $("tip");
+let tipTimer = null, told = null;
+function tell(e, wait) {
+  clearTimeout(tipTimer);
+  if (told === e) return;
+  tipTimer = setTimeout(() => {
+    told = e;
+    tip.innerHTML = `<p><strong>${esc(e.title)}</strong></p><p>${esc(e.help)}</p>${e.fixed ? `<p>${esc(e.fixed)}</p>` : ""}<p>${
+      esc(T("start", { value: saidOf(e, e.start) }))} · ${esc(T("key_name", { key: e.key }))}</p>`;
+    tip.hidden = false;
+    const r = e.row.getBoundingClientRect(), bottom = document.querySelector("footer").getBoundingClientRect().top;
+    const under = r.bottom + 4 + tip.offsetHeight <= bottom || r.top < tip.offsetHeight + 8;
+    tip.style.top = `${under ? r.bottom + 4 : r.top - tip.offsetHeight - 4}px`;
+    tip.style.left = `${Math.max(12, Math.min(r.left + 12, innerWidth - tip.offsetWidth - 12))}px`;
+  }, wait);
+}
+function hush(wait) {  // not at once: the pointer may go onto the bubble
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => { tip.hidden = true; told = null; }, wait);
+}
+tip.addEventListener("mouseenter", () => clearTimeout(tipTimer));
+tip.addEventListener("mouseleave", () => hush(100));
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") hush(0); });
+addEventListener("scroll", () => { if (!tip.hidden) hush(0); }, { passive: true });
+
 const all = g => [...g.entries, ...g.subs.flatMap(all)];
 for (const g of DATA.groups) $("groups").append(groupBox(g, 2, null).box);
-for (const e of ENTRIES) e.haystack = norm(`${e.key} ${e.name} ${e.help} ${e.where}`);
+for (const e of ENTRIES) e.haystack = norm(`${e.key} ${e.title} ${e.help} ${e.where} ${(e.names || []).join(" ")}`);
 
 // ---------------------------------------------------------------- what is changed, what is shown
 function counts() {
   for (const g of GROUPS) {
-    const list = all(g), n = list.filter(isChanged).length;
+    const list = all(g).filter(e => level === "advanced" || e.basic || isChanged(e)), n = list.filter(isChanged).length;
     g.button.textContent = T(n ? "group_changed" : "group", { title: g.title, n: list.length, changed: n });
   }
-  $("count").textContent = T("count", { n: ENTRIES.length, changed: ENTRIES.filter(isChanged).length });
+  $("count").textContent = T(level === "basic" ? "count_basic" : "count", { changed: ENTRIES.filter(isChanged).length });
   const pending = ENTRIES.filter(isPending).length;
   $("pending").textContent = pending ? T("pending", { n: pending }) : "";
 }
 function changed(e) {
   const on = isChanged(e);
   e.row.classList.toggle("changed", on);
-  e.mark.hidden = !on;
   e.reset.hidden = !on || !!e.fixed;
   e.errorBox.textContent = e.error || "";
-  if (e.bad) e.field.setAttribute("aria-invalid", "true"); else e.field.removeAttribute("aria-invalid");
+  const el = e.num || e.field;
+  if (e.bad) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid");
   counts();
+}
+// "Basic" and "Advanced", as in slicers; the app remembers the last one. What is changed is shown in both.
+let level = DATA.level === "advanced" ? "advanced" : "basic";
+for (const name of ["basic", "advanced"]) {
+  const b = $(name);
+  b.textContent = T(`level_${name}`);
+  b.setAttribute("aria-pressed", String(name === level));
+  b.addEventListener("click", () => {
+    level = name;
+    for (const n of ["basic", "advanced"]) $(n).setAttribute("aria-pressed", String(n === level));
+    counts();
+    filter();
+    say($("count").textContent);
+    api("/api/ui_level", { level }).catch(() => { /* only not remembered */ });
+  });
 }
 let foundTimer = null;
 function filter() {
@@ -274,13 +368,14 @@ function filter() {
   const filtering = words.length > 0 || only;
   let found = 0;
   for (const e of ENTRIES) {
-    const hit = words.every(w => e.haystack.includes(w)) && (!only || isChanged(e));
+    const hit = words.every(w => e.haystack.includes(w)) && (!only || isChanged(e))
+      && (filtering || level === "advanced" || e.basic || isChanged(e));  // the search looks in all of them
     e.row.hidden = !hit;
     found += hit;
   }
   for (const g of [...GROUPS].reverse()) {  // the inner groups first
     g.hits = g.entries.filter(e => !e.row.hidden).length + g.subs.reduce((n, s) => n + s.hits, 0);
-    g.box.hidden = filtering && !g.hits;
+    g.box.hidden = !g.hits;
     show(g, filtering ? g.hits > 0 : g.open);
   }
   clearTimeout(foundTimer);  // said once the typing stops
@@ -291,6 +386,7 @@ function filter() {
 $("search").addEventListener("input", filter);
 $("onlyChanged").addEventListener("change", filter);
 for (const e of ENTRIES) changed(e);
+filter();
 
 // ---------------------------------------------------------------- saving and building
 async function api(path, body) {
@@ -314,9 +410,9 @@ const say = t => { $("status").textContent = t; };
 function collect() {  // the settings changed in this window: new values, and those back to the start
   const bad = ENTRIES.filter(e => e.bad);
   if (bad.length) {
-    say(T("fix_first", { list: bad.map(e => e.key).join(", ") }));
+    say(T("fix_first", { list: bad.map(e => e.title).join(", ") }));
     for (let g = GROUPS.find(x => x.entries.includes(bad[0])); g; g = g.parent) { g.open = true; show(g, true); }
-    bad[0].field.focus();
+    (bad[0].num || bad[0].field).focus();
     return null;
   }
   const changes = {}, reset = [];
@@ -416,7 +512,7 @@ function keepWindow() {
   leaving = true;  // what is not saved yet is kept here, so the browser need not ask
   const typed = {};
   for (const e of ENTRIES) {
-    if (e.bad) typed[e.key] = { raw: e.field.value };
+    if (e.bad) typed[e.key] = { raw: (e.num || e.field).value };
     else if (isPending(e)) typed[e.key] = { value: e.now };
   }
   try {
@@ -431,7 +527,10 @@ function keepWindow() {
   for (const e of ENTRIES) {
     const t = k.typed[e.key];
     if (!t) continue;
-    if ("raw" in t) e.field.value = t.raw; else put(e, t.value);
+    if ("raw" in t) {
+      if (e.kind === "auto") { e.field.value = "own"; own(e); }
+      (e.num || e.field).value = t.raw;
+    } else put(e, t.value);
     const v = read(e);
     e.bad = !!e.error;
     if (!e.bad) e.now = v;

@@ -97,7 +97,7 @@ def test_wrong_numbers_are_errors_not_endless_builds(override, words):
 def test_contours_and_paths_have_a_heading_of_their_own():
     cfg = load_config()
     groups = {c: _class_row(c, cfg, {}, {})["group"] for c in ("contour", "footpath", "barrier", "tree", "forest")}
-    assert groups == {"contour": "lines", "footpath": "lines", "barrier": "objects", "tree": "objects", "forest": "ground"}
+    assert groups == {"contour": "lines", "footpath": "lines", "barrier": "lines", "tree": "objects", "forest": "ground"}
 
 
 def test_the_green_is_dense_and_its_border_low():

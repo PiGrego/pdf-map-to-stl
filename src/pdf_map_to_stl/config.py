@@ -42,7 +42,7 @@ DEFAULT_CONFIG = CONFIG_DIR / "default.toml"
 PROFILE_DIR = CONFIG_DIR / "profiles"
 
 ROLES = ("terrain", "object", "ignore")
-SHAPES = ("dot", "ring", "cross", "pentagon")  # standard symbols; "" or "as_drawn" = as on the map
+SHAPES = ("dot", "ring", "cross", "pentagon", "square", "triangle")  # standard symbols; "" or "as_drawn" = as on the map
 TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves", "concentric", "maze")
 GROOVES = ("maze",)  # patterns cut into the top of an area instead of standing on it
 RIDGES = ("lines", "crosshatch", "waves", "concentric")  # patterns of ridges: a line prints well thinner than a dot
@@ -53,14 +53,14 @@ CAPS = ("round", "flat", "square")
 NARROW_TEXTURE = ("smaller", "full_height", "lowered")
 # The few values some settings take: checked here, and offered as a list in the app ("All settings", allsettings.py).
 BLEND_FRAMES = ("lines", "outline")
-RELIEF_LOWS = ("water",)
 RELIEF_SHAPES = ("steps", "smooth")
 ROSE_POINTS = (4, 8)
 NORTH_STYLES = ("rose", "symbol", "line", "arrow")
 ROSE_STYLES = ("hollow", "steps")
 MAP_EDGES = ("margins", "none")
 INFO_LAYOUTS = ("auto", "box", "strip")
-JOINTS = ("dovetail", "puzzle", "keys", "none")  # how the pieces of a plate hold together
+JOINT_LEAST_MM = 3.0  # the shortest tab: its neck is two 0.4 mm lines more than a wall
+JOINTS = ("dovetail", "puzzle", "none")  # how the pieces of a plate hold together
 CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
 PIN_SHAPES = ("cone", "pin")
 AUTO_POINTS = ("middle", "none")
@@ -68,6 +68,7 @@ QR_PLACES = ("auto", "beside_north", "under_north", "bottom")
 DESCRIPTION_STYLES = ("full", "short")
 START_SHAPES = ("fixed", "rect", "poly")
 START_PRESETS = ("simple", "detailed")
+SETTINGS_LEVELS = ("basic", "advanced")  # which settings the window "All settings" shows
 LEGEND_LAYOUTS = ("stacked", "beside")
 
 
@@ -253,6 +254,8 @@ class Texture:
     edge: str = "sharp"  # "sharp": straight sides, a crisp top edge; "round": the top edge rounded; "dome" (dots):
     # each dot a small dome, wide at its foot and cut flat on top ("puntini sferici non cilindrici", 6 December 2026)
     node_mm: float = 0.0  # crosshatch: a round node this wide where two ridges cross, so thin ridges hold; 0 = none
+    saddle_mm: float = 0.0  # dots: each joined to the next by a ridge this wide, half as high (a saddle between two humps): a
+    # net with no way through ("collegale con delle selle sottili, così rimane l'idea di impenetrabilità", 14 December 2026); 0 = none
     # A wide area is felt from inside, and a close pattern there is one rough surface; a small one is felt with its
     # edge, and an open pattern there is lost (14 December 2026). So the distance grows with the area:
     pitch_wide_mm: float = 0.0  # the pitch on wide pieces; 0 (or less than pitch_mm) = pitch_mm everywhere
@@ -270,7 +273,7 @@ class Texture:
 
     def describe(self) -> str:
         """The pattern in words, in the current language."""
-        return i18n.t(f"texture.{self.kind}", pitch=i18n.num(self.pitch_mm))
+        return i18n.t("texture.dots_joined" if self.saddle_mm > 0 else f"texture.{self.kind}", pitch=i18n.num(self.pitch_mm))
 
 
 @dataclass(frozen=True)
@@ -282,7 +285,7 @@ class TactileClass:
     label: str = ""  # Braille label in the legend, any language (defaults to the class name)
     texture: Texture | None = None  # raised pattern on top, to tell same-height classes apart
     merge_gaps: bool = True  # objects: merge parts closer than the merge gap (not for trees)
-    shape: str = ""  # objects: "dot" | "ring" | "cross" = standard symbol; "" = as drawn
+    shape: str = ""  # objects: one of SHAPES = standard symbol; "" = as drawn
     size_mm: float = 0.0  # size of the standard symbol
     colour: tuple[int, int, int] | None = None  # display colour, suggested filament colour
     enabled: bool = True  # false: not shown (terrain: its area becomes ``merge_into``)
@@ -301,7 +304,7 @@ class TactileClass:
     domes_mm: float = 0.0  # ground: domes like trees on it, one every this many mm (forest); 0 = none
     dome_size_mm: float = 2.5  # ...each this wide at the foot
     dome_height_mm: float = 1.2  # ...and its top this high above the plate
-    choices: tuple = ()  # the textures (or shapes) offered for it in the Adjust page; () = all of them
+    choices: tuple = ()  # the textures recommended for it: first in the menu of the Adjust page, which has all of them
     edge_mm: float = 0.0  # ground: its top edge rounded with this radius, under its pattern too (thickets: soft); 0 = [print] edge_layers
     legend_as: str = ""  # in the tactile legend this class is that other class's entry (the forest: its trees); "" = its own
 
@@ -327,14 +330,17 @@ class Features:
     rose_mm: float = 24.0  # the star, from the tip of one long point to the other
     rose_style: str = "hollow"  # "hollow": the star stands up all at one height, one half of each point hollowed out with a
     # rim round it, as on a bronze city model (the photo of 14 December 2026); "steps": that half lower, with no rim
-    rose_low_mm: float = 0.6  # how high the floor of those halves is, above the plate (the star: output.north_height_mm)
-    rose_letter_mm: float = 7.0  # the N in letters on the north tip, this high
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
     legend_frame_mm: float = 1.2  # ...this high: higher than the ridges of the portici, not to be taken for them
     legend_column_line: bool = True  # a low line between two columns of the legend
     window_edge: bool = True  # polygon windows: a raised line along the edge of the map
     map_edge: str = "margins"  # "margins": a raised line where the map meets the margins (title, coordinates); "none"
+
+    @property
+    def rose_letter_mm(self) -> float:
+        """The N in letters on the north tip of the rose: 7 mm high on a rose of 24."""
+        return round(self.rose_mm * 7 / 24, 3)
 
 
 @dataclass(frozen=True)
@@ -431,7 +437,7 @@ class InfoRules:
     box_from_mm: float = 250.0  # "auto": a box from this width up, strips on narrower plates
     corner: str = "top_left"  # the corner tried first; if a position point is there, the next free one
     box_width_mm: float = 0.0  # 0 = the box that takes least room, at most half the plate wide
-    box_title_lines: int = 2  # box_width_mm = 0: the title on at most this many lines, where some width allows it
+    box_title_lines = 2  # box_width_mm = 0: the title on at most this many lines, where some width allows it (not a setting)
 
 
 @dataclass(frozen=True)
@@ -443,29 +449,37 @@ class PieceRules:
     margin_mm: float = 5.0  # kept free on each side of the bed: a piece is at most the bed minus twice this
     move_mm: float = 15.0  # a cut that would cross Braille, letters or a symbol of the margins moves up to this far
     label: bool = True  # each piece's name (A1, A2, ...) cut into its underside, mirrored, to put the pieces together
-    label_mm: float = 8.0  # height of those letters
-    label_depth_mm: float = 0.36  # how deep they are cut (whole layers, like every height)
     # How the pieces hold together: "dovetail", tabs of one piece that fit the next, as thick as the plate (14 December
     # 2026: "chiavette troppo larghe, troppo sottili, al posto delle chiavette effetto puzzle con code di rondine");
-    # "puzzle", the same with round heads; "keys", butterfly keys printed apart; "none", only put side by side.
+    # "puzzle", the same with round heads; "none", only put side by side. (Until 14 December also butterfly keys printed
+    # apart: "facciamo solo dovetail o puzzle o none e riduciamo il numero di opzioni a quelle che servono".)
     joint: str = "dovetail"
     joints_per_cut: int = 3  # tabs along each edge two pieces share
-    joint_mm: float = 6.0  # how far a tab goes into the next piece
-    joint_width_mm: float = 9.0  # its width at the head, before its corners are rounded
-    joint_neck_mm: float = 4.0  # ...and at the cut: narrower, so it holds
-    joint_round_mm: float = 1.2  # every corner of a tab and of its hole rounded with this radius ("smussata ... che non abbia spigoli")
+    joint_mm: float = 6.0  # how far a tab goes into the next piece: its other measures follow from this one
     joint_gap_mm: float = 0.1  # the hole is this much larger than the tab on every side
-    joint_edge_mm: float = 12.0  # no tab's middle nearer than this to the corner of a piece
-    # joint = "keys" (7 December 2026: "il top sarebbe una feature negativa tra pezzi, e poi stampo la "chiavetta" che
-    # li collega"; "basterebbe un incavo di 0.6"): a pocket cut into the underside across each cut, half in each piece,
-    # and a key printed apart (chiavette.stl) that fits into it.
-    keys_per_cut: int = 2  # keys along each edge two pieces share
-    key_mm: float = 16.0  # a key's length across the cut, half in each piece
-    key_width_mm: float = 10.0  # its width at the two ends
-    key_waist_mm: float = 6.0  # ...and in the middle, on the cut: narrower, so it holds the pieces together
-    key_depth_mm: float = 0.6  # how deep the pockets are cut from below (whole layers)
-    key_gap_mm: float = 0.1  # the key is this much smaller than its pocket on every side, and this much thinner
-    key_edge_mm: float = 15.0  # no key's middle nearer than this to the corner of a piece
+
+    label_mm = 8.0  # height of the letters of a piece's name (not a setting)
+    label_depth_mm = 0.36  # how deep they are cut (3 layers of 0.12; not a setting)
+
+    @property
+    def joint_width_mm(self) -> float:
+        """A tab's width at its head, before its corners are rounded: 9 mm for a tab of 6."""
+        return 1.5 * self.joint_mm
+
+    @property
+    def joint_neck_mm(self) -> float:
+        """...and at the cut: 4 mm. Narrower, so it holds."""
+        return self.joint_mm * 2 / 3
+
+    @property
+    def joint_round_mm(self) -> float:
+        """Every corner of a tab and of its hole is rounded with this radius: 1.2 mm ("smussata ... che non abbia spigoli")."""
+        return 0.2 * self.joint_mm
+
+    @property
+    def joint_edge_mm(self) -> float:
+        """No tab's middle nearer than this to the corner of a piece: 12 mm."""
+        return 2.0 * self.joint_mm
 
 
 @dataclass(frozen=True)
@@ -487,9 +501,10 @@ class Recognition:
     fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
     fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
     fill_rings_symbol: str = ""  # ...shown as this point symbol (a "basin" class: a rim around a hollow of the ring's class); "" = a full disc
-    stairs_min_steps: int = 4  # a stairway (class "stairs") has at least this many steps side by side
+    stairs_min_steps: int = 3  # a stairway (class "stairs") has at least this many steps side by side
     stairs_max_step_mm: float = 3.0  # ...each at most this long (page mm)
     stairs_max_gap_mm: float = 1.2  # ...and at most this far from the next (page mm)
+    stairs_bent: bool = True  # ...and steps drawn as bent lines, or of different lengths, one beside the other (round a church)
     stairs_ground: str = "paved"  # ...with this ground class under it, from the first step to the last; "" = as drawn
     stairs_from: tuple = ("outline",)  # ...taken by the rules as one of these (thin lines; walls would take the tags of cliffs too)
     cliff_tags_min: int = 3  # tags of a cliff (class "cliff_tags"): at least this many short lines side by side, at one end on a line
@@ -511,13 +526,18 @@ class ScaleBarRules:
     """The scale bar under the Braille title (model3d.scale_bar); on with features.scale_bar."""
 
     max_length_mm: float = 80.0  # the bar shows the longest round distance (10, 20, 50, 100 m...) up to this long
-    min_length_mm: float = 10.0  # no bar if not even this much fits beside the north symbol
     height_mm: float = 1.0  # how high the bar and its ticks stand above the plate
     width_mm: float = 1.5  # width of the bar and of the ticks
-    tick_mm: float = 5.0  # length of the long ticks (the ends, and the middle); the short ones are 3/5 as long
     parts: int = 4  # the bar is this many equal parts of a round distance (a short tick between, a long one in the middle);
     # 0 = the longest round distance, with a tick every 1/5 or 1/4 of it
-    min_tick_spacing_mm: float = 6.0  # ticks between the ends only if they are at least this far apart
+
+    min_length_mm = 10.0  # no bar if not even this much fits beside the north symbol (not a setting)
+    min_tick_spacing_mm = 6.0  # ticks between the ends only if they are at least this far apart (not a setting)
+
+    @property
+    def tick_mm(self) -> float:
+        """Length of the long ticks (the ends, and the middle): 5 mm on a bar 1.5 wide; the short ones are 3/5 as long."""
+        return round(self.width_mm * 10 / 3, 3)
 
 
 @dataclass(frozen=True)
@@ -526,54 +546,68 @@ class ReliefRules:
 
     enabled: bool = False  # true = the ground rises step_mm at every contour line
     step_mm: float = 4.8  # height of one contour step on the model (0.4 until 6 December 2026)
-    max_levels: int = 12  # at most this many steps (a safety limit)
+    max_height_mm: float = 60.0  # the slopes are at most this high: where the map has more contour lines than fit, every step
+    # is lower, so the whole hill is there (until 14 December 2026 max_levels = 12: above, the hill was cut flat)
     classes: tuple = ("contour",)  # classes whose lines are contours
     min_width_mm: float = 0.2  # thinner lines (dashed form lines) are left out (mm on the page)
     close_gaps_mm: float = 10.0  # contours interrupted by paths are joined across gaps up to this (page mm)
-    low: str = "water"  # how low ground is found: "water" = the bands with lakes or canals
     shape: str = "smooth"  # "smooth": a surface through the contour lines; "steps": flat terraces (until 6 December 2026)
     round_mm: float = 4.0  # smooth: the bend where the surface crosses a contour line is rounded over about this (model mm)
     bank_mm: float = 6.0  # smooth: beside water the ground rises from the water's height over this (model mm); 0 = at once, a cliff
     accuracy_mm: float = 0.015  # smooth: how near the model follows the surface (smaller = smoother, larger file)
-    mesh_mm: float = 0.3  # smooth: ...with triangles no smaller than about this, where the ground bends
     context_mm: tuple = ()  # page mm (x0,y0,x1,y1 or a polygon) where contours are read to tell up from down; () = the window
+
+    @property
+    def mesh_mm(self) -> float:
+        """Smooth: no triangle smaller than about this where the ground bends, 0.3 mm for the accuracy of 0.015."""
+        return round(20 * self.accuracy_mm, 4)
 
 
 @dataclass(frozen=True)
 class PositionRules:
-    """Position points (geo.py): pins on the map and their coordinates in Braille."""
+    """The position point (geo.py): the cone on the map, its coordinates and its QR code. One on a plate, at the
+    middle by itself or where it is asked (14 December 2026: "userei solo una coordinata/cono/QR nella mappa")."""
 
     auto: str = "middle"  # with no point asked: "middle", the cone, its coordinates and the QR code at the middle of the
     # plate, worked out from the coordinate of the middle of the map (its file name, or typed in the app); "none"
     auto_map_share: float = 0.5  # ...without its QR code where it would leave the map less of a fixed plate's height than this; 0 = always
-    pin_shape: str = "cone"  # point 1, the point of the coordinates and the QR code (not "you are here", 6 December 2026): "cone", or "pin" with straight sides
+    pin_shape: str = "cone"  # the point of the coordinates and the QR code (not "you are here", 6 December 2026): "cone", or "pin" with straight sides
     pin_mm: float = 6.0  # its diameter at the foot: under 4.7 mm a symbol is not read reliably (docs/FONTI.md)
-    pin_top_mm: float = 1.5  # the flat top of the cone (pin_tip_mm = 0)
-    pin_tip_mm: float = 2.0  # the cone ends in a round tip this wide; 0 = a flat top pin_top_mm across
     pin_height_mm: float = 3.6  # above the plate: 1.8 mm above the buildings, the most prominent thing there is
-    clear_mm: float = 3.0  # no texture or border this near to it
-    second_pin_mm: float = 3.0  # point 2: two pins side by side, of this diameter
-    second_pin_height_mm: float = 2.5  # ...and this height above the plate
-    coordinates: bool = False  # the points' coordinates on the plate, in Braille (in letters on a plate without it); they are
-    # always in description.txt, and the QR code holds those of point 1 (off since 14 December 2026)
+    coordinates: bool = False  # the point's coordinates on the plate, in Braille (in letters on a plate without it); they are
+    # always in description.txt and in the QR code (off since 14 December 2026)
     decimals: int = 5  # decimals of the degrees (5 = about 1 m)
-    qr: bool = True  # a QR code of point 1 (where: qr_place), which opens it in a map app on a phone
-    qr_link: str = "https://maps.google.com/?q={lat},{lon}"  # what the QR code holds; {lat}, {lon} in degrees
-    qr_module_mm: float = 0.7  # side of one QR square
-    qr_quiet_modules: int = 2  # flat border around the code, in squares (phones need some)
-    qr_height_mm: float = 0.6  # how high the dark squares stand (print them in a dark colour)
-    qr_frame_mm: float = 1.0  # width of the raised frame around the code, to find it by touch
-    qr_frame_height_mm: float = 1.2
+    qr: bool = True  # a QR code of the point (where: qr_place), which opens it in a map app on a phone
     qr_place: str = "auto"  # "beside_north", "under_north", "bottom" (right), or "auto": where the margins take least of the plate
-    qr_label: bool = False  # "qr" in Braille beside the code (at the bottom only): its higher corners are enough to know it
-    qr_corner_height_mm: float = 1.2  # the code's three corner squares stand this high: "un po' più alti del resto, non più
-    # alti del contorno ... per capire che quello è un QR" (blind readers, 6 December 2026); = qr_height_mm: as the rest
-    qr_letters: bool = True  # with qr_label: "QR" in raised letters too, under its Braille, also on plates without letters
+    qr_module_mm: float = 0.7  # side of one QR square: the size of the whole code
+    qr_height_mm: float = 0.6  # how high the dark squares stand (print them in a dark colour); the frame and the corners twice
+    qr_link: str = "https://maps.google.com/?q={lat},{lon}"  # what the QR code holds; {lat}, {lon} in degrees
     blank_share: float = 0.5  # "Where I am" is off the map where this much of the plate would be blank paper; 1 = never
     north_deg: float = 2.0  # how far east of true north the map's north is ("With coordinates" in the app)
-    # where the coordinates need fewer Braille lines across the whole bottom margin than
-    # beside the QR code, the code moves below them (the margin grows); false = always beside
-    coordinates_full_width: bool = True
+
+    qr_quiet_modules = 2  # flat border around the code, in squares: phones need some (not a setting)
+    qr_frame_mm = 1.0  # width of the raised frame around the code, to find it by touch (not a setting)
+
+    @property
+    def pin_tip_mm(self) -> float:
+        """The cone ends in a round tip this wide, a third of its foot: 2 mm ("sarebbe meglio più smussato", 5 December 2026)."""
+        return round(self.pin_mm / 3, 3)
+
+    @property
+    def clear_mm(self) -> float:
+        """No texture or border this near to the cone: half its foot, 3 mm."""
+        return self.pin_mm / 2
+
+    @property
+    def qr_corner_height_mm(self) -> float:
+        """The code's three corner squares stand twice as high as the rest, to tell by touch that it is a QR code ("si
+        riconosce già se i tre quadrati di riconoscimento sono più in rilievo", 14 December 2026)."""
+        return round(2 * self.qr_height_mm, 6)
+
+    @property
+    def qr_frame_height_mm(self) -> float:
+        """...and the frame as high as they are."""
+        return self.qr_corner_height_mm
 
 
 @dataclass(frozen=True)
@@ -595,6 +629,8 @@ class AppRules:
     # language", remembered for the whole app); "" = the language the app starts in (--lang, else
     # output.language). Never the plate's: that is "Language of the model" on page 1 (output.language).
     interface_language: str = ""
+    settings_level: str = "basic"  # "All settings" opens with the "basic" ones or with all of them ("advanced"), until one is
+    # chosen at its top (remembered for the whole app; 14 December 2026: "come negli slicer")
 
 
 @dataclass(frozen=True)
@@ -603,11 +639,13 @@ class DescriptionRules:
 
     style: str = "full"  # "short": how to hold the plate and what each thing feels like, a few lines
     overview: bool = True  # a few lines on where each item of the legend is, the map split into thirds
-    overview_near: float = 0.5  # name every third holding at least this share of what the largest one holds
-    overview_cover: float = 0.6  # ...and more thirds, until they together hold this share of an item
-    overview_max_places: int = 3  # an item that needs more thirds than this is "all over the map"
-    overview_spread: float = 2.0  # ...as is one that no third holds more than this many times its even share of
-    overview_only: float = 0.9  # thirds holding this share of an item or more are "almost only" where it is
+
+    # How the overview is worked out (describe.where_on_map): not settings.
+    overview_near = 0.5  # name every third holding at least this share of what the largest one holds
+    overview_cover = 0.6  # ...and more thirds, until they together hold this share of an item
+    overview_max_places = 3  # an item that needs more thirds than this is "all over the map"
+    overview_spread = 2.0  # ...as is one that no third holds more than this many times its even share of
+    overview_only = 0.9  # thirds holding this share of an item or more are "almost only" where it is
 
 
 @dataclass(frozen=True)
@@ -629,7 +667,7 @@ class Output:
     scale_from_name: bool = True  # ...but first in the file name: "1-5000" ("Navile 1-5000.pdf")
     legend_max_height_mm: float = 200.0
     max_triangles: int = 1_000_000  # the plate's STL has at most this many triangles: above, a coarser definition; 0 = no limit
-    split_over_max: bool = True  # ...and if even the coarsest has more, the plate is cut in two halves (model_1.stl, model_2.stl)
+    split_over_max: bool = True  # ...and if even the coarsest has more, the plate is cut in as many files as it takes (model_1.stl...)
     legend_min_area_mm2: float = 9.0  # a ground class is in the legend only if a piece of it this large is on the plate
 
 
@@ -826,6 +864,11 @@ class Config:
         tc = self.classes.get(cls)
         return tc.texture if tc is not None and self.features.textures else None
 
+    @property
+    def rose_low_mm(self) -> float:
+        """How high the floor of the hollowed halves of the compass rose is: half the star, in whole layers."""
+        return self.printer.whole(self.north_height_mm / 2)
+
     def shape(self, cls: str) -> str:
         """The standard symbol of an object class ("" = drawn as on the map)."""
         tc = self.classes.get(cls)
@@ -892,6 +935,37 @@ def _check_overlay(over: dict, data: dict, source: str) -> None:
         raise ValueError(f"{source} names unknown classes: {sorted(unknown)}")
 
 
+# Settings of earlier versions that are gone: files that still have them (a map's saved settings, settings_used.toml)
+# load as before, without them. What each one follows from now, for who writes it with --set.
+_JOINT, _QR, _FIXED = "pieces.joint_mm (the other measures of a tab follow from it)", "position.qr_module_mm and qr_height_mm", "nothing: it is fixed now"
+RETIRED = {
+    **{f"pieces.{k}": "pieces.joint (\"dovetail\", \"puzzle\" or \"none\"): no butterfly keys any more" for k in (
+        "keys", "keys_per_cut", "key_mm", "key_width_mm", "key_waist_mm", "key_depth_mm", "key_gap_mm", "key_edge_mm")},
+    **{f"pieces.{k}": _JOINT for k in ("joint_width_mm", "joint_neck_mm", "joint_round_mm", "joint_edge_mm")},
+    **{f"pieces.{k}": _FIXED for k in ("label_mm", "label_depth_mm")},
+    **{f"position.{k}": "position.pin_mm and pin_height_mm: one point on a plate" for k in (
+        "pin_top_mm", "pin_tip_mm", "clear_mm", "second_pin_mm", "second_pin_height_mm")},
+    **{f"position.{k}": _QR for k in ("qr_quiet_modules", "qr_frame_mm", "qr_frame_height_mm", "qr_corner_height_mm")},
+    **{f"position.{k}": _FIXED for k in ("qr_label", "qr_letters", "coordinates_full_width")},
+    "features.rose_low_mm": "output.north_height_mm (half of it)", "features.rose_letter_mm": "features.rose_mm",
+    "info.box_title_lines": _FIXED,
+    "scale_bar.min_length_mm": _FIXED, "scale_bar.min_tick_spacing_mm": _FIXED, "scale_bar.tick_mm": "scale_bar.width_mm",
+    "relief.max_levels": "relief.max_height_mm", "relief.low": _FIXED, "relief.mesh_mm": "relief.accuracy_mm",
+    "letters.stem_gap_mm": "letters.gap_mm", "letters.space_mm": "letters.gap_mm", "letters.line_spacing_mm": "letters.height_mm",
+    **{f"description.{k}": "description.overview (on or off)" for k in (
+        "overview_near", "overview_cover", "overview_max_places", "overview_spread", "overview_only")},
+}
+
+
+def without_retired(data: dict) -> dict:
+    """Settings without those of earlier versions that are gone (``RETIRED``)."""
+    out = {s: {k: v for k, v in body.items() if f"{s}.{k}" not in RETIRED} if isinstance(body, dict) else body
+           for s, body in data.items()}
+    if isinstance(out.get("pieces"), dict) and out["pieces"].get("joint") == "keys":
+        del out["pieces"]["joint"]
+    return out
+
+
 def load_config(
     path: str | Path | None = None,
     heights: str | Path | None = None,
@@ -910,7 +984,13 @@ def load_config(
         data = _merge(data, over)
         sources.append(_shown(p))
     for text in overrides:
-        over = _nested(*parse_override(text))
+        path_, value = parse_override(text)
+        if ".".join(path_) in RETIRED:
+            raise ValueError(f"--set {text}: there is no such setting any more. It follows from {RETIRED['.'.join(path_)]}"
+                             if RETIRED[".".join(path_)] != _FIXED else f"--set {text}: no longer a setting, it is fixed now")
+        if (path_, value) == (["pieces", "joint"], "keys"):
+            raise ValueError(f"--set {text}: there are no butterfly keys any more: pieces.joint is one of {JOINTS}")
+        over = _nested(path_, value)
         _check_overlay(over, data, f"--set {text}")
         data = _merge(data, over)
         sources.append(f"--set {text}")
@@ -933,6 +1013,7 @@ TOP_SECTIONS = ("output", "size", "pieces", "info", "position", "scale_bar", "re
 
 
 def from_dict(data: dict, sources: list[str] | None = None) -> Config:
+    data = without_retired(data)
     unknown = set(data) - set(TOP_SECTIONS)
     if unknown:
         raise ValueError(f"unknown section(s): {', '.join(sorted(unknown))}. Known: {', '.join(TOP_SECTIONS)}")
@@ -1075,10 +1156,11 @@ def fit_to_printer(cfg: Config) -> Config:
             pitch = round(max(t.pitch_mm, size + (least if t.kind in RIDGES else pr.min_raised_mm)), 6)
         node = round(max(t.node_mm, pr.min_raised_mm), 6) if t.node_mm > 0 else 0.0  # a node is a dot
         wide = max(t.pitch_wide_mm, pitch) if t.pitch_wide_mm > 0 else 0.0
-        new = replace(t, size_mm=size, pitch_mm=pitch, line_mm=line, node_mm=node, height_mm=pr.whole(t.height_mm), pitch_wide_mm=wide)
+        saddle = round(max(t.saddle_mm, pr.min_ridge_mm), 6) if t.saddle_mm > 0 else 0.0
+        new = replace(t, size_mm=size, pitch_mm=pitch, line_mm=line, node_mm=node, saddle_mm=saddle, height_mm=pr.whole(t.height_mm), pitch_wide_mm=wide)
         if new != t:
             notes.append(f"{what}: " + ", ".join(f"{k} {getattr(t, k):g} -> {getattr(new, k):g} mm"
-                                                 for k in ("size_mm", "pitch_mm", "pitch_wide_mm", "line_mm", "node_mm", "height_mm")
+                                                 for k in ("size_mm", "pitch_mm", "pitch_wide_mm", "line_mm", "node_mm", "saddle_mm", "height_mm")
                                                  if getattr(t, k) != getattr(new, k)))
         return new
 
@@ -1091,10 +1173,7 @@ def fit_to_printer(cfg: Config) -> Config:
                                 dome_height_mm=h(tc.dome_height_mm, f"class.{name}.dome_height_mm") if tc.domes_mm else tc.dome_height_mm)
     pos = cfg.position
     cfg.position = replace(pos, pin_height_mm=h(pos.pin_height_mm, "position.pin_height_mm"),
-                           second_pin_height_mm=h(pos.second_pin_height_mm, "position.second_pin_height_mm"),
-                           qr_height_mm=h(pos.qr_height_mm, "position.qr_height_mm"),
-                           qr_frame_height_mm=h(pos.qr_frame_height_mm, "position.qr_frame_height_mm"),
-                           qr_corner_height_mm=h(pos.qr_corner_height_mm, "position.qr_corner_height_mm"))
+                           qr_height_mm=h(pos.qr_height_mm, "position.qr_height_mm"))
     cfg.scale_bar = replace(cfg.scale_bar, height_mm=h(cfg.scale_bar.height_mm, "scale_bar.height_mm"))
     cfg.letters = replace(cfg.letters, relief_mm=h(cfg.letters.relief_mm, "letters.relief_mm"))
     if not pr.cut_domes:
@@ -1107,10 +1186,10 @@ def fit_to_printer(cfg: Config) -> Config:
 
 def _scale_bar(d: dict) -> ScaleBarRules:
     b = _section(ScaleBarRules, d, "scale_bar")
-    if min(b.max_length_mm, b.min_length_mm, b.height_mm, b.width_mm, b.tick_mm) <= 0:
+    if min(b.max_length_mm, b.height_mm, b.width_mm) <= 0:
         raise ValueError("every size in [scale_bar] must be above 0")
     if b.min_length_mm > b.max_length_mm:
-        raise ValueError("scale_bar.min_length_mm must be at most scale_bar.max_length_mm")
+        raise ValueError(f"scale_bar.max_length_mm is at least {b.min_length_mm:g} mm, not {b.max_length_mm:g}")
     if isinstance(b.parts, bool) or not isinstance(b.parts, int) or b.parts < 0:
         raise ValueError(f"scale_bar.parts is a whole number, 0 for a round distance with its own ticks, not {b.parts!r}")
     return b
@@ -1131,33 +1210,18 @@ def _size(d: dict) -> SizeRules:
 
 
 def _pieces(d: dict) -> PieceRules:
-    d = dict(d)
-    keys = d.pop("keys", None)  # files written before 14 December 2026: keys = true or false, and no joint
-    if keys is not None and "joints_per_cut" not in d:
-        d["joint"] = "keys" if keys else "none"
     r = _section(PieceRules, d, "pieces")
     if r.joint not in JOINTS:
         raise ValueError(f"pieces.joint is one of {', '.join(JOINTS)}, not {r.joint!r}")
     if isinstance(r.joints_per_cut, bool) or not isinstance(r.joints_per_cut, int) or r.joints_per_cut < 0:
         raise ValueError(f"pieces.joints_per_cut is a whole number, 0 or more, not {r.joints_per_cut!r}")
-    if min(r.joint_mm, r.joint_neck_mm) <= 0 or min(r.joint_gap_mm, r.joint_edge_mm, r.joint_round_mm) < 0:
-        raise ValueError("pieces: joint_mm and joint_neck_mm are above 0, joint_gap_mm, joint_edge_mm and joint_round_mm 0 or more")
-    if 2 * r.joint_round_mm > min(r.joint_neck_mm, r.joint_mm):
-        raise ValueError("pieces.joint_round_mm is at most half of joint_neck_mm and of joint_mm: else there is no tab left")
+    if r.joint_mm < JOINT_LEAST_MM or r.joint_gap_mm < 0:
+        raise ValueError(f"pieces.joint_mm is at least {JOINT_LEAST_MM:g} mm (a smaller tab breaks), joint_gap_mm 0 or more")
     if r.joint_width_mm - r.joint_neck_mm <= 2 * r.joint_gap_mm:
-        raise ValueError("pieces.joint_width_mm (the head of a tab) is wider than joint_neck_mm by more than twice joint_gap_mm: "
-                         "else the tab slips out")
-    if min(r.margin_mm, r.move_mm, r.label_depth_mm) < 0 or r.label_mm <= 0:
-        raise ValueError("pieces: margin_mm, move_mm and label_depth_mm are 0 or more, label_mm above 0")
-    if isinstance(r.keys_per_cut, bool) or not isinstance(r.keys_per_cut, int) or r.keys_per_cut < 0:
-        raise ValueError(f"pieces.keys_per_cut is a whole number, 0 or more, not {r.keys_per_cut!r}")
-    if min(r.key_mm, r.key_width_mm, r.key_waist_mm, r.key_depth_mm) <= 0 or min(r.key_gap_mm, r.key_edge_mm) < 0:
-        raise ValueError("pieces: key_mm, key_width_mm, key_waist_mm and key_depth_mm are above 0, "
-                         "key_gap_mm and key_edge_mm 0 or more")
-    if r.key_waist_mm > r.key_width_mm:
-        raise ValueError("pieces.key_waist_mm (the middle of a key) is at most key_width_mm (its ends)")
-    if 2 * r.key_gap_mm >= r.key_waist_mm or r.key_gap_mm >= r.key_depth_mm:
-        raise ValueError("pieces.key_gap_mm leaves no key: it must be less than half key_waist_mm and less than key_depth_mm")
+        raise ValueError(f"pieces.joint_gap_mm is less than {(r.joint_width_mm - r.joint_neck_mm) / 2:g} mm for tabs of "
+                         f"{r.joint_mm:g} mm: with more play the tab slips out")
+    if min(r.margin_mm, r.move_mm) < 0:
+        raise ValueError("pieces: margin_mm and move_mm are 0 or more")
     return r
 
 
@@ -1169,21 +1233,17 @@ def _info(d: dict) -> InfoRules:
         raise ValueError(f"info.corner is \"top_left\", \"top_right\", \"bottom_left\" or \"bottom_right\", not {r.corner!r}")
     if r.box_from_mm < 0 or r.box_width_mm < 0:
         raise ValueError("info.box_from_mm and info.box_width_mm are 0 or more")
-    if isinstance(r.box_title_lines, bool) or not isinstance(r.box_title_lines, int) or r.box_title_lines < 1:
-        raise ValueError(f"info.box_title_lines is a whole number, 1 or more, not {r.box_title_lines!r}")
     return r
 
 
 def _relief(d: dict) -> ReliefRules:
     r = _section(ReliefRules, d, "relief")
-    if r.low not in RELIEF_LOWS:
-        raise ValueError(f"relief.low can only be \"water\" for now, not {r.low!r}")
-    if r.step_mm <= 0 or r.max_levels < 1:
-        raise ValueError("relief.step_mm must be above 0 and relief.max_levels at least 1")
+    if r.step_mm <= 0 or r.max_height_mm < r.step_mm:
+        raise ValueError("relief.step_mm must be above 0 and relief.max_height_mm at least as much")
     if r.shape not in RELIEF_SHAPES:
         raise ValueError(f"relief.shape is \"steps\" or \"smooth\", not {r.shape!r}")
-    if min(r.round_mm, r.bank_mm) < 0 or min(r.mesh_mm, r.accuracy_mm) <= 0:
-        raise ValueError("relief.round_mm and relief.bank_mm must be 0 or more, relief.mesh_mm and relief.accuracy_mm above 0")
+    if min(r.round_mm, r.bank_mm) < 0 or r.accuracy_mm <= 0:
+        raise ValueError("relief.round_mm and relief.bank_mm must be 0 or more, relief.accuracy_mm above 0")
     context = tuple(float(v) for v in r.context_mm)
     if len(context) not in (0, 4) and (len(context) < 6 or len(context) % 2):
         raise ValueError("relief.context_mm is a rectangle (x0, y0, x1, y1), a polygon (x, y pairs) or [] (the window)")
@@ -1192,8 +1252,8 @@ def _relief(d: dict) -> ReliefRules:
 
 def _features(d: dict) -> Features:
     f = _section(Features, d, "features")
-    if min(f.rose_mm, f.rose_low_mm, f.rose_letter_mm, f.legend_frame_mm) <= 0:
-        raise ValueError("features.rose_mm, rose_low_mm, rose_letter_mm and legend_frame_mm are above 0")
+    if min(f.rose_mm, f.legend_frame_mm) <= 0:
+        raise ValueError("features.rose_mm and legend_frame_mm are above 0")
     if f.rose_style not in ROSE_STYLES:
         raise ValueError(f"features.rose_style is \"hollow\" or \"steps\", not {f.rose_style!r}")
     if f.rose_points not in ROSE_POINTS:
@@ -1215,20 +1275,16 @@ def _position(d: dict) -> PositionRules:
         raise ValueError(f"position.qr_place is one of {', '.join(QR_PLACES)}, not {pr.qr_place!r}")
     if pr.pin_shape not in PIN_SHAPES:
         raise ValueError(f"position.pin_shape is \"cone\" or \"pin\", not {pr.pin_shape!r}")
-    if min(pr.pin_mm, pr.pin_height_mm, pr.second_pin_mm, pr.second_pin_height_mm) <= 0 or not 0 < pr.pin_top_mm <= pr.pin_mm or pr.clear_mm < 0:
-        raise ValueError("position: the pins' sizes are above 0, pin_top_mm is at most pin_mm, clear_mm is not negative")
-    if not 0 <= pr.pin_tip_mm < pr.pin_mm:
-        raise ValueError(f"position.pin_tip_mm is 0 (a flat top) or less than pin_mm, not {pr.pin_tip_mm:g}")
+    if min(pr.pin_mm, pr.pin_height_mm) <= 0:
+        raise ValueError("position.pin_mm and pin_height_mm (the cone) are above 0")
     if not 0 < pr.blank_share <= 1:
         raise ValueError(f"position.blank_share is above 0 and at most 1, not {pr.blank_share:g}")
     if abs(pr.north_deg) > 45:
         raise ValueError(f"position.north_deg is between -45 and 45, not {pr.north_deg:g}")
     if "{lat}" not in pr.qr_link or "{lon}" not in pr.qr_link:
         raise ValueError("position.qr_link must contain {lat} and {lon}")
-    if min(pr.qr_module_mm, pr.qr_height_mm, pr.qr_frame_mm, pr.qr_frame_height_mm) <= 0 or pr.qr_quiet_modules < 0:
-        raise ValueError("position: the QR sizes must be above 0 (qr_quiet_modules at least 0)")
-    if not pr.qr_height_mm <= pr.qr_corner_height_mm <= pr.qr_frame_height_mm:
-        raise ValueError("position.qr_corner_height_mm is between qr_height_mm and qr_frame_height_mm")
+    if min(pr.qr_module_mm, pr.qr_height_mm) <= 0:
+        raise ValueError("position.qr_module_mm and qr_height_mm (the QR code) are above 0")
     return pr
 
 
@@ -1236,9 +1292,6 @@ def _description(d: dict) -> DescriptionRules:
     r = _section(DescriptionRules, d, "description")
     if r.style not in DESCRIPTION_STYLES:
         raise ValueError(f"description.style is \"full\" or \"short\", not {r.style!r}")
-    if not (0 < r.overview_cover <= 1 and 0 < r.overview_near <= 1 and 0 < r.overview_only <= 1) or r.overview_max_places < 1 or r.overview_spread < 1:
-        raise ValueError("description: overview_near, overview_cover and overview_only are above 0 and at most 1, "
-                         "overview_max_places at least 1, overview_spread at least 1")
     return r
 
 
@@ -1246,6 +1299,8 @@ def _app(d: dict) -> AppRules:
     r = _section(AppRules, d, "app")
     if r.start_shape not in START_SHAPES:
         raise ValueError(f"app.start_shape is fixed, rect or poly, not {r.start_shape!r}")
+    if r.settings_level not in SETTINGS_LEVELS:
+        raise ValueError(f"app.settings_level is basic or advanced, not {r.settings_level!r}")
     if r.start_preset not in START_PRESETS:
         raise ValueError(f"app.start_preset is simple or detailed, not {r.start_preset!r}")
     if not r.map_folders or min(r.keep_builds, r.max_pages, r.first_symbols) < 1:
@@ -1276,8 +1331,8 @@ def _letters(d: dict) -> LetterSpec:
         raise ValueError(f"letters.style must be one of {LETTER_STYLES}, not {spec.style!r}")
     if not 0 < spec.stroke_mm <= spec.height_mm / 4 or spec.relief_mm <= 0:
         raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
-    if min(spec.gap_mm, spec.stem_gap_mm, spec.space_mm) < 0 or spec.line_spacing_mm < spec.height_mm:
-        raise ValueError("letters: the gaps are not negative, line_spacing_mm is at least height_mm")
+    if spec.gap_mm < 0:
+        raise ValueError("letters.gap_mm is not negative")
     if spec.legend_layout not in LEGEND_LAYOUTS:
         raise ValueError(f"letters.legend_layout is \"stacked\" or \"beside\", not {spec.legend_layout!r}")
     if spec.legend_height_mm <= 0 or spec.edge_layers < 0:
@@ -1304,9 +1359,9 @@ def _recognition(d: dict, classes: dict) -> Recognition:
     if rec.cliff_tags_min < 2 or min(rec.cliff_tags_max_mm, rec.cliff_tags_max_gap_mm) <= 0:
         raise ValueError("recognition: cliff_tags_min is at least 2, cliff_tags_max_mm and cliff_tags_max_gap_mm above 0")
     sym = classes.get(rec.fill_rings_symbol)
-    if rec.fill_rings_symbol and (sym is None or sym.role != "object" or sym.feel != "basin" or sym.size_mm <= 2 * sym.min_width_mm):
-        raise ValueError("recognition.fill_rings_symbol is \"\" or an object class with feel = \"basin\", size_mm larger than "
-                         f"twice min_width_mm (its rim), not {rec.fill_rings_symbol!r}")
+    if rec.fill_rings_symbol and (sym is None or sym.role != "object" or sym.size_mm <= (2 * sym.min_width_mm if sym.feel == "basin" else 0)):
+        raise ValueError("recognition.fill_rings_symbol is \"\" or an object class with a size_mm (with feel = \"basin\", larger than "
+                         f"twice min_width_mm, its rim), not {rec.fill_rings_symbol!r}")
     if rec.stairs_ground and (rec.stairs_ground not in classes or classes[rec.stairs_ground].role != "terrain"):
         raise ValueError(f"recognition.stairs_ground is a ground class or \"\", not {rec.stairs_ground!r}")
     return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings), "stairs_from": tuple(rec.stairs_from),
@@ -1324,6 +1379,8 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
         raise ValueError(f"{where}: edge = \"dome\" is for dots (kind = \"dots\"), not {tex.kind!r}")
     if tex.node_mm < 0 or (tex.node_mm and tex.kind != "crosshatch"):
         raise ValueError(f"{where}: node_mm is for crossed ridges (kind = \"crosshatch\"), 0 or more, not {tex.node_mm:g}")
+    if tex.saddle_mm < 0 or (tex.saddle_mm and tex.kind != "dots"):
+        raise ValueError(f"{where}: saddle_mm joins dots (kind = \"dots\"), 0 or more, not {tex.saddle_mm:g}")
     if min(tex.pitch_mm, tex.size_mm, tex.height_mm) <= 0 or tex.pitch_mm <= tex.size_mm:
         raise ValueError(f"{where}: pitch_mm, size_mm and height_mm must be above 0, and pitch_mm larger than "
                          f"size_mm (pitch {tex.pitch_mm:g}, size {tex.size_mm:g}, height {tex.height_mm:g})")

@@ -28,7 +28,7 @@ import re
 import struct
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from functools import cache
 from pathlib import Path
 
@@ -47,7 +47,7 @@ from . import braille, i18n, letters
 from .compose import MapModel
 from .config import CORNERS, GROOVES, QR_PLACES, Config, PrintRules, Texture
 from .generalize import generalize
-from .geo import GeoPoint, pins, qr_link, qr_matrix
+from .geo import GeoPoint, pin, qr_link, qr_matrix
 from .geometry import areal, polygons
 from .relief import Relief, Surface, smooth_surface
 from .scene import PT_TO_MM
@@ -102,7 +102,6 @@ class TextureUse:
     smooth_at: str = ""  # smooth pieces: "full" (at the height of the class) or "lowered" (under it)
     border_mm: float = 0.0  # width of the raised border around the area's texture; 0 = none
     narrow_area_mm2: float = 0.0  # parts of patterned pieces too narrow for the pattern, smooth (generalize.fill_narrow_parts)
-    flat: bool = False  # a flat class whose height includes its texture: no room for the texture
     pitches: dict = field(default_factory=dict)  # texture.NAME.pitch_wide_mm: pitch -> area (mm²) of the pieces that have it
 
     @property
@@ -221,16 +220,6 @@ def _label_height(cfg: Config) -> float:
     return cfg.braille.cell_height_mm if cfg.letters.braille else cfg.letters.height_mm
 
 
-QR_LETTERS_GAP_MM = 3.0  # between "qr" in Braille and "QR" in letters under it
-
-
-def _qr_letters(cfg: Config, block_mm: float) -> bool:
-    """"QR" in raised letters under its Braille: asked, the plate has Braille (else the label is in
-    letters already), and both fit beside a code ``block_mm`` high (frame included)."""
-    return (cfg.position.qr_letters and cfg.letters.braille
-            and cfg.braille.cell_height_mm + QR_LETTERS_GAP_MM + cfg.letters.height_mm <= block_mm + 1e-6)
-
-
 def _label_width(text: str, cfg: Config) -> float:
     return braille.width_mm(text, cfg.braille) if cfg.letters.braille else letters.width_mm(text, cfg.letters)
 
@@ -242,7 +231,7 @@ def _bar_label_x(bar: ScaleBar, cfg: Config, x: float) -> float:
 def bar_letter_spec(cfg: Config) -> letters.LetterSpec:
     """The small letters of the scale bar's distance: the figure and its m close together."""
     small = cfg.letters.for_legend(cfg.printer.min_raised_mm)
-    return replace(small, space_mm=small.space_mm / 2)
+    return letters.CloseWords(**asdict(small))
 
 
 def scale_bar_shapes(bar: ScaleBar, cfg: Config, x: float, y_top: float) -> tuple[BaseGeometry, list[tuple[float, float]]]:
@@ -279,7 +268,7 @@ class Margins:
     # north symbol; "under_coordinates": under the coordinates, at the bottom left; "beside_qr": left of the QR code
     bar_x: float = 0.0  # left edge of the bar's band
     bar_y: float = 0.0  # top edge of the band: down from the plate's top ("top"), up from its bottom ("bottom")
-    qr: dict | None = None  # the QR code of point 1: link, matrix, place (position.qr_place), x, block, side, label_x, down
+    qr: dict | None = None  # the QR code of point 1: link, matrix, place (position.qr_place), x, block, side, down
     geo_point_lines: list[int] = field(default_factory=list)  # Braille lines of each point's coordinates
     second_north: bool = False  # and one at the bottom left
     line_h: float = 0.0  # room of the north line, above the title
@@ -308,9 +297,9 @@ def margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...] 
     north symbol, under it, or at the bottom right; where no word of the title is cut. A shorter scale bar, or
     one without its distance in letters, counts as a few mm of plate lost (SHORT_BAR_MM, NO_LETTERS_MM): worth
     avoiding, not at the price of 3 cm of map."""
-    place, coded = cfg.position.qr_place, bool(geo) and region is None and cfg.position.qr
-    if not coded or place != "auto" or cfg.position.qr_label:  # (its label has room only at the bottom)
-        return _margins(cfg, w, title, geo, region, metres_per_mm, "bottom" if place == "auto" or cfg.position.qr_label else place)
+    place, coded = cfg.position.qr_place, bool(geo) and geo[0].known and region is None and cfg.position.qr
+    if not coded or place != "auto":
+        return _margins(cfg, w, title, geo, region, metres_per_mm, "bottom" if place == "auto" else place)
     tried = [_margins(cfg, w, title, geo, region, metres_per_mm, p) for p in QR_PLACES if p != "auto"]
     longest = max(m.bar.length_mm if m.bar else 0.0 for m in tried)
     in_letters = any(m.bar_letters is not None for m in tried)
@@ -337,14 +326,14 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     # The right end of the top band: the north symbol, and the QR code of point 1 (in a raised frame) beside or under it.
     qr, side_w, side_h, north_x = None, north_w if north else 0.0, north_h if north else 0.0, 0.0
     corner = min(cfg.orientation_corner_mm, w / 3)  # the plate's cut corner: they stay clear of it
-    if geo and region is None and cfg.position.qr:
+    if geo and geo[0].known and region is None and cfg.position.qr:
         pr = cfg.position
         link = qr_link(geo[0], pr.qr_link, pr.decimals)
         matrix = qr_matrix(link)
         side = (len(matrix) + 2 * pr.qr_quiet_modules) * pr.qr_module_mm
         block = side + 2 * pr.qr_frame_mm
         qr = {"link": link, "matrix": matrix, "place": place, "x": w - EDGE_PAD_MM - block - (corner if place != "bottom" else 0.0), "block": block, "side": side,
-              "down": 0.0, "label": "", "letters": False}
+              "down": 0.0}
         if place == "beside_north":
             qr["x"] -= side_w + EDGE_PAD_MM if side_w else 0.0
             qr["down"] = max(0.0, side_h - block)  # its foot on a line with that of the north symbol
@@ -368,23 +357,15 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     # the right the QR code of point 1 (in a raised frame, "qr" in Braille beside it).
     geo_x = EDGE_PAD_MM + (NORTH_W_MM + EDGE_PAD_MM if second else 0.0)
     if low:
-        label_w = 0.0
-        if cfg.position.qr_label:  # "qr" beside it, in Braille and in letters under it
-            low["label"], low["letters"] = i18n.t("position.qr_label"), _qr_letters(cfg, low["block"])
-            label_w = _label_width(low["label"], cfg)
-            if low["letters"]:
-                label_w = max(label_w, letters.width_mm(low["label"], cfg.letters))
-            label_w += BAR_GAP_MM
-        low["label_x"], low["room"] = low["x"] - label_w, low["block"] + BAR_GAP_MM + label_w
-    texts = [p.text(cfg.position.decimals) for p in geo] if region is None and cfg.position.coordinates else []
+        low["room"] = low["block"] + BAR_GAP_MM
+    texts = [p.text(cfg.position.decimals) for p in geo[:1] if p.known] if region is None and cfg.position.coordinates else []
     geo_cells = _cells_that_fit(w - geo_x - EDGE_PAD_MM - (low["room"] if low else 0.0), spec)
     full_cells = _cells_that_fit(w - geo_x - EDGE_PAD_MM, spec)
     # Each point's coordinates on as few lines as possible: if they need fewer lines across
-    # the whole margin than beside the QR code, the code goes below them
-    # (position.coordinates_full_width).
-    per_point = [coordinate_lines(i, s, geo_cells) for i, s in enumerate(texts, 1)]
-    wide = [coordinate_lines(i, s, full_cells) for i, s in enumerate(texts, 1)]
-    below = bool(low and cfg.position.coordinates_full_width and texts
+    # the whole margin than beside the QR code, the code goes below them.
+    per_point = [coordinate_lines(s, geo_cells) for s in texts]
+    wide = [coordinate_lines(s, full_cells) for s in texts]
+    below = bool(low and texts
                  and max(map(len, wide)) < max(map(len, per_point)))
     if below:
         per_point = wide
@@ -392,7 +373,7 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     geo_h = (len(geo_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm if geo_lines else 0.0
     if not let.braille:  # in raised letters, beside the code
         room_beside = w - geo_x - EDGE_PAD_MM - (low["room"] if low else 0.0)
-        per_point = [letter_coordinates(s, i if len(texts) > 1 else 0, room_beside, let) for i, s in enumerate(texts, 1)]
+        per_point = [letter_coordinates(s, room_beside, let) for s in texts]
         geo_lines, geo_letters, below = [], [line for point in per_point for line in point], False
         geo_h = let.block_height_mm(len(geo_letters))
     if low:
@@ -414,7 +395,7 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
         where = "beside" if there is not None and there.metres == bar.metres else ""
     qr_h = low["down"] + low["block"] if low else 0.0
     under_geo = geo_h + BAR_GAP_MM + band_h if geo_h else band_h
-    low_end = low["label_x"] - BAR_GAP_MM if low else w - EDGE_PAD_MM  # how far right the bar may go at the bottom
+    low_end = low["x"] - BAR_GAP_MM if low else w - EDGE_PAD_MM  # how far right the bar may go at the bottom
 
     here = room_at(under_title - band_h)  # ...and under the title: up to 3 mm from what is beside it
     top_end = EDGE_PAD_MM + here + (EDGE_PAD_MM - BAR_GAP_MM if here < full else 0.0)
@@ -564,31 +545,27 @@ def _title_rows(title: str, cfg: Config, room_at: Callable[[float], float], belo
     return out
 
 
-def coordinate_lines(point: int, text: str, cells: int) -> list[str]:
-    """A point's number and coordinates in Braille lines of at most ``cells`` cells: one
-    line if they fit; else latitude and longitude on two lines, the second indented under
-    the first, so the number still starts each point."""
+def coordinate_lines(text: str, cells: int) -> list[str]:
+    """The point's coordinates in Braille lines of at most ``cells`` cells: one line if they fit; else latitude and
+    longitude on a line each."""
     def n(s: str) -> int:
         return len(braille.to_cells(s))
 
-    head = f"{point}: "
-    line = head + text
     words = text.split()
-    if n(line) <= cells or len(words) < 2:
-        return braille.wrap(line, cells)
+    if n(text) <= cells or len(words) < 2:
+        return braille.wrap(text, cells)
     k = min(range(1, len(words)), key=lambda k: max(n(" ".join(words[:k])), n(" ".join(words[k:]))))
-    first, second = head + " ".join(words[:k]), " " * n(head) + " ".join(words[k:])
-    return [first, second] if max(n(first), n(second)) <= cells else braille.wrap(line, cells)
+    first, second = " ".join(words[:k]), " ".join(words[k:])
+    return [first, second] if max(n(first), n(second)) <= cells else braille.wrap(text, cells)
 
 
-def letter_coordinates(text: str, point: int, room_mm: float, spec: letters.LetterSpec) -> list[str]:
-    """A point's coordinates in raised letters: latitude and longitude, each on its line (or
-    both on one, where they fit). With two points each starts with its number."""
-    head = f"{point}: " if point else ""
-    if letters.width_mm(head + text, spec) <= room_mm:
-        return [head + text]
+def letter_coordinates(text: str, room_mm: float, spec: letters.LetterSpec) -> list[str]:
+    """The point's coordinates in raised letters: latitude and longitude, each on its line (or
+    both on one, where they fit)."""
+    if letters.width_mm(text, spec) <= room_mm:
+        return [text]
     words = text.split()
-    return [line for part in (head + " ".join(words[:2]), " ".join(words[2:])) for line in letters.wrap(part, room_mm, spec)]
+    return [line for part in (" ".join(words[:2]), " ".join(words[2:])) for line in letters.wrap(part, room_mm, spec)]
 
 
 BOX_MIN_MM = 60.0  # info.box_width_mm = 0: the narrowest box tried...
@@ -651,7 +628,7 @@ def box_corner(cfg: Config, w: float, h: float, ib: InfoBox,
     else in the next corner where no position point (``points``, with their pins, the room kept round
     them and the line of the box) would be under it; None if every corner has one."""
     pr = cfg.position
-    reach = max(pr.pin_mm, 2 * pr.second_pin_mm) / 2 + pr.clear_mm + cfg.window_edge_mm
+    reach = pr.pin_mm / 2 + pr.clear_mm + cfg.window_edge_mm
     first = CORNERS.index(cfg.info.corner)
     for corner in CORNERS[first:] + CORNERS[:first]:
         x0 = 0.0 if corner.endswith("left") else w - ib.width
@@ -809,10 +786,7 @@ def build_layers(
                 layers.append(Layer(f"{layer.cls} texture", "groove", layer.height_mm, groove,
                                     z0_mm=round(layer.height_mm - pattern.height_mm, 6), on=layer.cls))
             continue
-        levels = texture_levels(layer.height_mm, pattern, cfg)
-        if levels is None:  # a flat class whose height includes its texture: no room for it
-            textures[layer.cls] = smooth_use(pattern, layer.geom, flat=True)
-            continue
+        levels, raised = texture_levels(layer.height_mm, pattern, cfg), layer.height_mm > 0
         border_mm = cfg.classes[layer.cls].border_mm
         clear = unary_union([keep_clear, *lined[layer.cls]]) if lined.get(layer.cls) else keep_clear
         rim, together = None, None
@@ -846,12 +820,15 @@ def build_layers(
             use.smooth_at = "full"
             continue
         layer.height_mm, z0, top = levels
+        saddles = saddle_layer(layer.cls, tex, layer.geom.difference(clear), pattern, z0, cfg)
+        if saddles is not None:
+            layers.append(saddles)
         if not smooth.is_empty:
             if cfg.generalize.narrow_texture == "lowered" and cfg.heights_include_texture:
                 use.smooth_at = "lowered"
             else:
                 use.smooth_at = "full"
-                if cfg.heights_include_texture and z0 >= 0:
+                if cfg.heights_include_texture and raised:
                     # smooth pieces rise to the full height of the class; not the slivers narrower than two nozzles (the
                     # crescents left between the forest's domes and the edge): raised, they were points (6 December 2026)
                     tex = unary_union([tex, *_printable(np.array(list(shapely.get_parts(smooth)), dtype=object),
@@ -889,25 +866,22 @@ def build_layers(
             layers.append(Layer("map edge", "edge", cfg.window_edge_height_mm, band))
     positions, pr = [], cfg.position
     inside = affinity.translate(frame, -x0, -y0 + bottom)
-    for i, p in enumerate(geo, 1):
+    for p in geo[:1]:  # one point on a plate
         px, py = _to_model(Point(m.scene.page_point(p.x_mm, p.y_mm)), rect, scale).coords[0]
         px, py = px - x0, py - y0 + bottom
         if not inside.buffer(1e-6).contains(Point(px, py)):
             if region is not None:
-                continue  # a test tile shows only the points inside it
-            raise ValueError(f"position point {i} ({p.x_mm:g}, {p.y_mm:g} mm on the page) lies outside the window")
-        if i == 1:  # the cone of point 1: the most prominent thing on the plate, with nothing else close to it
-            shape = pins(1, px, py, pr.pin_mm)
-            layers.append(Layer("position", "pin", pr.pin_height_mm, shape, profile="cone" if pr.pin_shape == "cone" else "flat",
-                                top_mm=pr.pin_top_mm, tip_mm=pr.pin_tip_mm))
-            for layer in layers:  # also what is not a pattern: borders, and pieces left smooth
-                if layer.role == "texture" and here is not None:
-                    layer.geom = layer.geom.difference(here)
-        else:
-            layers.append(Layer(f"position {i}", "pin", pr.second_pin_height_mm, pins(i, px, py, pr.second_pin_mm)))
-        positions.append({"point": i, "pins": i, "shape": pr.pin_shape if i == 1 else "pin", "x_mm": round(px, 1), "y_mm": round(py, 1),
+                continue  # a test tile shows it only where it is inside
+            raise ValueError(f"the position point ({p.x_mm:g}, {p.y_mm:g} mm on the page) lies outside the window")
+        # The cone: the most prominent thing on the plate, with nothing else close to it.
+        layers.append(Layer("position", "pin", pr.pin_height_mm, pin(px, py, pr.pin_mm),
+                            profile="cone" if pr.pin_shape == "cone" else "flat", tip_mm=pr.pin_tip_mm))
+        for layer in layers:  # also what is not a pattern: borders, and pieces left smooth
+            if layer.role == "texture" and here is not None:
+                layer.geom = layer.geom.difference(here)
+        positions.append({"shape": pr.pin_shape, "x_mm": round(px, 1), "y_mm": round(py, 1),
                           "lat": p.lat, "lon": p.lon, "text": p.text(cfg.position.decimals),
-                          "braille_lines": mg.geo_point_lines[i - 1] if mg.geo_point_lines else 0})
+                          "braille_lines": mg.geo_point_lines[0] if mg.geo_point_lines else 0})
     layers = [lyr for lyr in layers if not lyr.geom.is_empty]
     if north:
         style, right, y_top = cfg.features.north_style, ox + band_w - EDGE_PAD_MM - mg.corner - mg.north_x, top_y - EDGE_PAD_MM
@@ -926,7 +900,7 @@ def build_layers(
             if hollow:  # the star at one height, its dark halves hollowed out with a rim round them (the bronze model)
                 glyphs = [star]
             else:
-                layers.append(Layer("north low", "north", cfg.features.rose_low_mm, star))  # the dark halves, lower
+                layers.append(Layer("north low", "north", cfg.rose_low_mm, star))  # the dark halves, lower
                 glyphs = [light]
         else:
             glyphs = [north_symbol(right - NORTH_W_MM / 2, y_top)]
@@ -934,7 +908,7 @@ def build_layers(
             glyphs.append(north_symbol(ox + EDGE_PAD_MM + NORTH_W_MM / 2, low_y - EDGE_PAD_MM))
         layers.append(Layer("north", "north", cfg.north_height_mm, unary_union(glyphs)))
         if style == "rose" and hollow and not dark.is_empty:
-            layers.append(Layer("north hollows", "groove", cfg.north_height_mm, dark, z0_mm=min(cfg.features.rose_low_mm,
+            layers.append(Layer("north hollows", "groove", cfg.north_height_mm, dark, z0_mm=min(cfg.rose_low_mm,
                                 cfg.north_height_mm - cfg.printer.layer_mm), on="north"))
     qr_info = {}
     if mg.qr:
@@ -960,11 +934,7 @@ def build_layers(
             layers.append(Layer("qr corners", "qr", pr.qr_corner_height_mm, corners))
         else:
             layers.append(Layer("qr", "qr", pr.qr_height_mm, unary_union(dark)))
-        if q["label"]:
-            write_label(q["label"], ox + q["label_x"], y_top - _label_height(cfg) / 2)
-        if q["letters"]:
-            raised_letters.append(letters.shape(q["label"], let, ox + q["label_x"], y_top - _label_height(cfg) - QR_LETTERS_GAP_MM))
-        qr_info = {"link": q["link"], "place": q["place"], "label": bool(q["label"]), "size_mm": round(q["side"], 1), "x_mm": round(qx, 1), "letters": q["letters"],
+        qr_info = {"link": q["link"], "place": q["place"], "size_mm": round(q["side"], 1), "x_mm": round(qx, 1),
                    "corners_higher": pr.qr_corner_height_mm > pr.qr_height_mm,
                    "y_mm": round(y_top - q["block"], 1), "modules": len(q["matrix"])}
     bar_info = {}
@@ -1109,6 +1079,34 @@ def border_layer(cls: str, geom: BaseGeometry, z0: float, top: float, pattern: T
                  round_mm=texture_round_mm(band, height, cfg.printer))
 
 
+def saddle_layer(cls: str, dots: BaseGeometry, room: BaseGeometry, pattern: Texture, z0: float, cfg: Config) -> Layer | None:
+    """The saddles of a texture of dots (``Texture.saddle_mm``): a thin ridge from the middle of each dot to the next ones
+    of its piece, half as high as they are (whole layers), inside ``room``. None without them."""
+    if pattern.saddle_mm <= 0 or dots.is_empty:
+        return None
+    ridges = []
+    # The middle of the circle each one was, also where the edge cut it (to no less than half: HUMP_SHARE).
+    middles = shapely.get_coordinates(shapely.centroid(shapely.minimum_bounding_circle(np.array(list(polygons(dots)), dtype=object))))
+    pieces = list(polygons(room))
+    owner = shapely.STRtree(pieces).query(shapely.points(middles), predicate="dwithin", distance=pattern.size_mm / 2)
+    for k in np.unique(owner[1]):
+        mine = middles[owner[0][owner[1] == k]]
+        if len(mine) < 2:
+            continue
+        tree = cKDTree(mine)
+        pitch = float(np.median(tree.query(mine, k=2)[0][:, 1]))  # the same over a piece (pitch_wide_mm, narrow pieces)
+        ridges += [LineString(mine[[a, b]]).buffer(pattern.saddle_mm / 2, cap_style="flat").intersection(pieces[k])
+                   for a, b in tree.query_pairs(1.2 * pitch)]
+    net = unary_union(ridges)
+    if net.is_empty:
+        return None
+    layer_mm = cfg.printer.layer_mm
+    high = math.ceil(pattern.height_mm / 2 / layer_mm - 1e-6) * layer_mm
+    band = replace(pattern, kind="lines", edge="round", size_mm=pattern.saddle_mm)
+    return Layer(f"{cls} texture", "texture", round(z0 + high, 6), net, z0_mm=z0, on=cls,
+                 round_mm=texture_round_mm(band, high, cfg.printer), foot_mm=texture_foot(cfg, cls, z0))
+
+
 def dome_shape(pattern: Texture) -> dict:
     """The Layer fields of a texture whose dots are domes (``edge = "dome"``); none for the others."""
     return {"profile": "dome", "size_mm": pattern.size_mm} if pattern.edge == "dome" and pattern.kind == "dots" else {}
@@ -1138,20 +1136,18 @@ def texture_foot(cfg: Config, cls: str, z0: float) -> float | None:
     return 0.0 if cfg.classes[cls].edge_mm > 0 and z0 > 0 else None
 
 
-def texture_levels(height_mm: float, pattern: Texture, cfg: Config) -> tuple[float, float, float] | None:
+def texture_levels(height_mm: float, pattern: Texture, cfg: Config) -> tuple[float, float, float]:
     """(area height, texture bottom, texture top) of a class with a texture, in mm above
     the plate. With ``output.heights_include_texture`` the class height is the top of the
-    texture: a raised area lies one texture height lower (never below the plate). The
-    floor of a recessed one is at the class height: no deeper. Otherwise the texture stands on the area. None when no
-    texture is left: a flat class whose height includes it."""
+    texture: a raised area lies one texture height lower (never below the plate). The floor of a
+    recessed one is at the class height: no deeper; and the texture of flat ground (a street: height 0)
+    stands on the plate. Without it the texture stands on the area."""
     h, ph = height_mm, pattern.height_mm
-    if cfg.heights_include_texture and h >= 0:
+    if cfg.heights_include_texture and h > 0:
         ph = min(ph, h)
         area = round(h - ph, 6)
     else:
         area = h
-    if ph <= 0:
-        return None
     z0 = area if area >= 0 else -recess_depth(area, cfg.base_mm)
     return area, z0, z0 + ph
 
@@ -1220,6 +1216,81 @@ def join_small(layers: list[Layer], cfg: Config) -> list[Layer]:
     return [lyr for lyr in layers if not lyr.geom.is_empty]
 
 
+def _rungs(steps: list) -> list[list]:
+    """The flights of a straight stairway, each a list of its (primitive, line) in order: equal straight lines, ends in
+    line. [] if any of the steps is not one of those."""
+    flights: list[list] = []
+    for p, ln in steps:
+        a, b = np.asarray(ln.coords[0]), np.asarray(ln.coords[-1])
+        long = float(np.hypot(*(b - a)))
+        if long < 0.95 * ln.length or long == 0:
+            return []
+        u, mid = (b - a) / long, (a + b) / 2
+        for flight in flights:
+            u0, mid0, long0 = flight[0][2:]
+            if abs(u @ u0) >= 0.97 and abs(long - long0) <= 0.25 * max(long, long0) and abs((mid - mid0) @ u0) <= 0.25 * long0:
+                flight.append((p, ln, u, mid, long))
+                break
+        else:
+            flights.append([(p, ln, u, mid, long)])
+    if any(len(flight) < 2 for flight in flights):
+        return []
+    return [sorted(((p, ln, float((mid - flight[0][3]) @ np.array([-flight[0][2][1], flight[0][2][0]]))) for p, ln, _, mid, _ in flight),
+                   key=lambda s: s[2]) + [flight[0][2]] for flight in flights]
+
+
+def _spread(row: list, pitch: float) -> list:
+    """The steps of one flight (``_rungs``) as they are, or fewer, evenly from the first to the last, where they are nearer than ``pitch``."""
+    *steps, u = row
+    at = [t for _, _, t in steps]
+    if min(np.diff(at)) >= pitch:
+        return [replace(p, lines=[ln]) for p, ln, _ in steps]
+    normal = np.array([-u[1], u[0]])
+    n = min(len(steps), int((at[-1] - at[0]) / pitch + 1e-6) + 1)
+    out = []
+    for t in np.linspace(at[0], at[-1], n) if n > 1 else [(at[0] + at[-1]) / 2]:
+        p, ln, mine = min(steps, key=lambda s: abs(s[2] - t))
+        out.append(replace(p, lines=[affinity.translate(ln, *((t - mine) * normal))]))
+    return out
+
+
+def _steps_apart(prims: list, scale: float, pitch_mm: float) -> list:
+    """The steps of a stairway no nearer to one another than ``pitch_mm`` on the model, so each is a ridge with a gap
+    beside it: where they are nearer on the map, only as many as have room. The rungs of a straight stairway are spread
+    evenly from the first to the last; bent steps are kept from the outermost inwards, and only where they have room
+    (steps that meet at a corner)."""
+    pitch = 0.97 * pitch_mm / scale
+    lines = [(p, ln) for p in prims if p.kind == "stroke" for ln in p.lines]
+    out = [p for p in prims if p.kind != "stroke" or not p.lines]
+    tree, left = shapely.STRtree([ln for _, ln in lines]), set(range(len(lines)))
+    while left:
+        stair, todo = set(), [min(left)]
+        while todo:  # one stairway: lines near one another
+            k = todo.pop()
+            if k in stair:
+                continue
+            stair.add(k)
+            todo += [int(j) for j in tree.query(lines[k][1], predicate="dwithin", distance=pitch) if j in left]
+        left -= stair
+        steps = [lines[k] for k in sorted(stair)]
+        rows = _rungs(steps)
+        if rows:
+            for row in rows:
+                out += _spread(row, pitch)
+            continue
+        middle = unary_union([ln for _, ln in steps]).centroid
+        longest = max(ln.length for _, ln in steps)
+        first = max((ln for _, ln in steps if ln.length >= 0.99 * longest), key=lambda ln: ln.centroid.distance(middle))
+        kept: list = []
+        for p, ln in sorted(steps, key=lambda s: shapely.distance(shapely.points(np.asarray(s[1].segmentize(pitch).coords)), first).mean()):
+            free = ln.difference(unary_union(kept)) if kept else ln
+            pieces = [g for g in shapely.get_parts(shapely.line_merge(free)) if g.length >= min(pitch, 0.9 * ln.length)]
+            if pieces:
+                out.append(replace(p, lines=pieces))
+                kept += [g.buffer(pitch, cap_style="flat", join_style="mitre") for g in pieces]
+    return out
+
+
 def _steps_stop_at_walls(layers: list[Layer], cfg: Config) -> list[Layer]:
     """Steps (a class with ``feel = "steps"``) are low ridges on the ground. Where one runs into
     higher ground, the wall at the side of a stairway, it stops there, as on the map: no part of
@@ -1260,11 +1331,21 @@ def basin(g: BaseGeometry, size_mm: float, rim_mm: float) -> tuple[BaseGeometry,
 def _basins(layers: list[Layer], fountains: list[tuple[str, BaseGeometry]], frame: BaseGeometry, cfg: Config) -> list[Layer]:
     """Fountains (``recognition.fill_rings_symbol``): each small ring of water on the map
     becomes a little basin, a raised rim (the symbol's class) around a hollow of the ring's own
-    class (water, recessed). Nothing else is in the hollow, and point symbols give way to the rim."""
+    class (water, recessed). Nothing else is in the hollow, and point symbols give way to the rim.
+    With another shape than the basin (``feel``), that symbol on the ground around, with no water."""
     sym = cfg.recognition.fill_rings_symbol
     tc = cfg.classes[sym]
     rims = []
     for cls, g in fountains:
+        if tc.feel != "basin":
+            c, r = shapely.minimum_bounding_circle(g).centroid, shapely.minimum_bounding_radius(g) + 0.1
+            symbol = standard_symbol(tc.shape, c.x, c.y, tc.size_mm, tc.min_width_mm).intersection(frame)
+            _ground_instead(layers, cls, c.buffer(r, 16).intersection(frame))
+            for layer in layers:
+                if layer.role == "object" and cfg.shape(layer.cls):
+                    layer.geom = layer.geom.difference(symbol.convex_hull)
+            rims.append(symbol)
+            continue
         rim, hollow = (part.intersection(frame) for part in basin(g, tc.size_mm, tc.min_width_mm))
         outer = unary_union([rim, hollow])
         for layer in layers:
@@ -1281,11 +1362,24 @@ def _basins(layers: list[Layer], fountains: list[tuple[str, BaseGeometry]], fram
             layers.append(Layer(sym, "object", tc.height_mm, unary_union(rims), profile=tc.profile))
         else:
             mine.geom = unary_union([mine.geom, *rims])
-        cuts = unary_union([notches(g, tc) for _, g in fountains]).intersection(unary_union(rims))
+        cuts = unary_union([notches(g, tc) for _, g in fountains if tc.feel == "basin"]).intersection(unary_union(rims))
         if not cuts.is_empty:  # across the rim, like the ribbed edge of a basin (class.NAME.notches)
             depth = min(NOTCH_LAYERS * cfg.printer.layer_mm, tc.height_mm / 2)
             layers.append(Layer(f"{sym} notches", "groove", tc.height_mm, cuts, z0_mm=round(tc.height_mm - depth, 6), on=sym))
     return [lyr for lyr in layers if not lyr.geom.is_empty]
+
+
+def _ground_instead(layers: list[Layer], cls: str, area: BaseGeometry) -> None:
+    """``area`` goes from the ground class ``cls`` to the ground that is most around it."""
+    ground = [lyr for lyr in layers if lyr.role == "terrain" and lyr.cls != cls]
+    for layer in layers:
+        if layer.role == "terrain" and layer.cls == cls:
+            layer.geom = layer.geom.difference(area)
+    near = area.buffer(1.0)
+    around = max(ground, key=lambda lyr: lyr.geom.intersection(near).area, default=None)
+    if around is not None:
+        free = area.difference(unary_union([lyr.geom for lyr in ground])).buffer(0.01)
+        around.geom = around.geom.union(free.difference(unary_union([lyr.geom for lyr in ground if lyr is not around])))
 
 
 def notches(g: BaseGeometry, tc) -> BaseGeometry:
@@ -1312,7 +1406,7 @@ def _generalize(layers: list[Layer], cfg: Config):
 
 
 def standard_symbol(shape: str, x: float, y: float, size: float, width: float) -> BaseGeometry:
-    """A point symbol drawn the same way everywhere: ``dot``, ``ring`` or ``cross``."""
+    """A point symbol drawn the same way everywhere, ``size`` across (a triangle: each side); one of ``config.SHAPES``."""
     if shape == "dot":
         return Point(x, y).buffer(size / 2, 16)
     if shape == "ring":
@@ -1323,6 +1417,11 @@ def standard_symbol(shape: str, x: float, y: float, size: float, width: float) -
         return affinity.translate(cross, x, y)
     if shape == "pentagon":  # a stone (5 December 2026: "il masso farei un poligono")
         return Polygon([(x + size / 2 * math.sin(2 * math.pi * k / 5), y + size / 2 * math.cos(2 * math.pi * k / 5)) for k in range(5)])
+    if shape == "square":
+        return box(x - size / 2, y - size / 2, x + size / 2, y + size / 2)
+    if shape == "triangle":  # equal sides, one corner up, its middle at (x, y)
+        r = size / math.sqrt(3)
+        return Polygon([(x + r * math.sin(2 * math.pi * k / 3), y + r * math.cos(2 * math.pi * k / 3)) for k in range(3)])
     raise ValueError(f"unknown shape {shape!r}")
 
 
@@ -1340,6 +1439,8 @@ def _map_layers(m: MapModel, cfg: Config, rect, scale: float, frame: BaseGeometr
         tc = cfg.classes[cls]
         shape = cfg.shape(cls)
         parts = []
+        if tc.feel == "steps" and not shape:
+            prims = _steps_apart(prims, scale, tc.min_width_mm + cfg.printer.min_raised_mm)
         for p in prims:
             if tc.feel == "beads" and p.kind == "stroke" and p.lines:
                 continue  # a row of domes (_bead_layers)
@@ -1424,16 +1525,18 @@ def _shift(layer: Layer, dx: float, dy: float) -> None:
 
 def _trees_out_of_forest(layers: list[Layer], cfg: Config) -> list[Layer]:
     """No tree symbol inside a forest that has domes like trees (``generalize.trees_in_forest``):
-    it would feel like one of them."""
+    it would feel like one of them. Only of the class the forest is in the legend (``legend_as``): a fountain
+    shown by a dome stays."""
     if cfg.generalize.trees_in_forest:
         return layers
-    forest = unary_union([lyr.geom for lyr in layers if lyr.role == "terrain" and lyr.cls in cfg.classes
-                          and cfg.classes[lyr.cls].domes_mm > 0])
+    wood = [lyr for lyr in layers if lyr.role == "terrain" and lyr.cls in cfg.classes and cfg.classes[lyr.cls].domes_mm > 0]
+    trees = {cfg.classes[lyr.cls].legend_as or "tree" for lyr in wood}
+    forest = unary_union([lyr.geom for lyr in wood])
     if forest.is_empty:
         return layers
     for lyr in layers:
         tc = cfg.classes.get(lyr.cls)
-        if lyr.role == "object" and tc is not None and cfg.shape(lyr.cls) == "dot" and tc.profile == "dome":
+        if lyr.cls in trees and lyr.role == "object" and cfg.shape(lyr.cls) == "dot" and tc.profile == "dome":
             keep = [p for p in polygons(lyr.geom) if not forest.contains(p.centroid)]
             lyr.geom = unary_union(keep) if keep else Polygon()
     return [lyr for lyr in layers if not lyr.geom.is_empty]
@@ -1767,6 +1870,34 @@ def texture_geometry(area: BaseGeometry, tex: Texture, origin: tuple[float, floa
     raise ValueError(f"unknown texture kind {tex.kind!r}")
 
 
+HUMP_SHARE = 0.5  # a hump the edge cuts to less than this share of itself is left out: a thin crescent is a point
+CUT_COST = 0.3  # how much less a cut hump is worth than a whole one, when a piece chooses where its humps stand
+
+
+def own_grid(piece: BaseGeometry, tex: Texture, cfg: Config) -> BaseGeometry:
+    """The humps of a net (``Texture.saddle_mm``) on one piece, up to its edge: in rows along the piece's longest side,
+    moved to where they cover it best. On the map's own grid a thicket in a strip had them all on one side, and the
+    other side was smooth (Navile, 14 December 2026)."""
+    if piece.is_empty:
+        return piece
+    sides = np.diff(np.asarray(shapely.oriented_envelope(piece).exterior.coords), axis=0)
+    along = sides[np.argmax(np.hypot(*sides.T))]
+    angle = math.degrees(math.atan2(along[1], along[0]))
+    c = piece.centroid
+    turned = affinity.rotate(piece, -angle, origin=c)
+    best, most = Polygon(), 0.0
+    step = tex.pitch_mm / FIT_SHIFTS
+    for i in range(FIT_SHIFTS):
+        for j in range(FIT_SHIFTS):
+            g = _to_edge(turned, tex, (c.x + j * step, c.y + i * step), cfg.generalize.texture_margin_mm, None,
+                         cfg.printer.least(tex.kind), max(cfg.generalize.cut_dot_share, HUMP_SHARE))
+            areas = shapely.area(shapely.get_parts(g))
+            worth = float(areas.sum() - CUT_COST * areas[areas < 0.97 * areas.max()].sum()) if len(areas) else 0.0
+            if worth > most + 1e-6:
+                best, most = g, worth
+    return affinity.rotate(best, angle, origin=c)
+
+
 def scaled_texture(tex: Texture, s: float, min_size_mm: float = 0.0) -> Texture:
     """The same pattern ``s`` times smaller (pitch and size), at the same height: the
     height still tells the class. Dots, rings and ridges, and the gaps between them, stay
@@ -1833,11 +1964,11 @@ def _width(piece: BaseGeometry) -> float:
 SMOOTH_EXAMPLES = 5  # smooth pieces whose place is listed (the largest)
 
 
-def smooth_use(pattern: Texture, area: BaseGeometry, flat: bool = False) -> TextureUse:
+def smooth_use(pattern: Texture, area: BaseGeometry) -> TextureUse:
     """A class with no pattern on any of its pieces."""
     pieces = list(polygons(area))
     return TextureUse(pattern, pieces=len(pieces), smooth=len(pieces), smooth_area_mm2=round(area.area, 1),
-                      smooth_where=_where(pieces), smooth_at="full", flat=flat)
+                      smooth_where=_where(pieces), smooth_at="full")
 
 
 def _where(pieces: list) -> list[list[float]]:
@@ -1871,7 +2002,7 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tup
     groups: dict[float, list] = defaultdict(list)
     for p, mine in zip(pieces, own):
         groups[mine.pitch_mm].append(p)
-    tex = unary_union([
+    tex = unary_union([own_grid(room(p), mine, cfg) for p, mine in zip(pieces, own)]) if pattern.saddle_mm > 0 else unary_union([
         texture_geometry(room(unary_union(ps) if len(groups) > 1 else area), replace(pattern, pitch_mm=pitch), origin,
                          gen.texture_margin_mm, to_edge=gen.texture_to_edge, clip=clip, min_mm=cfg.printer.least(pattern.kind),
                          min_share=gen.cut_dot_share) for pitch, ps in groups.items()])
@@ -2071,15 +2202,24 @@ def solid_within(t: TactileModel, max_triangles: int, measure: Callable[[Manifol
     raise AssertionError("unreachable")
 
 
-def split_in_two(solid: Manifold) -> list[Manifold]:
-    """The solid cut in two halves across its longer side, each closed."""
-    x0, y0, _, x1, y1, _ = solid.bounding_box()
-    if x1 - x0 >= y1 - y0:
-        normal, middle = (1.0, 0.0, 0.0), (x0 + x1) / 2
-    else:
-        normal, middle = (0.0, 1.0, 0.0), (y0 + y1) / 2
-    first, second = solid.split_by_plane(normal, middle)
-    return [p for p in (second, first) if not p.is_empty()]  # left (or bottom) half first
+SPLIT_LEAST_MM = 20.0  # output.split_over_max: no file holds less of the plate than this, along its longer side
+
+
+def split_within(solid: Manifold, most: int, count: Callable[[Manifold], int] = Manifold.num_tri) -> list[Manifold]:
+    """The solid cut in as many pieces as it takes for each to have at most ``most`` triangles (``count``), each closed:
+    the one with most is cut in two across its longer side, until all fit (or are ``SPLIT_LEAST_MM`` long). From the
+    left, and from the bottom up."""
+    done, todo = [], [solid]
+    while todo:
+        one = todo.pop()
+        x0, y0, _, x1, y1, _ = one.bounding_box()
+        wide, deep = x1 - x0, y1 - y0
+        if count(one) <= most or max(wide, deep) < 2 * SPLIT_LEAST_MM:
+            done.append(one)
+            continue
+        normal, middle = ((1.0, 0.0, 0.0), (x0 + x1) / 2) if wide >= deep else ((0.0, 1.0, 0.0), (y0 + y1) / 2)
+        todo += [p for p in one.split_by_plane(normal, middle) if not p.is_empty()]
+    return sorted(done, key=lambda p: tuple(round(v, 1) for v in p.bounding_box()[:2]))
 
 
 def build_solid(t: TactileModel, round_step_mm: float = ROUND_STEP_MM, simplify_mm: float = 0.0) -> Manifold:

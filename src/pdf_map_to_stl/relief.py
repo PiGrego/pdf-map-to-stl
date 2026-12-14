@@ -77,6 +77,7 @@ class Relief:
     note: str = ""  # why there is no relief, if there is none
     whole: list[tuple[BaseGeometry, int]] = field(default_factory=list)  # relief.context_mm: every band of the larger area
     water: BaseGeometry = field(default_factory=Polygon)  # the water that marks low ground, PDF points
+    asked_mm: float = 0.0  # relief.step_mm, where a lower step was used to stay under relief.max_height_mm (pipeline.fit_height)
 
     @property
     def levels(self) -> int:
@@ -370,5 +371,5 @@ def find_relief(m: MapModel, cfg: Config) -> Relief:
             level[b] = level[a] - 1 if (li, b) in lower else level[a] + 1
             queue.append(b)
     low = min(level.values())
-    out = [(bands[i], min(lv - low, r.max_levels)) for i, lv in level.items()]
+    out = [(bands[i], lv - low) for i, lv in level.items()]
     return Relief(out, len(lines), len(ticks), water=water)

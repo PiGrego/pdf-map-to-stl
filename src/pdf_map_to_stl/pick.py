@@ -91,6 +91,7 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "auto_point": cfg.position.auto == "middle",
         "auto_map_share": cfg.position.auto_map_share,  # ...without its code where the map would have less than this
         "map_centre": name_parts(pdf.stem)[2] if cfg.app.centre_from_name else None,
+        "north_deg": cfg.position.north_deg,  # for the coordinates of a point chosen on the page (geo.on_earth)
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)
         "languages": {code: i18n.catalogue(code)["meta.name"] for code in i18n.languages()},
         "text": {k.removeprefix("pick."): v for k, v in i18n.catalogue(i18n.language()).items() if k.startswith("pick.")},

@@ -111,7 +111,7 @@ def test_only_the_fields_of_the_chosen_shape_are_shown(pick_page):
     shown = {}
     for mode in ("rect", "poly", "fixed"):
         p.click(f"input[name=mode][value={mode}]")
-        shown[mode] = {i for i in ("cropForm", "pointsBox", "undo", "close", "dEdge", "dQr", "fixedBox", "widthBox")
+        shown[mode] = {i for i in ("cropForm", "pointsBox", "undo", "close", "dEdge", "dQr", "fixedBox", "widthBox", "chosenBox")
                        if p.locator(f"#{i}").is_visible()}
     assert shown == {"rect": {"cropForm", "widthBox", "dQr"}, "poly": {"pointsBox", "undo", "close", "dEdge", "widthBox", "dQr"},
                      "fixed": {"cropForm", "fixedBox", "dQr"}}  # the QR code: a point in the middle by itself (14 December 2026)
@@ -123,7 +123,8 @@ def test_only_the_map_switches_off_everything_besides_the_map(pick_page):
     p.click("input[name=mode][value=fixed]")
     before = p.evaluate("() => fixedSize().h")
     p.click("#onlyMap")
-    assert not any(p.evaluate("() => DETAILS.map(id => document.getElementById(id).checked)"))
+    assert not any(p.evaluate("() => DETAILS.filter(id => id !== 'dQr').map(id => document.getElementById(id).checked)"))
+    assert p.evaluate("() => pointWhere()") == "none" and p.locator("#dQr").is_hidden()  # no cone, so no code
     cmd = p.locator("#cmd").text_content()
     assert '--title ""' in cmd and "features.north_symbol=false" in cmd and "features.scale_bar=false" in cmd
     assert p.evaluate("() => fixedSize().h") > before  # no margins: the plate holds more map
@@ -205,7 +206,7 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
     assert p.evaluate("() => buildOptions().preset") == "detailed" and p.evaluate("() => mode") == "fixed"
     assert p.locator("#resultBox").is_hidden() and p.locator("#preview").is_hidden()
     p.click("#more > summary")  # everything else is still there
-    for i in ("shapeBox", "fixedBox", "detailsBox", "addGeo", "lang", "slopes"):
+    for i in ("shapeBox", "fixedBox", "detailsBox", "pointBox", "lang", "slopes"):
         assert p.locator(f"#{i}").is_visible(), i
 
 
@@ -213,9 +214,9 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
 def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url):
     p = _open(context, app_url)  # "mettiamo una casella che fa scegliere subito quanto deve essere il dislivello" (6 December 2026)
     p.click("#more > summary")
-    step = p.get_by_label("Dislivello tra una curva di livello e l'altra")
+    step = p.get_by_label("Gradino tra due curve di livello")
     assert step.is_hidden() and p.evaluate("() => buildOptions().slope_step") is None
-    p.get_by_label("Mostra le pendenze", exact=False).check()
+    p.get_by_label("Pendenze").check()
     assert step.is_visible() and step.input_value() == "4,8"  # relief.step_mm, written the Italian way
     assert p.evaluate("() => buildOptions().slope_step") == 4.8
     step.fill("")
@@ -225,7 +226,7 @@ def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url
     for wrong in ("24", "boh", "0"):  # not used, and said
         step.fill(wrong)
         assert p.evaluate("() => buildOptions().slope_step") == 4.8 and step.get_attribute("aria-invalid") == "true"
-        assert p.locator("#slopeStepNote").text_content() == "Scrivi un numero tra 0,1 e 20 mm: per ora uso 4,8 mm."
+        assert p.locator("#slopeStepNote").text_content() == "Da 0,1 a 20 mm: per ora uso 4,8."
     p.evaluate("() => restoreState({...pageState(), slopes: false, slopeStep: '1,2'})")  # a map remembers it
     assert step.is_hidden() and step.input_value() == "1,2"
 
@@ -280,9 +281,9 @@ def test_build_preview_adjust_and_update(context, app_url):
     assert all(", altezza in millimetri" in n or n.endswith((", texture", ", forma")) for n in fields)
     assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 24  # up to 12 layers: forest, fountain, plants and
     # hedges their own since 5 December 2026
-    assert all(n.startswith("Regola motivo e bordo: ") for n in patterns)  # at hand, not in "Other"
+    assert all(n.startswith(("Regola motivo e bordo: ", "Misura: ")) for n in patterns)  # at hand, not in "Other"
     after = names[names.index("Aggiorna") + 1:]
-    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 44  # it was 76; 2 more for each new layer
+    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 48  # it was 76; 2 more for each layer (the stairs)
     assert not [n for n in names if "3D view" in n]  # nothing in another language
     assert q.locator("#quick #appStatus").count() == 1 and q.locator("#fTextures").is_hidden() and q.locator("#download").is_hidden()
     green = q.get_by_label("verde, texture")
@@ -363,13 +364,14 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     q.select_option(f"#jn-{a[0]}", b[0])
     assert f'same_as = "{b[0]}"' in q.evaluate("() => toml()")
     assert f"{a[1]} unito a: {b[1]}" in q.locator("#rebuild").text_content()
-    # The two switches are short; the explanation opens with the keyboard and closes with Esc.
-    assert q.locator("#tipTextures").is_hidden()
-    q.focus("button[aria-controls=tipTextures]")
-    assert q.locator("#tipTextures").is_visible()
+    # The two switches are short; the explanation opens with the pointer on them and closes with Esc.
+    assert q.locator("#tip").is_hidden() and q.locator("button.help").count() == 0
+    q.hover("label[data-tip=tipTextures]")
+    q.wait_for_selector("#tip:not([hidden])")
+    assert q.locator("#tip").text_content() == q.locator("#tipTextures").text_content()
     assert q.locator("#fTextures").get_attribute("aria-describedby") == "tipTextures"
     q.keyboard.press("Escape")
-    assert q.locator("#tipTextures").is_hidden()
+    q.wait_for_selector("#tip", state="hidden")
     # A pattern changed number by number, and a raised border, for the next Update.
     c = q.evaluate("() => CLASSES.find(c => c.role === 'terrain' && c.texture_def && c.on_model && "
                    "!state.classes[c.class].same_as).class")
@@ -452,8 +454,8 @@ def test_the_interface_language_changes_every_page_never_the_plate(context, app_
         p.fill("#plateName", "Prova lingua")  # typed, not built yet: it stays
         assert p.locator("#lang").input_value() == "it"
         w = _all_settings(context, p)
-        w.fill("#search", "key_gap")
-        gap = w.get_by_label("key_gap_mm", exact=True)
+        w.fill("#search", "joint_gap")
+        gap = w.locator("[data-key='pieces.joint_gap_mm'] input")
         gap.fill("0,15")  # not saved yet: it stays
         gap.press("Tab")
         switch = p.get_by_role("group", name="Lingua dell'interfaccia")
@@ -473,7 +475,7 @@ def test_the_interface_language_changes_every_page_never_the_plate(context, app_
         assert p.locator("#lang").input_value() == "it" and p.evaluate("() => buildOptions().lang") == "it"  # the plate's: Italian
         assert w.locator("h1").text_content() == "All settings" == w.title()
         assert gap.input_value() == "0.15" and w.locator("#pending").text_content() == "To save: 1."
-        assert w.locator("#search").input_value() == "key_gap" and gap.is_visible()
+        assert w.locator("#search").input_value() == "joint_gap" and gap.is_visible()
         if Axe:
             for page in (p, w):
                 found = Axe().run(page).response["violations"]
@@ -538,47 +540,138 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     assert w.locator("h1").text_content() == "Tutte le regolazioni" == w.title()
     assert w.locator("#sub").text_content().endswith("tavoletta dettagliata")
     names = _tabs(w)  # the groups closed: a few stops
-    assert names[:4] == ["Italiano", "English", "Cerca", "Solo quelle cambiate"]
+    assert names[:6] == ["Italiano", "English", "Base", "Avanzate", "Cerca", "Solo quelle cambiate"]
     assert names[-3:] == ["Salva per questa mappa", "Salva come file", "Chiudi"]
-    groups = names[4:-3]
-    assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[2] == "Pezzi e incastri (21)"
-    assert groups[3] == "Riquadro delle informazioni (5)" and len(groups) == 20
-    assert w.locator("#count").text_content().startswith("Regolazioni: ") and w.locator("h2").count() == 21
+    groups = names[6:-3]
+    assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[1] == "Pezzi e incastri (6)"
 
-    w.fill("#search", "chiavett")  # a word: only the settings that say it, their groups open
+    # "Uno switch che permette di passare da basic a advanced ... come negli slicer" (14 December 2026).
+    shown = "() => ENTRIES.filter(e => !e.row.hidden).length"
+    basic = w.evaluate(shown)
+    w.get_by_role("button", name="Avanzate").click()
+    assert w.evaluate(shown) == w.evaluate("() => ENTRIES.length") > 2.5 * basic
+    assert w.get_by_role("button", name="Pezzi e incastri (8)").is_visible() and w.locator("#status").text_content()
+    w.wait_for_timeout(200)
+    w.reload()  # the app remembers it
+    assert w.locator("#advanced").get_attribute("aria-pressed") == "true"
+    w.get_by_role("button", name="Base", exact=True).click()
+    assert w.evaluate(shown) == basic
+
+    w.fill("#search", "incastr")  # a word: only the settings that say it, their groups open
     shown = w.evaluate("() => ENTRIES.filter(e => !e.row.hidden).map(e => e.key)")
-    assert shown and all(k.startswith("pieces.") for k in shown)
+    assert "pieces.joint" in shown and "pieces.joint_gap_mm" in shown
     w.wait_for_function("() => document.getElementById('found').textContent.startsWith('Trovate: ')")
-    gap = w.get_by_label("key_gap_mm", exact=True)
+    gap = w.get_by_label("Gioco dell'incastro", exact=True)
     assert gap.is_visible() and gap.input_value() == "0,1"  # written the Italian way
+    assert "mm" in w.locator("[data-key='pieces.joint_gap_mm']").inner_text()
     where = w.locator("#send").bounding_box()
     gap.fill("0,15")  # typed with a comma: 0.15
     gap.press("Tab")
     assert abs(w.locator("#send").bounding_box()["y"] - where["y"]) < 2  # "To save: 1" does not move the button clicked
-    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.key_gap_mm').now") == 0.15
-    describe = "id => document.getElementById(id).getAttribute('aria-describedby').split(' ').map(x => document.getElementById(x).innerText).join(' ')"
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_gap_mm').now") == 0.15
+    describe = "id => document.getElementById(id).getAttribute('aria-describedby').split(' ').map(x => document.getElementById(x).textContent).join(' ')"
     said = w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')")
-    assert "chiavetta è più piccola" in said and "Di partenza: 0,1 · cambiata" in said
-    assert "Pezzi e incastri (21; cambiate: 1)" in w.locator("#groups").inner_text()
+    assert "più grande della linguetta" in said and "Di partenza: 0,1 mm" in said  # a screen reader reads what the bubble says
+    assert "Pezzi e incastri" in w.locator("#groups").inner_text() and "cambiate: 1)" in w.locator("#groups").inner_text()
     assert w.locator("#pending").text_content() == "Da salvare: 1."
     w.fill("#search", "")
     w.check("#onlyChanged")  # only what is changed: here, and by the slow tests before this one (page 2 saved them)
     shown = w.evaluate("() => ENTRIES.filter(e => !e.row.hidden).map(e => e.key)")
-    assert shown == w.evaluate("() => ENTRIES.filter(isChanged).map(e => e.key)") and "pieces.key_gap_mm" in shown
-    w.get_by_role("button", name="Riporta al valore di partenza: key_gap_mm, 0,1").click()  # the visible words first (axe)
+    assert shown == w.evaluate("() => ENTRIES.filter(isChanged).map(e => e.key)") and "pieces.joint_gap_mm" in shown
+    w.get_by_role("button", name="Ripristina: Gioco dell'incastro, 0,1 mm").click()  # the visible words first (axe)
     assert gap.input_value() == "0,1" and w.evaluate("() => document.activeElement.id") == gap.get_attribute("id")
-    assert w.locator("#pending").text_content() == "" and w.locator("#found").text_content() != "x"
+    assert w.locator("#pending").text_content() == ""
     gap.fill("boh")  # not a number: said, and not used
     gap.press("Enter")
     assert gap.get_attribute("aria-invalid") == "true" and "Scrivi un numero" in w.locator(".setting .warn:not(:empty)").inner_text()
-    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.key_gap_mm').now") == 0.1
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_gap_mm').now") == 0.1
     w.uncheck("#onlyChanged")
-    language = w.get_by_label("language", exact=True)  # page 1 chooses it: shown, not changed here
+    language = w.locator("[data-key='output.language'] select, [data-key='output.language'] input").first  # page 1 chooses it: shown, not changed here
     assert language.is_disabled() and "Si sceglie nella pagina della mappa" in w.evaluate(f"() => ({describe})('{language.get_attribute('id')}')")
     if Axe:
+        w.get_by_role("button", name="Avanzate").click()
         w.evaluate("() => GROUPS.forEach(g => show(g, true))")  # every field
         found = Axe().run(w).response["violations"]
         assert not found, [(v["id"], v["nodes"][0]["target"]) for v in found]
+        w.get_by_role("button", name="Base", exact=True).click()
+
+
+def test_what_a_setting_does_is_said_only_on_it(context, app_url):
+    """ "Dovrebbero comparire solo quando si fa hoovering sopra la voce, così le finestre non sono sovraffollate di scritte,
+    come negli slicer" (14 December 2026): in both windows, with the keyboard too."""
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    p.fill("#plateW", "300")
+    assert p.locator("#tip").is_hidden() and "Larghezza e profondità del piatto" not in p.locator("main").inner_text()
+    assert p.locator("#piecesInfo").text_content() == "In 2 pezzi"
+    p.locator("#bedSize").hover()
+    p.wait_for_selector("#tip:not([hidden])")
+    assert "Larghezza e profondità del piatto" in p.locator("#tip").inner_text() and "esce in 2 pezzi uno accanto all'altro" in p.locator("#tip").inner_text()
+    p.keyboard.press("Escape")
+    p.wait_for_selector("#tip", state="hidden")
+    p.locator("#plateName").focus()  # the keyboard: the same
+    p.wait_for_selector("#tip:not([hidden])")
+    assert "Il titolo in Braille" in p.locator("#tip").inner_text()
+    assert not p.evaluate("() => [...document.querySelectorAll('[data-tip]')].filter(e => !tips.get(e).textContent.trim() || tips.get(e).textContent.includes('tip_'))").__len__()
+
+    w = _all_settings(context, p)
+    w.get_by_role("button", name="Pezzi e incastri").click()
+    row = w.locator("[data-key='pieces.joint']")
+    assert "Incastro tra i pezzi" in row.inner_text() and w.locator("#tip").is_hidden()  # a short title beside its name
+    row.hover()
+    w.wait_for_selector("#tip:not([hidden])")
+    assert "Coda di rondine" in w.locator("#tip").inner_text() and "pieces.joint" in w.locator("#tip").inner_text()
+    w.mouse.move(2, 2)
+    w.wait_for_selector("#tip", state="hidden")
+    w.fill("#search", "size_scale")  # "non si capisce quali sono le alternative": automatic, or a number of one's own
+    scale = w.locator("[data-key='recognition.size_scale']")
+    assert scale.locator("option").all_text_contents() == ["Automatico", "Scelgo io"] and scale.locator(".num").is_hidden()
+    scale.locator("select").select_option("own")
+    scale.locator(".num").fill("1,5")
+    scale.locator(".num").press("Enter")
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'recognition.size_scale').now") == 1.5
+
+
+@pytest.mark.slow
+def test_every_texture_for_every_area_and_every_shape_for_every_object(context, app_url):
+    """ "Permetterei di selezionare tutte le possibili texture per un singolo oggetto (albero/fontana/statua) e per le aree
+    (strada/palazzo/portici)"; "un punto stondato (che si distingue ad esempio da un punto non stondato che è un cilindro, non
+    una cupola)" (14 December 2026)."""
+    p = _open(context, app_url)
+    p.evaluate("() => { const m = APP.maps.find(x => x.name.includes('Navile')); location.href = `/zona?map=${encodeURIComponent(m.id)}&t=${APP.token}`; }")
+    p.wait_for_function("() => typeof APP !== 'undefined' && APP.map.includes('Navile') && document.getElementById('page').complete")
+    p.get_by_label("Dettagliata").check()
+    p.click("#more > summary")
+    _small(p)
+    _build(p)
+    q = _adjust(context, p)
+    library = q.evaluate("() => MODEL.texture_library.map(t => t.name)")
+    for key in ("paved", "building", "canopy", "open_land"):
+        assert set(q.evaluate(f"() => [...document.querySelectorAll('#tx-{key} option')].map(o => o.value)")) == {"none", *library}
+    assert q.locator("#tx-building optgroup").first.get_attribute("label") == "Consigliate"
+    assert not any("_" in t for t in q.locator("#tx-paved option").all_text_contents())  # in words
+    tree = q.get_by_label("albero, forma")
+    assert tree.locator("option:checked").text_content() == "punto stondato (cupola)"
+    assert tree.locator("option").all_text_contents() == ["punto stondato (cupola)", "punto piatto (cilindro)", "anello", "croce", "pentagono",
+                                                          "quadrato", "triangolo", "come disegnato sulla mappa"]
+    assert 'shape = "dot"\nfeel = ""\nprofile = "dome"\nsize_mm = 2.5' in q.evaluate("() => toml()")
+    tree.select_option("dot")
+    assert 'profile = "flat"\nsize_mm = 2.5' in q.evaluate("() => toml()").split("[class.tree]")[1]
+    tree.select_option("square")  # as wide as a finger needs to know it
+    assert 'shape = "square"\nfeel = ""\nprofile = "flat"\nsize_mm = 5' in q.evaluate("() => toml()")
+    q.get_by_label("strada, texture").select_option("stripes")  # the street, flat, can have one too
+    q.get_by_label("muro, forma").select_option("beads")
+    assert "strada texture: righe fini" in q.locator("#rebuild").text_content() and "albero forma: quadrato" in q.locator("#rebuild").text_content()
+    first = q.evaluate("() => APP.job")
+    q.get_by_role("button", name="Aggiorna").click()
+    q.wait_for_function("j => APP.job !== j", arg=first, timeout=180_000)
+    q.wait_for_load_state("load")
+    assert q.evaluate("() => [state.classes.tree.form, state.classes.tree.size, state.classes.barrier.form]") == ["square", 5, "beads"]
+    assert any(t["on"] == "paved" for t in q.evaluate("() => TEXTURES.map(t => ({ on: t.on }))"))
+    q.get_by_label("albero, forma").select_option("dome")  # and back
+    assert "size_mm = 5" in q.evaluate("() => toml()").split("[class.tree]")[1]
+    job = q.evaluate("() => APP.job")
+    q.evaluate(f"() => api('/api/settings', {{ job: '{job}', changes: {{}}, reset: ['class.tree.shape'], save: true }}).catch(() => 0)")
 
 
 @pytest.mark.slow
@@ -590,8 +683,8 @@ def test_all_settings_build_again_and_adjust_keeps_them(context, app_url):
     q = _adjust(context, p)
     w = _all_settings(context, q)  # from page 2, for the plate built
     assert w.get_by_role("button", name="Ricostruisci").is_visible()
-    w.fill("#search", "chiavett")
-    w.get_by_label("keys_per_cut", exact=True).fill("3")
+    w.fill("#search", "linguette")
+    w.get_by_label("Linguette per ogni lato", exact=True).fill("2")
     first = p.evaluate("() => built")
     w.get_by_role("button", name="Ricostruisci").click()
     w.wait_for_function("j => DATA.job !== j || document.getElementById('status').textContent.startsWith('Non')",
@@ -602,7 +695,7 @@ def test_all_settings_build_again_and_adjust_keeps_them(context, app_url):
     q.wait_for_load_state("load")
     p.wait_for_function("j => built !== j", arg=first)  # page 1 too
     assert p.evaluate("() => built") == q.evaluate("() => APP.job") == w.evaluate("() => DATA.job")
-    assert w.get_by_label("keys_per_cut", exact=True).input_value() == "3"
+    assert w.get_by_label("Linguette per ogni lato", exact=True).input_value() == "2"
     # "Update" in page 2 does not take it away.
     second = q.evaluate("() => APP.job")
     q.get_by_role("button", name="Aggiorna").click()
@@ -612,4 +705,4 @@ def test_all_settings_build_again_and_adjust_keeps_them(context, app_url):
     q.get_by_role("button", name="Tutte le regolazioni").click()  # the same window, now for the new plate
     w.wait_for_url(lambda u: new in u)
     w.wait_for_load_state("load")
-    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.keys_per_cut').value") == 3
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joints_per_cut').value") == 2

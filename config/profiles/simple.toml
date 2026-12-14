@@ -9,9 +9,6 @@ title_scale = false
 [description]
 style = "short"
 
-[position]
-coordinates_full_width = false  # two short lines beside the QR code: more room for the map
-
 [generalize]
 min_area_mm2 = 2.0  # a small obstacle is still one: it stays
 join_small_mm = 3.0  # green or portici smaller than 3 x 3 mm; the guides say 6 (docs/FONTI.md). A handle in "Adjust"

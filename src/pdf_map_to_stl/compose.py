@@ -18,9 +18,10 @@ from dataclasses import dataclass, field, replace
 from itertools import combinations
 
 import numpy as np
+import shapely
 from scipy.spatial import cKDTree
 from shapely import STRtree
-from shapely.geometry import MultiLineString, Point, Polygon
+from shapely.geometry import LineString, MultiLineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -141,10 +142,9 @@ def _side_by_side(items: list[Classified], cand: list[int], shape: list, max_gap
 
 def _ends_touch(items: list[Classified], cand: list[int], shape: list, rows: list[list[int]]) -> list[list[tuple[bool, bool]]]:
     """For every line of every row: does each of its two ends touch another black line (one
-    that is not in a row), within SIDE_MM?"""
+    that is not in a row), within SIDE_MM of its edge (a thick wall is wide)?"""
     member = {cand[k] for g in rows for k in g}
-    others = [ln for i, c in enumerate(items) if i not in member and c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK
-              for ln in c.prim.lines]
+    others = [c.prim.geom for i, c in enumerate(items) if i not in member and c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK]
     tree = STRtree(others) if others else None
     near = SIDE_MM / PT_TO_MM
     out = []
@@ -155,28 +155,43 @@ def _ends_touch(items: list[Classified], cand: list[int], shape: list, rows: lis
     return out
 
 
-def _stairs(items: list[Classified], cfg: Config) -> list[Classified]:
+def _stairs(items: list[Classified], cfg: Config, street: BaseGeometry | None = None) -> list[Classified]:
     """The steps of a stairway (ISSprOM 532) are short black lines side by side: parallel,
     equally long and wide, ends in line, evenly spaced, each touching a side of the stairway
     (a thin line or a wall) at both ends. The rules take them as outlines (nothing on the
     model) or as walls: they take the class ``stairs``, a row of low ridges. Tags of a cliff
-    are not touched at their outer end, a dashed line has no sides: neither is a stairway."""
+    are not touched at their outer end, a dashed line has no sides: neither is a stairway.
+    With ``street`` (the ground one walks on, once it is known): the flights on it with one step less
+    than asked, where a wall at the top or the foot is the last step."""
     tc = cfg.classes.get(STAIRS)
     rec = cfg.recognition
     if tc is None or not tc.enabled or rec.stairs_min_steps < 2:
         return items
     cand, shape = _short_lines(items, rec.stairs_from, rec.stairs_max_step_mm)
-    rows = _side_by_side(items, cand, shape, rec.stairs_max_gap_mm, rec.stairs_min_steps)
+    least = rec.stairs_min_steps if street is None else max(2, rec.stairs_min_steps - 1)
+    rows = _side_by_side(items, cand, shape, rec.stairs_max_gap_mm, least)
     if not rows:
         return items
+    black = [ln for c in items if c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK for ln in c.prim.lines]
+    tree = STRtree(black)
     out = list(items)
     shown = cfg.shown_as(STAIRS)
-    for g, touch in zip(rows, _ends_touch(items, cand, shape, rows)):
+    hidden = _painted_over(items, [cand[k] for g in rows for k in g])
+    for row, ends in zip(rows, _ends_touch(items, cand, shape, rows)):
+        g = [k for k in row if cand[k] not in hidden]
+        touch = [e for k, e in zip(row, ends) if cand[k] not in hidden]
+        if len(g) < least:
+            continue
         u = shape[g[0]][1]
         normal = np.array([-u[1], u[0]])
         gaps = np.diff(np.sort([shape[k][0] @ normal for k in g]))
         if gaps.min() <= 0 or gaps.max() > EVEN * gaps.min():
             continue  # not evenly spaced
+        if len(g) < rec.stairs_min_steps:
+            under = unary_union([items[cand[k]].prim.lines[0] for k in g]).convex_hull
+            if not (all(a and b for a, b in touch) and under.intersection(street).area >= 0.95 * under.area
+                    and _closed([shape[k] for k in g], float(gaps.max()), black, tree)):
+                continue
         if sum(a and b for a, b in touch) < SIDES * len(g):
             continue  # no sides: tags of a cliff, a dashed line, a pattern
         for k in g:
@@ -184,6 +199,170 @@ def _stairs(items: list[Classified], cfg: Config) -> list[Classified]:
             out[cand[k]] = Classified(c.prim, shown or STAIRS, f"{c.isom}: {STAIRS_NOTE.format(n=len(g))}",
                                       cfg.role(shown) if shown else "ignore", STAIRS)
     return out
+
+
+BENT_NOTE = "532 stairway: {n} steps one beside the other, bent or of different lengths"
+BENT_GAP_MM = 0.7  # bent steps: this far from the next at most (page mm)...
+BENT_LEAST_MM = 0.2  # ...and at least
+BENT_EVEN = 1.6  # ...the widest gap between neighbouring steps at most this many times the narrowest
+BENT_SAME = 0.5  # ...a step at least this share as long as the one it goes along
+BENT_STEP_MM = 0.8  # ...and at least this long
+FAINT_MM = 0.06  # thinner lines are not drawn to be seen
+
+
+def _unfolded(ln: LineString) -> list[LineString]:
+    """The line cut where it turns back on itself: on some maps the outermost and the innermost step are one line."""
+    xy = np.asarray(ln.coords)
+    out, start = [], 0
+    for i in range(1, len(xy) - 1):
+        a, b = xy[i] - xy[i - 1], xy[i + 1] - xy[i]
+        if a @ b < -0.7 * np.hypot(*a) * np.hypot(*b):
+            out.append(LineString(xy[start:i + 1]))
+            start = i
+    return [*out, LineString(xy[start:])]
+
+
+def _walked_on(cfg: Config) -> set[str]:
+    """The ground a stairway is on: street, and what becomes street when it is off (portici)."""
+    street = cfg.recognition.stairs_ground or "paved"
+    return {street} | {name for name, tc in cfg.classes.items() if tc.merge_into == street}
+
+
+def _painted_over(items: list[Classified], which: list[int]) -> set[int]:
+    """Of these lines, those that cannot be seen on the map: an area, or the wide line of a path, painted after them
+    covers most of them."""
+    fills = [(c.prim.seqno, c.prim.geom) for c in items
+             if c.prim.kind != "dots" and c.prim.blend == "Normal" and max(c.prim.rgb) > DARK]
+    if not fills or not which:
+        return set()
+    tree, out = STRtree([g for _, g in fills]), set()
+    for i in which:
+        p = items[i].prim
+        line = unary_union(p.lines)
+        over = [fills[j][1] for j in tree.query(line, predicate="intersects") if fills[j][0] > p.seqno]
+        if over and line.difference(unary_union(over)).length < 0.5 * line.length:
+            out.add(i)
+    return out
+
+
+def _bent_steps(items: list[Classified], street: BaseGeometry, cfg: Config) -> list[Classified]:
+    """Steps that are not the straight rungs of ``_stairs`` (``recognition.stairs_bent``): the steps round a church or a
+    monument, or that fan out at a corner, drawn as bent lines, or as lines of different lengths, one beside the other
+    (the basilica of San Petronio, the corners beside the Neptune in Bologna: "sono scomparse anche le scale", 14 December
+    2026). At least ``stairs_min_steps`` thin black lines, evenly spaced, with nothing but walked-on ground between them.
+    Not the lanes of a road, whose lines are dashed or have white between them, nor a pattern or the tags of a cliff,
+    equal straight lines that touch no sides."""
+    rec = cfg.recognition
+    tc = cfg.classes.get(STAIRS)
+    if tc is None or not tc.enabled or rec.stairs_min_steps < 2 or not rec.stairs_bent:
+        return items
+    lines, owner = [], []
+    for i, c in enumerate(items):
+        p = c.prim
+        if (c.source in rec.stairs_from and p.kind == "stroke" and max(p.rgb) <= DARK and p.width_mm >= FAINT_MM
+                and len(p.lines) == 1 and not p.lines[0].is_ring):
+            for ln in _unfolded(p.lines[0]):
+                if ln.length * PT_TO_MM >= BENT_STEP_MM:
+                    lines.append(ln)
+                    owner.append(i)
+    if len(lines) < rec.stairs_min_steps:
+        return items
+    far = BENT_GAP_MM / PT_TO_MM
+    tree, parent = STRtree(lines), list(range(len(lines)))
+    gaps: dict[int, float] = {}  # the gap to the nearest neighbour
+
+    def root(k: int) -> int:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for a, ln in enumerate(lines):
+        along = shapely.line_interpolate_point(ln, np.linspace(0, ln.length, max(6, int(ln.length * PT_TO_MM / 0.2))))
+        for b in tree.query(ln, predicate="dwithin", distance=far):
+            other = lines[b]
+            if (a == b or other.length < ln.length * 0.999 or ln.length < BENT_SAME * other.length
+                    or abs(items[owner[a]].prim.width_mm - items[owner[b]].prim.width_mm) > SAME_WIDTH_MM):
+                continue
+            d = shapely.distance(along, other)
+            gap = float(np.median(d))
+            if np.quantile(d, 0.85) <= far and gap * PT_TO_MM >= BENT_LEAST_MM:
+                parent[root(a)] = root(int(b))
+                for k in (a, int(b)):
+                    gaps[k] = min(gaps.get(k, gap), gap)
+    groups: dict[int, list[int]] = defaultdict(list)
+    for k in gaps:
+        groups[root(k)].append(k)
+    groups = {r: g for r, g in groups.items() if len(g) >= rec.stairs_min_steps}
+    if not groups:
+        return items
+    tips = np.array([c for ln in lines for c in (ln.coords[0], ln.coords[-1])])
+    near_tips = cKDTree(tips)
+    black = [(i, ln) for i, c in enumerate(items) if c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK for ln in c.prim.lines]
+    sides = STRtree([ln for _, ln in black])
+
+    def dashed(k: int, mine: set[int]) -> bool:
+        """Another line goes on where this one stops."""
+        xy = np.asarray(lines[k].coords)
+        for tip, inner in ((xy[0], xy[1]), (xy[-1], xy[-2])):
+            way = (tip - inner) / (np.hypot(*(tip - inner)) or 1.0)
+            for t in near_tips.query_ball_point(tip, rec.dashed_gap_mm / PT_TO_MM):
+                d = tips[t] - tip
+                if t // 2 not in mine and np.hypot(*d) * PT_TO_MM >= 0.05 and d @ way >= 0.9 * np.hypot(*d):
+                    return True
+        return False
+
+    def touches(tip, mine: set[int]) -> bool:
+        near = sides.query(Point(tip), predicate="dwithin", distance=SIDE_MM / PT_TO_MM)
+        return any(black[j][0] not in mine for j in near)
+
+    out = list(items)
+    shown = cfg.shown_as(STAIRS)
+    hidden = _painted_over(items, sorted({owner[k] for g in groups.values() for k in g}))
+    for group in groups.values():
+        g = [k for k in group if owner[k] not in hidden]
+        if len(g) < rec.stairs_min_steps:
+            continue
+        widest = max(gaps[k] for k in g)
+        if widest > BENT_EVEN * min(gaps[k] for k in g) or any(dashed(k, set(g)) for k in g):
+            continue
+        steps = [lines[k] for k in g]
+        between = _between(steps, widest).difference(unary_union([ln.buffer(SIDE_MM / PT_TO_MM) for ln in steps]))
+        if between.is_empty or between.intersection(street).area < 0.95 * between.area:
+            continue
+        mine = {owner[k] for k in g}
+        rungs = (max(ln.length for ln in steps) <= (1 + SAME_LENGTH) * min(ln.length for ln in steps)
+                 and all(Point(ln.coords[0]).distance(Point(ln.coords[-1])) >= 0.95 * ln.length for ln in steps))
+        if rungs and sum(touches(ln.coords[e], mine) for ln in steps for e in (0, -1)) < SIDES * 2 * len(g):
+            continue
+        for i in mine:
+            c = items[i]
+            out[i] = Classified(replace(c.prim, lines=[lines[k] for k in g if owner[k] == i]), shown or STAIRS,
+                                f"{c.isom}: {BENT_NOTE.format(n=len(g))}", cfg.role(shown) if shown else "ignore", STAIRS)
+    return out
+
+
+def _between(steps: list[LineString], gap: float) -> BaseGeometry:
+    """The ground between lines that are at most ``gap`` from one another, and not beyond the outer ones."""
+    r = 0.55 * gap
+    return unary_union([ln.buffer(r) for ln in steps]).buffer(-r * 0.999)
+
+
+def _closed(steps: list, gap: float, black: list[LineString], tree: STRtree) -> bool:
+    """Does a black line (the wall at the top or the foot of the flight) go on as one more step: parallel to the steps
+    (middle, direction, length), beside the first or the last, as far from it as they are from one another?"""
+    u = steps[0][1]
+    normal = np.array([-u[1], u[0]])
+    at = sorted(steps, key=lambda s: s[0] @ normal)
+    for (mid, _, length), way in ((at[0], -normal), (at[-1], normal)):
+        ends = [mid + s * length * 0.35 * u for s in (-1, 1)]
+        for j in tree.query(Point(mid + way * gap), predicate="dwithin", distance=1.5 * gap):
+            hits = [black[j].intersection(LineString([e + way * 0.4 * gap, e + way * 1.8 * gap])) for e in ends]
+            if all(not h.is_empty for h in hits):
+                away = [Point(e).distance(h) for e, h in zip(ends, hits, strict=True)]
+                if abs(away[0] - away[1]) <= 0.25 * length * 0.7:
+                    return True
+    return False
 
 
 TAGS = "cliff_tags"
@@ -357,11 +536,16 @@ def _stairs_ground(items: list[Classified], cfg: Config, area: BaseGeometry) -> 
     ``recognition.stairs_ground`` (street): the steps are low ridges, and on the white of the
     stairway (forest on the map) or on green they would sink into the ground around them."""
     ground = cfg.recognition.stairs_ground
-    steps = [c.prim.lines[0] for c in items if c.source == STAIRS and c.cls == STAIRS and c.role == "object"]
-    if not ground or not steps:
+    stairs = [c for c in items if c.source == STAIRS and c.cls == STAIRS and c.role == "object"]
+    if not ground or not stairs:
         return []
+    bent_note = BENT_NOTE.split("{n}")[1]
+    bent = [ln for c in stairs if c.isom.endswith(bent_note) for ln in c.prim.lines]
+    out = [(ground, g) for g in polygons(_between(bent, BENT_GAP_MM / PT_TO_MM).intersection(area))] if bent else []
+    steps = [c.prim.lines[0] for c in stairs if not c.isom.endswith(bent_note)]
+    if not steps:
+        return out
     near = cfg.recognition.stairs_max_gap_mm / PT_TO_MM / 2  # neighbouring steps of one stairway meet
-    out = []
     for piece in polygons(unary_union([ln.buffer(near) for ln in steps])):
         mine = [list(ln.coords) for ln in steps if ln.intersects(piece)]
         g = MultiLineString(mine).minimum_rotated_rectangle.intersection(area)
@@ -377,7 +561,9 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
     items = [replace(c, prim=replace(c.prim, geom=c.prim.geom.intersection(scene.area)))
              if c.isom.endswith(RING_NOTE) else c for c in items]
     terrain = visible_terrain(items, scene.area, background_class)
-    items, outlines = not_walls(items, terrain, scene, cfg, classify)  # lines do not change the terrain
+    street = unary_union([terrain[c] for c in _walked_on(cfg) if c in terrain])
+    items = _bent_steps(_stairs(items, cfg, street), street, cfg)  # lines do not change the terrain
+    items, outlines = not_walls(items, terrain, scene, cfg, classify)
     items = _cliff_tags(items, cfg)
     rings = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
     symbol = cfg.recognition.fill_rings_symbol

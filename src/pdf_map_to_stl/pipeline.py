@@ -4,8 +4,7 @@
         ──size─────▶ suggested print size (from the map's details and scale)
         ──model3d──▶ tactile layers (mm): generalised, textures, Braille title, north symbols
         ──▶ model.stl (one body) + parts/*.stl (one per layer, for the slicer); in pieces that fit
-            the printer's bed if it is larger (pieces.py): model_A1.stl... + parts/A1/*.stl...,
-            with pockets underneath for the butterfly keys of chiavette.stl
+            the printer's bed if it is larger (pieces.py): model_A1.stl... + parts/A1/*.stl...
         ──legend───▶ legend.stl + legend_parts/*.stl
         ──tactile_check──▶ can it be read by touch? ──▶ description.txt, build_notes.txt, tactile_check.png
         ──▶ tuner.html, previews, report
@@ -27,7 +26,7 @@ from . import i18n, pieces
 from .compose import build_map, classify
 from .config import Config, load_config, settings_dict, to_toml
 from .describe import describe, tactile_scale, write_description
-from .geo import MAX_POINTS, GeoPoint, check_points, name_parts, on_earth
+from .geo import GeoPoint, name_parts, on_earth
 from .legend import DEFAULT_TITLE, build_legend, classes_in_map, classes_in_model, legend_text
 from .model3d import (
     TactileModel,
@@ -36,7 +35,7 @@ from .model3d import (
     layer_summary,
     margins,
     solid_within,
-    split_in_two,
+    split_within,
     write_stl,
 )
 from .parts import build_parts, write_parts
@@ -53,40 +52,31 @@ from .validate import class_colours, validate
 Rect = tuple[float, float, float, float]
 MIN_PLATE_MAP_MM = 10.0  # a fixed plate (--plate) must leave at least this much height for the map
 CROP_FILES = ("crop.png", "ritaglio.png")  # the crop picture in each language (pipeline.crop_file)
-KEY_FILES = ("keys.stl", "chiavette.stl")  # the keys that join the pieces, in each language (pipeline.keys_file)
+OLD_FILES = ("keys.stl", "chiavette.stl")  # written by version 0.7 and before: not left beside a new build
 
 OUTPUT_FILES = ("model", "parts", "legend", "description", "crop", "notes", "settings", "tuner", "symbols", "previews",
                 "check", "report")
 
 
-def output_files(stl: dict | None = None, keys: int = 0) -> list[str]:
+def output_files(stl: dict | None = None) -> list[str]:
     """The files a build writes, in words (the FILES list of build_notes.txt). ``stl`` (what
-    write_model wrote) says whether the plate is one file, one with a simpler surface, two
-    halves or pieces that fit the printer's bed; ``keys``, how many keys join the pieces."""
+    write_model wrote) says whether the plate is one file, one with a simpler surface, more than one
+    (output.split_over_max) or pieces that fit the printer's bed."""
     cut = bool(stl and stl.get("pieces"))
-    out = []
-    for f in OUTPUT_FILES:
-        if f == "model" and stl:
-            out.append(model_file_line(stl))
-            if keys:
-                out.append(i18n.t("pipeline.file_keys", file=i18n.t("pipeline.keys_file"), n=keys))
-        else:
-            out.append(i18n.t(f"pipeline.file_{f}_pieces" if cut and f in ("parts", "crop") else f"pipeline.file_{f}"))
-    return out
+    return [model_file_line(stl) if f == "model" and stl else
+            i18n.t(f"pipeline.file_{f}_pieces" if cut and f in ("parts", "crop") else f"pipeline.file_{f}") for f in OUTPUT_FILES]
 
 
 def model_file_line(stl: dict) -> str:
     """The plate's STL in words: one body, one body with a simpler surface (output.max_triangles),
-    two halves (output.split_over_max) and why, or pieces that fit the printer's bed."""
+    cut in more files (output.split_over_max) and why, or pieces that fit the printer's bed."""
     d, files = stl.get("definition") or {}, stl.get("files") or []
     if stl.get("pieces"):
         return i18n.t("pipeline.file_model_pieces", first=files[0], last=files[-1], n=len(files))
     most = i18n.whole(d.get("max_triangles") or 0)
-    if len(files) == 2 and len(stl.get("halves") or []) == 2:
-        first, second = (h["bounds_mm"] for h in stl["halves"])
-        sides = i18n.t("pipeline.halves_left_right" if second[0] >= first[3] - 1e-6 else "pipeline.halves_bottom_top")
-        return i18n.t("pipeline.file_model_halves", first=files[0], second=files[1], sides=sides,
-                      n=i18n.whole(stl["triangles"]), max=most)
+    if len(files) > 1:
+        return i18n.t("pipeline.file_model_split", first=files[0], last=files[-1], files=len(files),
+                      n=i18n.whole(d.get("triangles") or stl["triangles"]), max=most)
     if d.get("level"):
         return i18n.t("pipeline.file_model_coarser", max=most)
     return i18n.t("pipeline.file_model")
@@ -108,7 +98,7 @@ class BuildOptions:
     validate: bool = True
     settings: tuple = ()  # settings files or profile names, applied in order after the config
     overrides: tuple = ()  # "section.key=value" strings, applied last
-    geo: tuple[GeoPoint, ...] = ()  # position points: where the map is on Earth (geo.py)
+    geo: tuple[GeoPoint, ...] = ()  # the position point, at most one (geo.py); none = at the middle (position.auto)
     plate_mm: tuple[float, float] | None = None  # fixed plate size (--plate): the window is made to fill it
     map_centre: tuple[float, float] | None = None  # latitude and longitude of the middle of the page; None = from the file name
 
@@ -213,11 +203,26 @@ def map_centre(o: BuildOptions, cfg: Config) -> tuple[float, float] | None:
     return lat, lon
 
 
+def located(o: BuildOptions, cfg: Config) -> BuildOptions:
+    """The point asked, with its coordinates: as given, else worked out from that of the middle of the map. Where
+    neither is known the plate has the cone alone: no QR code, no coordinates."""
+    if len(o.geo) > 1:
+        raise ValueError("one position point on a plate (--geo): the cone, with its QR code")
+    if not o.geo or o.geo[0].known:
+        return o
+    p, centre = o.geo[0], map_centre(o, cfg)
+    if centre and cfg.map_scale:
+        page_w, page_h = page_size_mm(o.pdf, o.page)
+        there = on_earth(centre, p.x_mm - page_w / 2, p.y_mm - page_h / 2, cfg.map_scale, cfg.position.north_deg)
+        return replace(o, geo=(GeoPoint(p.x_mm, p.y_mm, *there),))
+    cfg.position = replace(cfg.position, qr=False, coordinates=False)
+    return o
+
+
 def wants_auto_point(o: BuildOptions, cfg: Config) -> bool:
-    """Whether the build puts the cone, its coordinates and the QR code at the middle of the plate by itself
-    (``position.auto``): no point asked, not a test tile, the map's scale and its middle's coordinate known."""
-    return (cfg.position.auto == "middle" and not o.geo and o.region_mm is None and bool(cfg.map_scale)
-            and map_centre(o, cfg) is not None)
+    """Whether the build puts the cone at the middle of the plate by itself (``position.auto``): no point asked, not a
+    test tile. Its QR code too, where the map's scale and the coordinate of its middle are known."""
+    return cfg.position.auto == "middle" and not o.geo and o.region_mm is None
 
 
 def auto_code_fits(o: BuildOptions, cfg: Config, centre: tuple[float, float]) -> bool:
@@ -234,7 +239,7 @@ def auto_code_fits(o: BuildOptions, cfg: Config, centre: tuple[float, float]) ->
     return h - coded >= cfg.position.auto_map_share * h or bare >= coded
 
 
-def auto_point(o: BuildOptions, cfg: Config, scene: Scene, title: str, centre: tuple[float, float]) -> GeoPoint:
+def auto_point(o: BuildOptions, cfg: Config, scene: Scene, title: str, centre: tuple[float, float] | None) -> GeoPoint:
     """The point of ``position.auto``: the middle of the window (of a polygon, a place inside it), moved off
     the cuts of a plate in pieces, where the cone would be cut in two."""
     k = cfg.width_mm / (scene.width_pt * PT_TO_MM)  # plate mm per page mm
@@ -245,8 +250,8 @@ def auto_point(o: BuildOptions, cfg: Config, scene: Scene, title: str, centre: t
         p = scene.window.centroid if scene.window.contains(scene.window.centroid) else scene.window.representative_point()
         x, y = (p.x - x0) * PT_TO_MM * k, (p.y - y0) * PT_TO_MM * k
     else:
-        there = (GeoPoint(0.0, 0.0, *centre),)
-        metres_per_mm = cfg.map_scale / k / 1000
+        there = (GeoPoint(0.0, 0.0, *centre),) if centre else ()
+        metres_per_mm = cfg.map_scale / k / 1000 if cfg.map_scale else None
         mg = None if info_box(cfg, w, h, title, there, None, metres_per_mm) else margins(cfg, w, title, there, None, metres_per_mm)
         top, total = (mg.top, mg.top + h + mg.bottom) if mg else (0.0, h)
         reach = cfg.position.pin_mm / 2 + cfg.position.clear_mm
@@ -255,6 +260,8 @@ def auto_point(o: BuildOptions, cfg: Config, scene: Scene, title: str, centre: t
             x = _off(x, plan.xs[1:-1], reach, w)
             y = _off(y, [total - c - top for c in plan.ys[1:-1]], reach, h)
     px, py = round(x0 * PT_TO_MM + x / k, 3), round(y0 * PT_TO_MM + y / k, 3)  # page mm, as --geo writes it
+    if not centre:  # the cone alone: nobody knows where it is
+        return GeoPoint(px, py)
     page_w, page_h = page_size_mm(o.pdf, o.page)
     return GeoPoint(px, py, *on_earth(centre, px - page_w / 2, py - page_h / 2, cfg.map_scale, cfg.position.north_deg))
 
@@ -264,6 +271,17 @@ def _off(v: float, cuts: list[float], reach: float, length: float) -> float:
     tries = [v, *(c + s * reach for c in cuts for s in (1, -1))]
     free = [t for t in tries if reach <= t <= length - reach and all(abs(t - c) >= reach - 1e-9 for c in cuts)]
     return min(free, key=lambda t: abs(t - v)) if free else v
+
+
+def fit_height(relief, cfg: Config) -> None:
+    """``relief.max_height_mm``: where the contour lines of the map would make slopes higher than that, a lower step for
+    every one of them, in whole layers, so that the whole hill is there (``relief.asked_mm``: the step asked)."""
+    step, levels = cfg.relief.step_mm, relief.levels
+    if not levels or levels * step <= cfg.relief.max_height_mm + 1e-6:
+        return
+    layer = cfg.printer.layer_mm
+    relief.asked_mm = step
+    cfg.relief = replace(cfg.relief, step_mm=round(max(1, int(cfg.relief.max_height_mm / levels / layer + 1e-6)) * layer, 6))
 
 
 def _set_size(cfg: Config, o: BuildOptions, scene_width_pt: float, sg: SizeSuggestion) -> str:
@@ -288,9 +306,9 @@ def _set_size(cfg: Config, o: BuildOptions, scene_width_pt: float, sg: SizeSugge
 
 def write_model(t: TactileModel, out: Path, name: str, cfg: Config, prefix: str = "") -> dict:
     """The plate's STL, at most ``output.max_triangles`` triangles where it can be done: a coarser
-    definition, then (``output.split_over_max``) two halves, ``NAME_1.stl`` and ``NAME_2.stl``.
+    definition, then (``output.split_over_max``) as many files as it takes, ``NAME_1.stl``, ``NAME_2.stl``...
     A plate larger than the printer's bed is written in pieces instead (pieces.py),
-    ``NAME_A1.stl``, ``NAME_A2.stl``..., each within ``output.max_triangles``; ``prefix`` goes
+    ``NAME_A1.stl``, ``NAME_A2.stl``..., each within ``output.max_triangles``, more than the bed asks if needed; ``prefix`` goes
     before the name cut under each piece (``L`` for the legend's)."""
     for old in out.glob(f"{name}_*.stl"):
         old.unlink()
@@ -301,26 +319,32 @@ def write_model(t: TactileModel, out: Path, name: str, cfg: Config, prefix: str 
     if not cfg.max_triangles or definition["triangles"] <= cfg.max_triangles or not cfg.split_over_max:
         return {**write_stl(solid, out / f"{name}.stl", printable=True), "definition": definition, "files": [f"{name}.stl"]}
     (out / f"{name}.stl").unlink(missing_ok=True)
-    halves = [write_stl(half, out / f"{name}_{i}.stl") for i, half in enumerate(split_in_two(solid), 1)]
-    return {"triangles": sum(h["triangles"] for h in halves), "open_edges": sum(h["open_edges"] for h in halves),
-            "genus": max(h["genus"] for h in halves), "volume_mm3": round(sum(h["volume_mm3"] for h in halves), 3),
-            "status": "; ".join(h["status"] for h in halves), "definition": definition,
-            "files": [f"{name}_{i}.stl" for i in range(1, len(halves) + 1)], "halves": halves,
-            "bounds_mm": [min(h["bounds_mm"][k] for h in halves) for k in range(3)] + [max(h["bounds_mm"][k] for h in halves) for k in range(3, 6)]}
+    cut = [write_stl(one, out / f"{name}_{i}.stl") for i, one in enumerate(split_within(solid, cfg.max_triangles), 1)]
+    return {"triangles": sum(h["triangles"] for h in cut), "open_edges": sum(h["open_edges"] for h in cut),
+            "genus": max(h["genus"] for h in cut), "volume_mm3": round(sum(h["volume_mm3"] for h in cut), 3),
+            "status": "; ".join(sorted({h["status"] for h in cut})), "definition": definition,
+            "files": [f"{name}_{i}.stl" for i in range(1, len(cut) + 1)], "split": cut,
+            "bounds_mm": [min(h["bounds_mm"][k] for h in cut) for k in range(3)] + [max(h["bounds_mm"][k] for h in cut) for k in range(3, 6)]}
 
 
 def _write_pieces(t: TactileModel, out: Path, name: str, cfg: Config, plan: pieces.Pieces, prefix: str) -> dict:
-    """The plate in pieces that fit the printer's bed, one STL each (``write_model``), with the
-    pockets of the keys cut into their underside."""
+    """The plate in pieces that fit the printer's bed, one STL each (``write_model``). Where a piece still has more than
+    ``output.max_triangles`` (``output.split_over_max``), the plate is cut in more pieces than the bed asks."""
     kept: dict = {}
-    pocket = pieces.pockets(plan, cfg) if plan.keys else None
 
     def largest(solid) -> int:  # the definition is chosen on the largest piece, as it will be written
-        kept["solids"] = pieces.cut(pieces.carve(solid, plan, cfg, pocket), plan)
+        kept["whole"], kept["solids"] = solid, pieces.cut(solid, plan)
         return max(s.num_tri() for s in kept["solids"])
 
     (out / f"{name}.stl").unlink(missing_ok=True)
     _, definition = solid_within(t, cfg.max_triangles, largest, len(plan.pieces))
+    asked = len(plan.pieces)
+    while cfg.split_over_max and cfg.max_triangles and definition["triangles"] > cfg.max_triangles:
+        more = pieces.one_more(plan)
+        if more is None:  # smaller pieces would be hard to put together
+            break
+        plan = pieces.plan_for(t, cfg, prefix, more)
+        definition["triangles"] = largest(kept["whole"])
     rows = []
     for piece, solid in zip(plan.pieces, kept["solids"]):
         if solid.is_empty():
@@ -332,7 +356,8 @@ def _write_pieces(t: TactileModel, out: Path, name: str, cfg: Config, plan: piec
             "genus": max(r["genus"] for r in rows), "volume_mm3": round(sum(r["volume_mm3"] for r in rows), 3),
             "status": "; ".join(sorted({r["status"] for r in rows})), "definition": definition,
             "files": [r["file"] for r in rows], "pieces": {**plan.as_dict(), "files": rows, "label": cfg.pieces.label,
-                                                           "move_mm": cfg.pieces.move_mm, "prefix": prefix},
+                                                           "move_mm": cfg.pieces.move_mm, "prefix": prefix,
+                                                           "bed_asks": asked, "max_triangles": cfg.max_triangles},
             "bounds_mm": [min(r["bounds_mm"][k] for r in rows) for k in range(3)]
             + [max(r["bounds_mm"][k] for r in rows) for k in range(3, 6)]}
 
@@ -347,11 +372,9 @@ def _write_model(t: TactileModel, out: Path, name: str, parts_dir: str, cfg: Con
     plan = stl.get("pieces")
     if not plan:
         return stl, write_parts(every, out / parts_dir, title)
-    # One folder of parts for each piece (parts/A1, parts/A2...), cut where the plate is cut, with the
-    # same pockets for the keys underneath (in the base).
-    p = pieces.plan_for(t, cfg, prefix)
-    pocket = pieces.pockets(p, cfg) if p.keys else None
-    cut = [pieces.cut(pieces.carve(part.solid, p, cfg, pocket), p) for part in every]
+    # One folder of parts for each piece (parts/A1, parts/A2...), cut where the plate is cut.
+    p = pieces.plan_for(t, cfg, prefix, (plan["columns"], plan["rows"]))
+    cut = [pieces.cut(part.solid, p) for part in every]
     rows = []
     for i, piece in enumerate(p.pieces):
         mine = [replace(part, solid=pieces.label(cut[k][i], piece, cfg, prefix) if part.kind == "base" else cut[k][i])
@@ -360,19 +383,6 @@ def _write_model(t: TactileModel, out: Path, name: str, parts_dir: str, cfg: Con
             rows += [{**r, "file": f"{piece.name}/{r['file']}", "piece": piece.name}
                      for r in write_parts(mine, out / parts_dir / piece.name, f"{title}, {piece.name}")]
     return stl, rows
-
-
-def write_keys(out: Path, cfg: Config, *stls: dict) -> dict | None:
-    """The keys that join the pieces of the plates written (``stls``, what write_model wrote):
-    one per pocket, lying flat in one STL (``chiavette.stl``, ``keys.stl`` in English); None,
-    and no file, when no plate is in pieces with keys."""
-    for old in KEY_FILES:
-        (out / old).unlink(missing_ok=True)
-    n = sum(len((s.get("pieces") or {}).get("keys") or []) for s in stls)
-    if not n:
-        return None
-    file = i18n.t("pipeline.keys_file")
-    return {**write_stl(pieces.keys_solid(n, cfg), out / file), "file": file, "count": n, **pieces.key_info(cfg)}
 
 
 def write_settings(cfg: Config, path: Path, pdf_name: str) -> None:
@@ -406,7 +416,7 @@ def rebuild_command(o: BuildOptions) -> str:
     if o.title is not None:
         cmd += ["--title", f'"{o.title}"']
     for p in o.geo:
-        cmd += ["--geo", f"{p.x_mm:g},{p.y_mm:g},{p.lat:.7f},{p.lon:.7f}"]
+        cmd += ["--geo", f"{p.x_mm:g},{p.y_mm:g}" + (f",{p.lat:.7f},{p.lon:.7f}" if p.known else "")]
     cmd += ["--settings", _arg(o.out / "settings_used.toml"), "--settings", "settings.toml", "-o", _arg(o.out)]
     return " ".join(cmd)
 
@@ -470,7 +480,11 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
     # 2. Scene: every paint operation of the page (or crop) as a clipped polygon. A fixed
     #    plate (--plate) first sets the window that fills it.
     map_scale_source = set_map_scale(cfg, o.map_scale, o.pdf, o.page)
-    centre = map_centre(o, cfg) if wants_auto_point(o, cfg) else None  # position.auto: a point at the middle
+    o = located(o, cfg)
+    auto = wants_auto_point(o, cfg)  # position.auto: a point at the middle
+    centre = map_centre(o, cfg) if auto and cfg.map_scale else None
+    if auto and not centre:
+        cfg.position = replace(cfg.position, qr=False, coordinates=False)
     coded = not (centre and o.plate_mm) or auto_code_fits(o, cfg, centre)
     if not coded:
         cfg.position = replace(cfg.position, qr=False)
@@ -500,23 +514,24 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
 
     # 5. Tactile model and legend at print scale; one body and one part per layer each.
     title = plate_title(o, cfg, cfg.map_scale * scene.width_pt * PT_TO_MM / cfg.width_mm)
-    if centre:
+    if auto:
         o = replace(o, geo=(auto_point(o, cfg, scene, title, centre),))
-    if len(o.geo) > MAX_POINTS:
-        raise ValueError(f"at most {MAX_POINTS} position points (--geo)")
     relief = None
     if cfg.relief.enabled and cfg.relief.context_mm:  # read the contours on a larger area, then cut to the window
         whole = build_map(load_scene(o.pdf, o.page, cfg.relief.context_mm, cfg.smoothing.curve_step_mm), cfg)
         relief = clip_relief(find_relief(whole, cfg), m.scene.area)
     elif cfg.relief.enabled:
         relief = find_relief(m, cfg)
+    if relief is not None:
+        fit_height(relief, cfg)
     step("model")
     t = build_layers(m, cfg, o.region_mm, title, o.geo, relief)
     stl, parts = _write_model(t, o.out, "model", "parts", cfg)
     step("legend")
-    legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures, you=bool(t.positions))  # as the textures came out on the map
+    legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures, you=bool(t.positions), code=bool(t.qr))  # as the textures came out on the map
     legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg, prefix="L")
-    keys = write_keys(o.out, cfg, stl, legend_stl)  # chiavette.stl: the keys of both, if in pieces
+    for old in OLD_FILES:
+        (o.out / old).unlink(missing_ok=True)
 
     # 6. Can it be read by touch?
     step("check")
@@ -528,8 +543,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
     source = i18n.t("pipeline.source", pdf=o.pdf.name, page=o.page + 1) + (
         f", {describe_window(o.crop_mm)}" if o.crop_mm else "")
     cut = stl.get("pieces")  # the plate in pieces that fit the printer's bed (pieces.py), or None
-    reader, notes = describe(t, cfg, check.summary, source, output_files(stl, keys["count"] if keys else 0), m.items, size_lines,
-                             check_points(list(o.geo), cfg.map_scale), relief, cut, legend_stl.get("pieces"))
+    reader, notes = describe(t, cfg, check.summary, source, output_files(stl), m.items, size_lines, relief, cut, legend_stl.get("pieces"))
     write_description(reader, o.out / "description.txt")  # for whoever reads the plate
     write_description(notes, o.out / "build_notes.txt")  # for whoever makes and prints it
     for old in o.out.glob("*.png"):  # the crop picture's name depends on the language
@@ -590,7 +604,6 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
         "textures": {cls: asdict(use) for cls, use in sorted(t.textures.items())},
         "stl": stl,
         "pieces": cut,
-        "keys": keys,
         "crop_image": crop_file,
         "parts": parts,
         "legend_stl": legend_stl,
@@ -604,8 +617,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
         "outlines": m.outlines,
         "unknown_share": round(unknown, 4),
         "readable": unknown <= cfg.recognition.max_unknown_share,
-        "warnings": input_warnings(validation, cfg, [*_stl_files(stl), *_stl_files(legend_stl), *([keys] if keys else []),
-                                                     *parts, *legend_parts],
+        "warnings": input_warnings(validation, cfg, [*_stl_files(stl), *_stl_files(legend_stl), *parts, *legend_parts],
                                    inventory, unknown),
         "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note, "maker": cfg.maker_used,
                         "maker_rules": sum(1 for r in cfg.rules_in_use if r.maker)},
@@ -647,7 +659,6 @@ def build_legend_sample(o: LegendOptions) -> dict:
     classes, sources = classes_in_map(classify(scene, cfg), cfg)
     legend = build_legend(classes, cfg, o.title)
     stl, parts = _write_model(legend, o.out, "legend", "parts", cfg)
-    keys = write_keys(o.out, cfg, stl)
     (o.out / "legend.txt").write_text(
         legend_text(classes, cfg, legend, sources) + "\n" + i18n.t("legend_sample.made_from", pdf=o.pdf.name) + "\n"
         + i18n.t("legend_sample.files") + "\n",
@@ -655,7 +666,7 @@ def build_legend_sample(o: LegendOptions) -> dict:
     )
     relief_image(legend, class_colours(cfg, "forest")).save(o.out / "legend_preview.png")
     report = {"pdf": str(o.pdf), "classes": classes, "sources": {k: sorted(v) for k, v in sources.items()},
-              "legend_stl": stl, "parts": parts, "keys": keys,
+              "legend_stl": stl, "parts": parts,
               "size_mm": [round(legend.width_mm, 1), round(legend.height_mm, 1)]}
     write_json(report, o.out / "legend_report.json")
     return report

@@ -121,16 +121,16 @@ def test_a_map_without_a_scale_asks_for_it_where_it_can_be_typed(page):
 
 
 @pytest.mark.slow
-def test_changing_the_place_moves_the_mark_and_emptying_it_takes_it_away(page):
+def test_changing_the_place_moves_the_cone_and_emptying_it_puts_it_back_in_the_middle(page):
     fresh, _ = page
     p = fresh()
-    p.evaluate("() => { geo = [{ x: 10, y: 10, text: '44.5, 11.3' }]; geoRows(); }")  # a point put by hand
+    p.evaluate("() => { setPoint('chosen'); movePoint({ x: 100, y: 210, text: '44.5, 11.3' }); }")  # a point put by hand
     _type(p, MAP, "44.53661, 11.34964")
     _type(p, MAP, "44.53571, 11.35090")
-    marks = p.evaluate("() => geo.map(g => [g.text, !!g.me])")
-    assert marks == [["44.53571, 11.35090", True], ["44.5, 11.3", False]]
+    assert p.evaluate("() => [geo.text, geo.me]") == ["44.53571, 11.35090", True]  # one cone a plate (14 December 2026)
+    assert len(p.evaluate("() => buildOptions()")["geo"]) == 1
     _type(p, MAP, "")
-    assert p.evaluate("() => geo.map(g => g.text)") == ["44.5, 11.3"]
+    assert p.evaluate("() => [geo, pointWhere()]") == [None, "middle"]
 
 
 @pytest.mark.slow

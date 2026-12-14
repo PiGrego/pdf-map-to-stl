@@ -14,12 +14,15 @@ values for one build:
 | a settings file | `--settings my_settings.toml` | your own set of changes; only the values you want to change |
 | one value | `--set class.canopy.enabled=true` | trying one change |
 | the tuner | `tuner.html` → `settings.toml` | heights, switches, textures and shapes, with a 3D view |
-| the app | "Tutte le regolazioni" (All settings) | any setting below, for one map and one plate, with its starting value and what it does |
+| the app | "Tutte le regolazioni" (All settings) | any setting below, for one map and one plate, with its starting value and what it does: the most used ones ("Base") or all of them ("Avanzate") |
 
 In the app, the window **All settings** (`allsettings.py`) is made from this file: a setting added
-to `config/default.toml` shows up in it by itself. What it does is said in
-`src/pdf_map_to_stl/locales/settings/it.toml` and `en.toml`, one short text per key, the same for
-every class and every texture (a test checks every setting has one in each language). Its changes
+to `config/default.toml` shows up in it by itself. Beside each one only a short title is always on the
+page; what it does is said with the pointer or the focus on it, as in a slicer (14 December 2026). Both are in
+`src/pdf_map_to_stl/locales/settings/it.toml` and `en.toml`, a title and a text per key, the same for
+every class and every texture (a test checks every setting has them in each language). "Base" / "Avanzate"
+at the top shows the most used settings or all of them (`allsettings.BASIC`, `app.settings_level`); a
+setting with a few fixed values shows them all by name, and one that can be `"auto"` says so. Its changes
 are saved with the map, key by key with those of page 2 ("Adjust"). Not there: the `[[symbol]]`
 rules and `recognition.known` (page 2, "Symbols"). Settings chosen on page 1 at every build (the
 language, the writing, the details, the slopes, the printer's bed, the name, the scale, the width)
@@ -45,6 +48,12 @@ they were applied. Build the same model again with `--settings settings_used.tom
 **`build_notes.txt`** has an *Automatic changes* section: what the tool changed on this
 map (how many passages it widened, which symbols it merged…) and the setting behind each.
 `description.txt` is for whoever reads the plate and names no settings.
+
+**Measures that follow from another** are not settings ("riduciamo il numero di opzioni a quelle che servono e
+parametrizziamo le altre", 14 December 2026): the neck and the corners of a tab from its length, the frame and
+the corners of the QR code from its height, the tip of the cone from its foot. A settings file of before that
+date still works: the settings that are gone are left out (`config.RETIRED`); `--set` of one is an error that
+names what to use.
 
 A misspelt setting or an unknown class is an error that names the known values; it is
 never silently ignored. `--no-textures` is a shortcut for `--set features.textures=false`.
@@ -130,23 +139,10 @@ on the map.
 | `margin_mm` | `5` | kept free on each side of the bed: a piece is at most the bed minus twice this |
 | `move_mm` | `15` | how far a cut may move off Braille, letters or a symbol of the margins |
 | `label` | `true` | each piece's name cut into its underside, mirrored so it reads when the piece is turned over, in the middle of the piece (left out on a piece too small for it) |
-| `label_mm` | `8` | height of those letters |
-| `label_depth_mm` | `0.36` | how deep they are cut (a whole number of layers, `[print]`) |
-| `joint` | `"dovetail"` | how the pieces hold together (below): `"dovetail"`, tabs like swallows' tails that go into holes of the next piece; `"puzzle"`, the same with round heads; `"keys"`, butterfly keys printed apart (until 14 December 2026); `"none"`, the pieces are only put side by side |
+| `joint` | `"dovetail"` | how the pieces hold together (below): `"dovetail"`, tabs like swallows' tails that go into holes of the next piece; `"puzzle"`, the same with round heads; `"none"`, the pieces are only put side by side |
 | `joints_per_cut` | `3` | tabs along each edge two pieces share, each in its own share of the edge, as near its middle as it can be |
-| `joint_mm` | `6` | how far a tab goes into the next piece |
-| `joint_width_mm` | `9` | its width at the head, before its corners are rounded (7.8 once they are) |
-| `joint_neck_mm` | `4` | its width at the cut (5.2 once rounded): narrower than the head, so it holds |
-| `joint_round_mm` | `1.2` | every corner of a tab and of its hole, at the head and at the neck, is rounded with this radius: "falla smussata in modo che non abbia spigoli" |
-| `joint_gap_mm` | `0.1` | the hole is this much larger than the tab on every side. Tight, as the keys Gregorio printed ("0.1 va bene, la chiavetta forza un pochino"); guides say 0.2 to 0.3. Raise it if the pieces do not go together, lower it if they are loose |
-| `joint_edge_mm` | `12` | no tab's middle nearer than this to the corner of a piece |
-| `keys_per_cut` | `2` | `joint = "keys"`: keys along each edge two pieces share, each in its own share of the edge, as near its middle as it can be |
-| `key_mm` | `16` | a key's length across the cut, half in each piece |
-| `key_width_mm` | `10` | its width at the two ends |
-| `key_waist_mm` | `6` | its width in the middle, on the cut: narrower, so it holds the pieces together (sides at about 14 degrees, as woodworkers' bow ties) |
-| `key_depth_mm` | `0.6` | how deep the pockets are cut from below (whole layers). No pocket where less than 0.4 mm of plate would be left over it (`model3d.MIN_FLOOR_MM`): under the water, cut 0.6 mm from the top of the 1.8 mm base, 0.6 are left |
-| `key_gap_mm` | `0.1` | the key is this much smaller than its pocket on every side, and this much thinner (rounded down to whole layers: 0.48 mm). Printed and tried on 7 December 2026: "0.1 va bene, la chiavetta forza un pochino" (a slightly forced fit). Raise it (0.15, 0.2) if the keys do not go in on another printer, lower it if they are loose |
-| `key_edge_mm` | `15` | no key's middle nearer than this to the corner of a piece |
+| `joint_mm` | `6` | how far a tab goes into the next piece, at least 3. The rest follows: its head is 1.5 times as wide (9 mm, 7.8 once its corners are rounded), its neck on the cut 2/3 (4, then 5.2), every corner rounded with 1/5 of it (1.2: "falla smussata in modo che non abbia spigoli"), and no tab's middle is nearer than twice as much (12) to the corner of a piece |
+| `joint_gap_mm` | `0.1` | the hole is this much larger than the tab on every side. Tight, as the fit Gregorio tried on 7 December 2026 ("0.1 va bene, la chiavetta forza un pochino"); guides say 0.2 to 0.3. Raise it if the pieces do not go together, lower it if they are loose |
 
 **Tabs** ("chiavette troppo larghe, troppo sottili, al posto delle chiavette effetto puzzle con code
 di rondine o simile", 14 December 2026). Along each edge two pieces share, `joints_per_cut` tabs of the
@@ -159,21 +155,11 @@ keeps at least 1 mm of it free. To put the pieces together, lay the bottom right
 the others from above, going left and up. `build_notes.txt` (PIECES) says it, and the pictures show the
 tabs. Sources: docs/FONTI.md.
 
-**Keys** (`joint = "keys"`; "il top sarebbe una feature negativa tra pezzi, e poi stampo la "chiavetta" che li
-collega"; "basterebbe un incavo di 0.6", Gregorio, 7 December 2026). Across each cut,
-`keys_per_cut` pockets shaped like a bow tie (a butterfly key, two dovetails joined at the
-narrow end) are cut into the underside of the plate, half in each piece, so the top stays as
-it is for the reader. A pocket is never under the Braille, the letters or a symbol of the
-margins (as the cuts), never on a piece's name, never within `key_edge_mm` of a piece's corner,
-and never where too little plate would be left over it; where a key cannot go, it is tried
-further along its share of the edge, and `build_notes.txt` says which edges have fewer keys.
-The keys are printed apart, all in one file (`chiavette.stl`, `keys.stl` in English), lying
-flat, one per pocket; `build_notes.txt` (PIECES) says how many and where each pocket is, and
-the pictures show them as small bow ties on the cuts. To put the pieces together, lay them
-face down, press a key into each pocket, then turn the plate over. The pocket's ceiling is
-printed as a bridge of at most 10 mm, which an FDM printer prints without supports. The
-parts in `parts/A1/`… have the same pockets, in the base. `description.txt` does not mention
-them. Sources: docs/FONTI.md.
+Until 14 December 2026 the pieces could also be held by butterfly keys printed apart, in pockets under the
+plate ("facciamo solo dovetail o puzzle o none").
+
+A plate that fits the bed but has more than `output.max_triangles` triangles (wide slopes) comes out in as many
+files as it takes: `output.split_over_max`.
 
 ### `[info]`: the box of the information
 
@@ -201,13 +187,12 @@ long name goes on across the whole plate once it is under the code; nothing is n
 | `layout` | `"auto"` | `"auto"`: a box on plates at least `box_from_mm` wide, strips on narrower ones (on a 170 mm plate a 14 cm box would leave a sliver of map); `"box"`: always a box where one fits; `"strip"`: always strips, as before |
 | `box_from_mm` | `250` | `"auto"`: a box from this plate width up |
 | `corner` | `"top_left"` | the corner tried first; if a position point (with its pin and the room kept round it) is under the box there, the next free one of `top_left`, `top_right`, `bottom_left`, `bottom_right`; none free: strips |
-| `box_width_mm` | `0` | 0: of the widths from 60 mm up to half the plate's, every 5 mm, the box with the same scale bar as the strips would have, the title on at most `box_title_lines` lines and, among those, the least area; or this width |
-| `box_title_lines` | `2` | the title on at most this many lines in the box (where no width allows it, on as few as fit) |
+| `box_width_mm` | `0` | 0: of the widths from 60 mm up to half the plate's, every 5 mm, the box with the same scale bar as the strips would have, the title on at most two lines and, among those, the least area; or this width |
 
 A box is never more than half the map high: where it would be, strips. With the north as a line
 (`features.north_style = "line"`) always strips: the line runs along the whole north edge. A fixed
 plate (`--plate`, "Fixed size" on page 1) with a box shows the map on all of it. The cuts between
-pieces and their keys keep off the whole box, so it stays in one piece. `description.txt` says
+pieces and their tabs keep off the whole box, so it stays in one piece. `description.txt` says
 where the box is and what is in it, and where each thing is in it; `build_notes.txt` gives its
 size. On a 340 x 340 mm plate at 1:1000 with a position point the box is 140 x 77 mm: the strips
 took 340 x 77.
@@ -216,45 +201,37 @@ The map scale comes from `--map-scale`, else `output.map_scale`, else the page i
 ("Scala 1: 5000", "1:4 000"; `output.read_map_scale`). It sets the tactile scale in the
 title and lets the suggestion use round scales.
 
-### `[position]`: position points
+### `[position]`: the position point
 
-Position points (`--geo X,Y,LAT,LON`, one or two) say where the map is on Earth: tall
-pins on the map, a QR code that opens point 1 in a map app, and the coordinates in
-`description.txt` (on the plate too with `coordinates`), for the reader's navigation app.
+**One point on a plate** ("userei solo una coordinata/cono/QR nella mappa ... o quello di default al centro o uno a
+scelta nella mappa", 14 December 2026; up to two before): a tall cone on the map, a QR code that opens its place
+in a map app, and its coordinates in `description.txt` (on the plate too with `coordinates`). It is in the middle
+of the plate by itself, or where you choose: "Cono" on page 1 ("Al centro", "Dove scelgo io": a click on the map,
+"Senza cono"), or `--geo`. `--geo X,Y,LAT,LON` gives its place on the page and its coordinates; `--geo X,Y` only
+its place, and its coordinates are worked out from those of the middle of the map (below). Where they cannot be
+known, the cone is there alone, with no QR code: the place the plate is read from.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `auto` | `"middle"` | a build with no position point puts one by itself: the cone and its QR code at the middle of the plate, moved off a cut between two pieces. Its coordinates are worked out from the coordinate of the middle of the map (at the end of its file name, `app.centre_from_name`, or typed in the app), the map's scale and `north_deg`; a map that does not say where it is gets none. `"none"`: only the points asked for ("Cono al centro della tavoletta" on page 1 of the app) |
+| `auto` | `"middle"` | with no point asked for, the cone is at the middle of the plate, moved off a cut between two pieces. Its coordinates are worked out from the coordinate of the middle of the map (at the end of its file name, `app.centre_from_name`, or typed in the app), the map's scale and `north_deg`; a map that does not say where it is gets the cone alone. `"none"`: no cone unless asked for ("Senza cono" on page 1 of the app) |
 | `auto_map_share` | `0.5` | on a small plate of fixed size the cone put by itself has no QR code where the code would leave the map less than this part of the plate's height, and more without it (`build_notes.txt` says so); `0`: always with the code. A point you put always has it |
-| `pin_shape` | `"cone"` | point 1, the point of the coordinates and of the QR code ("il cono non è un sei qui", 6 December 2026): a `"cone"`, or a `"pin"` with straight sides ([why](FONTI.md)) |
-| `pin_mm` | `6.0` | its diameter at the foot |
-| `pin_top_mm` | `1.5` | the flat top of the cone: no sharp tip |
-| `pin_tip_mm` | `2.0` | the cone ends in a round tip this wide (blind readers: "sarebbe meglio più smussato"); `0` = a flat top `pin_top_mm` across |
+| `pin_shape` | `"cone"` | the point of the coordinates and of the QR code ("il cono non è un sei qui", 6 December 2026): a `"cone"`, or a `"pin"` with straight sides ([why](FONTI.md)) |
+| `pin_mm` | `6.0` | its diameter at the foot. The cone ends in a round tip a third as wide (2 mm; blind readers: "sarebbe meglio più smussato"), and no texture or raised border is nearer to it than half of this (3 mm) |
 | `pin_height_mm` | `3.6` | above the plate: the most prominent thing on the plate, 2.4 mm above the buildings (5 December 2026) |
-| `clear_mm` | `3.0` | no texture or raised border this near to it |
-| `second_pin_mm`, `second_pin_height_mm` | `3.0`, `2.4` | point 2: two pins side by side, of this diameter and height |
-| `coordinates` | `false` | `true`: the points' coordinates on the plate too, in Braille (in raised letters on a plate without it). Off since 14 December 2026: they were twenty signs to read for a place the QR code of point 1 opens already; `description.txt` has them always, to listen to or to copy, and the scale bar takes their place beside the code |
+| `coordinates` | `false` | `true`: the point's coordinates on the plate too, in Braille (in raised letters on a plate without it). Off since 14 December 2026: they were twenty signs to read for a place the QR code opens already; `description.txt` has them always, to listen to or to copy, and the scale bar takes their place beside the code |
 | `decimals` | `5` | decimals of the degrees; 5 is about 1 m |
-| `qr` | `true` | a QR code of point 1, in a raised frame (where: `qr_place`): a phone camera opens the place in a map app |
+| `qr` | `true` | a QR code of the point, in a raised frame (where: `qr_place`): a phone camera opens the place in a map app |
 | `qr_link` | `"https://maps.google.com/?q={lat},{lon}"` | what the code holds; `{lat}` and `{lon}` are the point's decimal degrees |
 | `qr_module_mm` | `0.7` | side of one square of the code (33 × 33 squares: about 26 mm with its border) |
-| `qr_quiet_modules` | `2` | flat border around the code, in squares; phone cameras need some |
-| `qr_height_mm` | `0.6` | how high the dark squares stand; print the `qr` part dark and the plate light |
-| `qr_frame_mm`, `qr_frame_height_mm` | `1.0`, `1.2` | the raised frame around the code, to find it by touch; print it in the plate's light colour |
-| `qr_corner_height_mm` | `1.2` | how high the code's three corner squares stand: twice the others, as high as the frame, so that the finger tells it is a QR code ("si riconosce già se i tre quadrati di riconoscimento sono più in rilievo", 14 December 2026; 0.96 before); `= qr_height_mm`: as the rest |
+| `qr_height_mm` | `0.6` | how high the dark squares stand; print the `qr` part dark and the plate light. The code's three corner squares and its frame (1 mm wide, to find it by touch) stand twice as high (1.2), so that the finger tells it is a QR code ("si riconosce già se i tre quadrati di riconoscimento sono più in rilievo", 14 December 2026) |
 | `qr_place` | `"auto"` | where the code is: `"beside_north"` (left of the north symbol), `"under_north"`, `"bottom"` (right), or `"auto"`: the one of the three with which the margins (or the box) take least of the plate, where no word of the title is cut; a shorter scale bar, or one without its distance in letters, counts as a few mm of plate lost ("metti il QR accanto al nord, o comunque cerchiamo di non sprecare spazi vuoti", 14 December 2026; at the bottom before) |
-| `qr_label` | `false` | `true`: "qr" in Braille beside the code, which is then at the bottom (until 14 December 2026); its higher corners are enough to know it by |
-| `qr_letters` | `true` | with `qr_label`: "QR" in raised letters too, under its Braille |
-
 | `blank_share` | `0.5` | "Where I am" in the app: where this much of the plate would be blank paper (around the map, the title, a table) the person is off the map, and nothing is built; `1` = never, for maps of open, white forest |
 | `north_deg` | `2.0` | "Where I am" in the app: how many degrees east of true north the map's north points. Orienteering maps point to magnetic north as it was when they were drawn; 2 was measured on the sample map. At 500 m from the map's centre an error of 2 degrees is 17 m |
-| `coordinates_full_width` | `true` | with `coordinates`: where the coordinates need fewer Braille lines across the whole bottom margin than beside the QR code, the code moves below them, and the margin grows; `false` = always beside |
 
-Each point starts its own Braille line with its number. A point whose coordinates do not
-fit on one line has the latitude on its first line and the longitude on the next,
-indented under the latitude (on a 170 mm plate with the QR code, every point does).
+Coordinates that do not fit on one Braille line have the latitude on the first and the longitude on the next. Where
+they need fewer lines across the whole margin than beside the QR code, the code moves below them.
 
-The bottom margin grows to hold the code; with `--plate` the plate keeps its size and
+The margin grows to hold the code; with `--plate` the plate keeps its size and
 the map gets less height.
 
 ### `[app]`: the program in the browser
@@ -276,6 +253,7 @@ Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on th
 | `first_symbols` | `8` | symbols to recognise shown at once in page 2; the others are in a closed list |
 | `keep_builds` | `5` | builds kept in `work_dir` for each map; older ones are deleted |
 | `validate` | `true` | compare each build with the PDF; a few seconds more, and it warns about unusual maps |
+| `settings_level` | `"basic"` | "All settings" opens with the most used settings (`"basic"`) or with all of them (`"advanced"`), until one is chosen at its top; the choice is remembered for the whole app |
 | `open_folder` | `true` | after Export, open the folder in the file explorer |
 | `centre_from_name` | `true` | a coordinate at the end of the PDF's name, as a web map copies it (`Navile 1-5000 44.53571, 11.34964.pdf`), fills in "Middle of the map" when the map has no remembered one: the coordinate that comes with the map travels in its name. The list of maps, the plate's title and the saved folder leave it out. `false` = the field starts empty |
 | `interface_language` | `""` | the language of the app's pages (the area page, "Adjust", "All settings") and of its messages, until one is chosen with "Interface language" at the top of a page: `"it"`, `"en"`, or `""` for the language the app starts in (`--lang`, else `output.language`). The choice made on a page is remembered for the whole app and every open page follows it. It never changes the plate's language ("Language of the model" on page 1, `output.language`: Braille, legend, description). The lines that say how far a build has gone are in the interface's language too; what a build itself writes (its errors, `build_notes.txt`) is in the plate's |
@@ -294,17 +272,12 @@ change with its setting, the tactile check and the files.
 
 The overview splits the map into thirds across and down (nine parts: "at the top
 left", "in the centre"…) and says, for each item of the legend, which parts hold most
-of it. Three parts in a row or a column are said as one band ("along the top").
+of it (the rules: `describe.where_on_map`). Three parts in a row or a column are said as one band ("along the top").
 
 | Setting | Default | What it does |
 |---|---|---|
 | `style` | `"full"` | `"short"` (the simple plate): only how to hold the plate and what each thing feels like, compared with the others instead of measured, in about ten lines |
-| `overview` | `true` | write the overview; `false` = leave it out |
-| `overview_near` | `0.5` | name every part that holds at least this share of what the largest part holds (so parts holding about the same are named together) |
-| `overview_cover` | `0.6` | ...and more parts, largest first, until they together hold this share of the item |
-| `overview_max_places` | `3` | an item that needs more parts than this is "all over the map" |
-| `overview_only` | `0.9` | parts that hold this share of an item or more are "almost only" where it is (otherwise "mostly") |
-| `overview_spread` | `2.0` | an item that no part holds more than this many times its even share of (1/9) is "all over the map" too |
+| `overview` | `true` | write the overview ("SGUARDO D'INSIEME" in `description.txt`: where each thing of the legend mostly is); `false` = leave it out. The plate is the same |
 
 ### `[relief]`: slopes, as terraces or a smooth surface (experimental, off by default)
 
@@ -345,17 +318,15 @@ more triangles, but only where the ground bends (`accuracy_mm`).
 | Setting | Default | What it does |
 |---|---|---|
 | `enabled` | `false` | slopes |
-| `shape` | `"smooth"` | `"smooth"`: a surface through the contour lines (the Giardini plates the readers liked, 5-6 December 2026); `"steps"`: flat terraces, one step at every contour line (the default until then) |
-| `step_mm` | `4.8` | height of one contour step on the model (`0.4` until 6 December 2026). A map with many contour lines makes a tall plate: 12 lines x 4.8 = 57.6 mm. The app's page asks for it ("Height between one contour line and the next") once slopes are ticked |
-| `max_levels` | `12` | at most this many steps |
+| `shape` | objects: `dot`, `ring`, `cross`, `pentagon` (a filled pentagon, its corners rounded: boulders, "un poligono, intuitivo ed evocativo"), `square` or `triangle` draws every instance as that standard symbol of `size_mm`; `as_drawn` keeps the shape on the map. The page "Adjust" offers them all for a tree, a fountain, a statue, by name: a dot with `profile = "dome"` is a "punto stondato (cupola)", with `"flat"` a "punto piatto (cilindro)"; a line (a wall, a hedge) is smooth or a row of small domes |
+| `step_mm` | `4.8` | height of one contour step on the model (`0.4` until 6 December 2026). The app's page asks for it ("Height between one contour line and the next") once slopes are ticked |
+| `max_height_mm` | `60` | the slopes are at most this high in all: where the map has more contour lines than fit (12 at 4.8 mm), every step is lower, so the whole hill is there, and `build_notes.txt` says it. Until 14 December 2026 `max_levels = 12`, a limit from when a step was 0.4 mm: the hill above the twelfth line was cut flat |
 | `classes` | `["contour"]` | classes whose lines are contours |
 | `min_width_mm` | `0.2` | thinner lines (dashed form lines) are left out (mm on the page) |
 | `close_gaps_mm` | `10` | contour lines interrupted by paths or buildings are joined across gaps up to this (mm on the page) |
-| `low` | `"water"` | how low ground is found: the bands with water |
 | `round_mm` | `4.0` | smooth: the bend where the surface crosses a contour line is rounded over about this (mm on the model; `0` = not rounded) |
 | `bank_mm` | `6.0` | smooth: beside water the ground starts at the water's height and reaches its own over this distance, in a curve. `0` = at once: where a contour line runs along a canal it is a cliff, and came out as the teeth of a saw (14 December 2026) |
-| `accuracy_mm` | `0.015` | smooth: how far the model may be from the surface: its triangles are halved, where the ground bends and only there, until it is this near (smaller = smoother, larger file) |
-| `mesh_mm` | `0.3` | smooth: ...but no triangle side is made shorter than about this |
+| `accuracy_mm` | `0.015` | smooth: how far the model may be from the surface: its triangles are halved, where the ground bends and only there, until it is this near (smaller = smoother, larger file). No side is made shorter than about 20 times this |
 | `context_mm` | `[]` | where the contour lines are read to tell up from down: a rectangle `[x0, y0, x1, y1]` or a polygon in mm on the page, like `--crop`; `[]` = the plate's window |
 
 ### `[features]`: what the model contains
@@ -363,7 +334,7 @@ more triangles, but only where the ground bends (`accuracy_mm`).
 | Setting | Default | What it does |
 |---|---|---|
 | `textures` | `true` | raised patterns on areas; `false` = every area smooth |
-| `standard_symbols` | `true` | trees, boulders and man-made objects drawn as standard tactile symbols (dot, ring, cross); `false` = as drawn on the map |
+| `standard_symbols` | `true` | trees, boulders, fountains and man-made objects drawn as standard tactile symbols (`class.NAME.shape`); `false` = as drawn on the map |
 | `north_symbol` | `true` | raised north symbols at the top-right and bottom-left corners |
 | `second_north_symbol` | `true` | `false` = only the one at the top right |
 | `north_style` | `"rose"` | how north is marked: `"rose"` (a compass rose: a star with a Braille n beside its north point, as blind readers asked; a cross with an arrowhead until 6 December 2026), `"symbol"` (two dots, a ring and a stem: the guidebook's), `"line"` (a raised line along the north edge) or `"arrow"` (with a Braille n) ([why](FONTI.md)) |
@@ -374,6 +345,7 @@ more triangles, but only where the ground bends (`accuracy_mm`).
 | `legend_frames` | `true` | a raised frame around flat samples (paved) on the legend, so they can be found |
 | `legend_frame_mm` | `1.2` | how high that frame stands: twice the ridges of the portici, not to be taken for them ("riquadro alto come il portico si può confondere, bordo più alto", 14 December 2026; 0.6 before) |
 | `window_edge` | `true` | polygon windows: a raised line just outside the polygon, so the edge of the map can be felt (outside it the plate is flat, like paved ground) |
+| `legend_column_line` | `true` | a low line between two columns of the legend |
 | `map_edge` | `"margins"` | a raised line (`output.window_edge_mm` wide, `window_edge_height_mm` high) in the margin, where the map meets the margins with the title and the QR code, so that a margin is not taken for a street; `"none"` |
 
 ### `[scale_bar]`: the scale bar
@@ -392,12 +364,9 @@ coordinates; else under the title, in a taller top margin. It needs the map's sc
 | Setting | Default | What it does |
 |---|---|---|
 | `max_length_mm` | `80` | the longest round distance up to this long |
-| `min_length_mm` | `10` | no bar if not even this much fits beside the north symbol |
 | `height_mm` | `1.0` | how high the bar and its ticks stand above the plate |
-| `width_mm` | `1.5` | width of the bar and of the ticks |
-| `tick_mm` | `5.0` | length of the long ticks (the ends, and the middle); the short ones are 3/5 as long |
+| `width_mm` | `1.5` | width of the bar and of the ticks; the long ticks (the ends, and the middle) are 10/3 as long (5 mm), the short ones 3/5 of those. No bar under 10 mm, and no ticks nearer than 6 mm |
 | `parts` | `4` | the bar is this many equal parts of a round distance (1, 2, 2.5 or 5 times 1, 10, 100 m): long ticks at the ends and in the middle, short ones between; `0` = the longest round distance with a tick every 1/5 or 1/4 of it |
-| `min_tick_spacing_mm` | `6.0` | ticks between the ends only if they are at least this far apart |
 
 ### `[class.NAME]`: each tactile class
 
@@ -406,12 +375,12 @@ coordinates; else under the title, in a taller top margin. It needs the map's sc
 | `enabled` | `false` = not on the model. A ground class that is off gives its area to `merge_into` (without one, what is painted under it on the map shows instead); an object class that is off is left out |
 | `merge_into` | the ground class that takes the area of this class when it is off |
 | `domes_mm` | ground: domes like trees on it, one every this many mm in rows shifted by half (the forest: `6`, on the meadow's dots); `0` = none. `dome_size_mm` (2.5) and `dome_height_mm` (1.2) are their width and height |
-| `choices` | the textures offered for it in the menu of the Adjust page, a short list ("una selezione delle più interessanti"); `[]` = the whole library |
+| `choices` | ground: the textures recommended for it, at the top of its menu on the page "Adjust" ("una selezione delle più interessanti"); all the others of the library are under them ("permetterei di selezionare tutte le possibili texture", 14 December 2026) |
 | `pitch_mm` | `feel = "beads"` (hedges): one dome `size_mm` across every this many mm along the line, so that they touch |
 | `notches`, `notch_mm` | `feel = "basin"` (fountains): notches cut across the rim, evenly round it, each `notch_mm` wide and 3 layers deep; `0` = a smooth rim |
 | `border_mm` | a raised border along the inside of the edge of a textured area, this wide; `0` = none. It stands at half the height of the texture (`generalize.border_height`), so it marks the edge without feeling like a wall, and is in the texture's STL part; the pattern keeps `generalize.border_gap_mm` clear of it, and the legend sample and the description have it too. A piece too narrow for border and pattern is smooth |
 | `edge_mm` | ground: its top edge rounded with this radius, all the way down where it is as large as the area is high, and the sides of its pattern go down to the plate; `0` = as the others (`print.edge_layers`). `0.6` on the thickets: soft, like a bush |
-| `group` | the heading of the class in the app and the tuner: `"ground"`, `"objects"` or `"lines"` (contours and paths); empty = by role |
+| `group` | the heading of the class in the app and the tuner: `"ground"`, `"objects"` or `"lines"` (walls, hedges, stairs, contours and paths); empty = by role. An object that is not a line can have any `shape` |
 | `legend_as` | in the tactile legend this class is that other class's entry: the forest is shown by the tree (its domes), "albero e bosco alla fine sono la stessa cosa" (6 December 2026). `""` = an entry of its own |
 | `same_as` | "Join to…" in the app: this class is shown as that other class, with its height, texture, STL part and legend entry; for example `class.barrier.same_as = "forbidden"` makes walls part of the forbidden areas. What joins a ground class is taken out of the ground below it. Empty = a layer of its own |
 | `feel` | objects: how the class is made and told in the legend and the description: `"steps"` = a few short low ridges side by side, "Righe basse" (stairs); `"basin"` = a ring `size_mm` across with a rim `min_width_mm` wide around a hollow of the class of the rings it shows (fountains, `recognition.fill_rings_symbol`), "Anello a tacche con il centro incavato"; `"beads"` = a row of small domes `size_mm` across, one every `pitch_mm` along the line, so that they touch (hedges), "Fila di cupolette"; empty = by its shape |
@@ -419,8 +388,8 @@ coordinates; else under the title, in a taller top margin. It needs the map's sc
 | `height_mm` | top above the base plate, including the texture on it (see `output.heights_include_texture`); negative = recessed into it, and the texture stands on its floor |
 | `texture` | a name from the texture library, `"none"`, or an inline table |
 | `shape` | objects: `dot`, `ring`, `cross` or `pentagon` (a filled pentagon, its corners rounded: boulders, "un poligono, intuitivo ed evocativo") draws every instance as that standard symbol of `size_mm`; `as_drawn` keeps the shape on the map |
-| `profile` | objects: `"flat"` (straight sides, flat top) or `"dome"` (a rounded bump: trees, so they do not feel like columns) |
-| `size_mm` | size of the standard symbol |
+| `profile` | objects: `"flat"` (straight sides, flat top) or `"dome"` (a rounded bump: trees, so they do not feel like columns; "un punto stondato, che si distingue da un punto non stondato, che è un cilindro", 14 December 2026) |
+| `size_mm` | width of the standard symbol. To be known by a finger a ring and a pentagon want about 4 mm, a square 5, a triangle 6.4 (docs/FONTI.md): the page "Adjust" puts at least that when such a shape is chosen, and "Misura" changes it |
 | `min_width_mm` | objects: lines and small objects are widened to at least this (see `generalize.widen_objects`) |
 | `merge_gaps` | objects: `false` keeps close instances apart (trees) |
 | `label` | the Braille label on the legend, short: one per language, `{ it = "prato", en = "open land" }`, or one text for every language |
@@ -438,11 +407,11 @@ the cone of point 1. Patterns, borders and Braille are whole layers (`[print]`).
 | canopy | at street level (one walks there), with ridges 0.6 mm wide and 0.6 apart along the edge, one inside the other, 0.6 mm high (`concentric`): a feel rather than a pattern to count, the same whatever the direction of the strip ("le linee sono troppo distanti, ridurrei la distanza a 0.6 e la larghezza della linea a 0.6 e alta 0.6", 6 December 2026; 0.8 every 1.6, 0.48 high, on 5 December). Before 3 December: 0.6 mm and smooth (`height_mm = 0.6`, `texture = "none"`) | 522 canopy (portici, galleries) | on |
 | forest | the open-land dots, with domes like trees on them, one every 6 mm in shifted rows (2.5 mm across, 1.2 high: `domes_mm`, `dome_size_mm`, `dome_height_mm`), and, like open land, no raised border (with `border_mm` above 0 on both, meadow and wood together have one frame all round: `generalize.blend_classes`). The dots run on across the line between them. No tree symbol inside it (`generalize.trees_in_forest`). Large dots on 5 December 2026, rings before | 405 (white, and unpainted paper), 406, 408 | on |
 | forbidden | 1.2 mm with its pattern: on a base 0.6 high, crossed sharp ridges 0.6 high, one line wide (0.45 mm every 2 on narrow areas, up to 3.2 on wide ones, `crosshatch`, `pitch_wide_mm`), a round node 1 mm across where they cross; no curb ("se c'è una base alta 0.6 ... il cordolo non è necessario", 6 December 2026) | 520 out of bounds | on |
-| forbidden plants | 1.2 mm with its pattern: on a base 0.6 high, crossed rounded ridges 0.6 high, wider (1.6 mm every 2.8, up to 4 on wide areas, `crosshatch_round`), its edge rounded down to the street (`edge_mm`: "più tondeggiante ... partire da 0.6 con la texture alta 0.6", 6 December 2026): what grows and cannot be crossed, told from what people built by the edge ("Make obstacles of nature ... different in texture from that of humans", 5 December 2026) | 410 impassable vegetation | on |
+| forbidden plants | 1.2 mm with its pattern: on a base 0.6 high, soft humps 0.6 high (2.2 mm wide every 2.8, up to 3.6 on wide areas, `bumps`), each joined to the next by a thin saddle half as high: "gobbe morbide meglio, però collegale con delle selle sottili, così rimane l'idea di impenetrabilità" (14 December 2026; wide rounded crossed ridges before, `crosshatch_round`). Its edge is rounded down to the street (`edge_mm`: "più tondeggiante ... partire da 0.6 con la texture alta 0.6", 6 December 2026): what grows and cannot be crossed, told from what people built by the edge ("Make obstacles of nature ... different in texture from that of humans", 5 December 2026) | 410 impassable vegetation | on |
 | building | 1.2 mm, a groove cut into its top that winds like a labyrinth (`maze`: 0.4 mm wide, every 1.6, 0.36 deep), clear of walls and symbols on it; its top edge rounded (`print.edge_layers`). As high as the obstacles, told apart by the surface. 1.8 mm and smooth until 5 December 2026 | 521 | on |
 | water | 0.6 mm below the plate, wavy ridges; none where it is drawn as a line (`generalize.no_texture_on_lines`) | water | on |
 | fountain | a little basin: a ring 5 mm across, 1.2 mm high, its rim 1.2 mm wide with 8 notches across it (`notches`, `notch_mm`), around a hollow as deep as the water (`feel = "basin"`). Before 5 December 2026: a smooth ring 6 mm across | small closed rings of water (`recognition.fill_rings`, `fill_rings_symbol`) | on |
-| barrier | 1.2 mm high, at least 1 mm wide, a smooth ridge | walls, fences, black filled walls | on |
+| barrier | 1.2 mm high, at least 1 mm wide, a smooth ridge | walls, fences, black filled walls; on OpenOrienteering Mapper maps also the low walls, black lines 0.21 mm wide (the rim of a fountain, 14 December 2026) | on |
 | hedge | 1.2 mm high, a row of small domes 1.6 mm across, one every 1.2 mm, that touch (`feel = "beads"`): grainy under the finger, a wall is smooth | 421 impassable hedge | on |
 | stairs | one ridge per step, 0.6 mm high (one walks over them), at least 1 mm wide, each its own (`merge_gaps = false`), stopping at the walls beside them; flat street under the stairway (`recognition.stairs_ground`) | 532 stairway: its thin steps between the two sides, found by `recognition.stairs_*` | on |
 | **cliff tags** | off: only the line of the cliff stays, a wall (the tags would feel like stairs). On: ridges as high as walls, with their own legend entry | 201, 202 cliff: the short tags along its lower side, found by `recognition.cliff_tags_*` | **off** |
@@ -464,6 +433,7 @@ Examples:
 --set class.canopy.texture=stripes              canopy with fine east-west ridges instead of ridges along the edge
 --set class.footpath.enabled=true               footpaths as raised lines
 --set class.tree.shape=ring                     trees as rings
+--set class.paved.texture=stripes               streets with a texture, standing on the plate
 --set class.forest.texture=dots                 forest with the open-land dots
 ```
 
@@ -476,8 +446,8 @@ Examples:
 | `rings` | rings | 3 mm rings every 5 mm, walls 0.8 mm, 0.36 mm high | none (forest until 4 December 2026) |
 | `hatching` | lines | 0.8 mm ridges every 2 mm at 45°, 0.36 mm high | none (forbidden until 2 December 2026) |
 | `crosshatch` | crosshatch | 0.45 mm ridges (one line of a 0.4 nozzle) every 2 mm (up to 3.2 on wide areas, `pitch_wide_mm`), crossed, at 45°, 0.6 mm high (0.36 until 6 December 2026), sharp, with a round node 1 mm across at every crossing (`node_mm`): "per il vietato va bene scendere a 0.45 ... rafforziamo solo dove si incrociano le linee, aggiungendo un nodo" (5 December 2026) | forbidden: crossed ridges also reach into narrow pieces |
-| `crosshatch_round` | crosshatch | 1.6 mm ridges every 2.8 mm (up to 4 on wide areas), crossed, at 45°, 0.6 mm high, rounded all over (1.2 every 2.4 until 14 December 2026: "cespugli smussati") | forbidden plants |
-| `bumps` | dots | soft domes 2.2 mm wide every 2.8 mm (up to 3.6 on wide areas), 0.6 mm high, side by side | none (a choice for the thickets) |
+| `crosshatch_round` | crosshatch | 1.6 mm ridges every 2.8 mm (up to 4 on wide areas), crossed, at 45°, 0.6 mm high, rounded all over (1.2 every 2.4 until 14 December 2026: "cespugli smussati") | none (a choice for the thickets) |
+| `bumps` | dots | soft domes 2.2 mm wide every 2.8 mm (up to 3.6 on wide areas), 0.6 mm high, joined by saddles 0.6 wide and half as high (`saddle_mm`): a net with no way through. Each thicket has rows of its own, along its longest side, placed where they cover it best; a hump the edge cuts to less than half is left out | forbidden plants |
 | `maze` | maze | a groove 0.4 mm wide (a groove can be narrower than what stands up), 0.36 mm deep, one line that winds like a labyrinth (a Hilbert curve) with 1.2 mm of top between two turns ("un pattern simile a hilbert curve (un solco)", 5 December 2026) | building |
 | `waves` | waves | 0.8 mm wavy ridges every 3 mm, 0.36 mm high | water |
 | `squares` | squares | 1.6 mm square bumps every 3.5 mm, 0.36 mm high | none |
@@ -487,7 +457,8 @@ Examples:
 Keys: `kind` (`dots`, `rings`, `lines`, `waves`, `concentric`, `maze`, ...), `pitch_mm` (distance between dots or
 ridges), `size_mm` (dot or ring diameter, ridge width; the groove's width for `maze`), `height_mm` (the
 groove's depth for `maze`), `angle_deg` (ridge direction, 0 = east-west), `line_mm` (ring wall), `node_mm`
-(`crosshatch`: a round node this wide where two ridges cross, so ridges one line wide hold; `0` = none), `pitch_wide_mm`, `wide_from_mm`, `wide_to_mm` (the distance on wide areas, below), `edge`: `"round"`, the top edge of each dot
+(`crosshatch`: a round node this wide where two ridges cross, so ridges one line wide hold; `0` = none), `saddle_mm`
+(`dots`: each dot joined to the next ones by a ridge this wide, half as high; `0` = none), `pitch_wide_mm`, `wide_from_mm`, `wide_to_mm` (the distance on wide areas, below), `edge`: `"round"`, the top edge of each dot
 or ridge rounded (a quarter circle as wide as half the dot or ridge, at most its height, in
 steps of about one printed layer), `"sharp"`, straight sides, or for dots `"dome"`, each dot a small dome over its
 whole height, the outline of a ball through its foot, cut flat on top as wide as the smallest raised part (`[print]`),
@@ -517,8 +488,8 @@ class stays at its full height, smooth (with every value of the setting).
 The legend, `description.txt` and the tactile check describe the textures as they came
 out on the map: a class smooth everywhere has a smooth legend sample, and the description
 says how many pieces have a smaller pattern or none, and where (`report.json`,
-`textures`). With `output.heights_include_texture`, a flat class (height 0) has no room for
-a texture: it is smooth, and the description says so.
+`textures`). Any texture can go on any ground class: on flat ground (a street, height 0) it stands on the
+plate, also with `output.heights_include_texture` (smooth there until 14 December 2026).
 
 **Close on small areas, more open on wide ones** (`pitch_wide_mm`; "troppo fitto per distinguersi, un po'
 meno, ma anche in funzione della dimensione della feature: più grande è l'area più è difficile, se l'area
@@ -589,6 +560,7 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `border_gap_mm` | `0` | space between a raised border (`class.NAME.border_mm`) and the pattern inside it: none, the pattern reaches the border |
 | `texture_margin_mm` | `0` | a pattern keeps this clear of the edge of its area |
 | `texture_to_edge` | `true` | the pattern goes on up to the edge of its area, with or without a raised border: the dots and ridges the edge cuts are cut, and the bits narrower than two nozzles (`[print]`) are left out. Meadow and forest share one grid: the dots run on across the line between them. `false` = only whole dots and ridges, inside the area |
+| `cut_dot_share` | `0` | a dot the edge cuts to less than this share of itself is left out (`0.4`: no thin cut bits); `0` = every bit wide enough to print |
 | `trees_in_forest` | `false` | no tree symbol inside a forest with domes like trees (`class.forest.domes_mm`): it would feel like one of them |
 | `border_height` | `0.5` | a raised border stands this share of its texture's height (`1` = as high as the texture). Low, so the edge of a green area is found without feeling like an obstacle (3 December 2026) |
 | `narrow_texture_min_size_mm` | `0.8` | dots, rings and ridges of a smaller pattern, and the gaps between them, stay at least this wide, so they can be printed |
@@ -631,14 +603,14 @@ build prints a warning, so check those rows.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `size_scale` | `"auto"` | sizes in the rules (line widths, extents, dot screens) are multiplied by this. `"auto"` measures it on the dot screens of the map (402...): their dots and spacing must both differ by the same factor; within 10 % of 1 it stays 1 |
+| `size_scale` | `"auto"` | sizes in the rules (line widths, extents, dot screens) are multiplied by this: `"auto"`, or a number above 0 (1 = as in the rules, 1.2 = a fifth larger). `"auto"` measures it on the dot screens of the map (402...): their dots and spacing must both differ by the same factor; within 10 % of 1 it stays 1 |
 | `colour_match_de` | `10.0` | a colour that no rule matches takes the nearest rule colour, if within this perceptual distance (CIE delta E; 2 is just visible). `0` = off |
 | `colour_margin_de` | `3.0` | ...but only if every other rule colour that means something else is at least this much farther; otherwise the symbol stays unrecognised (two rule greys can be close). Close colours of the same class (two shades of paved) do not block the guess |
 | `lone_dash_class` | `"footpath"` | a cross (a class with `shape = "cross"`) is two short strokes crossing in an X. A stroke its rule matched that no other stroke crosses is a dash of a dashed line (a small path, a fence tick), and gets this class instead; maps with other line widths fool rules that go by width alone |
 | `known` | `[]` | kinds of symbols of one map told by hand, tried before the rules: `{ kind = "fill", rgb = "#ffdb00", class = "open_land" }`; a stroke also has `width_mm`, dots `dot_mm` and `pitch_mm`. Page 2 of the app asks about the symbols no rule recognises, with a picture of each, and writes this; each map remembers its own. The class `not_shown` leaves a symbol out |
 | `symbol_disc_mm` | `2.0` | a small disc of ground up to this wide (mm on the PDF page) whose middle is the middle of a tree or of another point symbol is part of the symbol, not ground: map programs draw a tree as a green ring on a white disc, and taken as white forest it put a smooth step under the tree's dome; `0` = as drawn |
 | `fill_rings` | `["water"]` | ground classes whose small closed rings (circles or squares drawn with a line) are point symbols: fountains and wells. They are shown as `fill_rings_symbol`, and the ground around and the standard symbols of trees and other point objects stay out of them; a wall that crosses one on the map still does. `[]` = as drawn: a moat around whatever lies under the ring |
-| `fill_rings_symbol` | `"fountain"` | the class such a ring is shown as: an object with `feel = "basin"`, a raised ring around a hollow of the ring's own class (water): a little basin, found by its raised rim ([why](FONTI.md)). A ring larger than its `size_mm` keeps its size. Water that is only in fountains has no line of its own in the legend and the description. `""` = a full disc of the ring's class (a hollow disc of water, before 5 December 2026) |
+| `fill_rings_symbol` | `"fountain"` | the class such a ring is shown as: an object with `feel = "basin"`, a raised ring around a hollow of the ring's own class (water): a little basin, found by its raised rim ([why](FONTI.md)). A ring larger than its `size_mm` keeps its size. With another `shape` (and `feel = ""`) that symbol stands on the ground around, with no water. Water that is only in fountains has no line of its own in the legend and the description. `""` = a full disc of the ring's class (a hollow disc of water, before 5 December 2026) |
 | `outline_width_mm` | `"auto"` | black lines up to this wide, in mm on the PDF page, are outlines of areas and edges of paths, not walls. `"auto"` measures the lines around the buildings (on the whole page if the window has few): on every map tried they have one width. `0` = off: only the rules decide |
 | `outline_margin` | `1.06` | ...times this |
 | `path_dash_width` | `1.2` | a short line up to this many times as wide as the outlines, with paved ground beside it, is a dash of a path's edge; `0` = off |
@@ -646,9 +618,10 @@ build prints a warning, so check those rows.
 | `dashed_gap_mm` | `1.2` | short black lines of one width, at least three in a row, each going on where the one before it stopped after a gap of up to this (mm on the PDF page), are a dashed path (`lone_dash_class`) and not walls; a dash bent around a corner belongs to a ruin and stays. `0` = off |
 | `max_unknown_share` | `0.1` | where more of the window than this is painted with colours the rules do not know, a plate would be wrong (a river shown as green): the app does not give it and asks what the symbols are; a build from the terminal warns. `1` = never refuse. Measured on nine maps: at most 0.09 where the colours are known, 0.58 and more on most of one whose colours are not |
 | `fill_rings_max_mm` | `2.0` | the largest such ring, in mm on the PDF page; a larger one stays as drawn |
-| `stairs_min_steps` | `4` | the steps of a stairway (class `stairs`): short black lines side by side, parallel, equally long and wide, ends in line, evenly spaced, each touching a side of the stairway (a thin line or a wall) at both ends; at least this many. Measured on nine maps: 122 stairways; the few others found lie outside the map (legend, control descriptions) |
+| `stairs_min_steps` | `3` | the steps of a stairway (class `stairs`): short black lines side by side, parallel, equally long and wide, ends in line, evenly spaced, each touching a side of the stairway (a thin line or a wall) at both ends; at least this many. Measured on nine maps: 122 stairways; the few others found lie outside the map (legend, control descriptions). Three steps since 14 December 2026 (four before): 100 more stairways on the maps tried, all real ones. Two steps are enough on the street between two sides where a wall, at the top or the foot, is the third ("qui ci sono due scale non riconosciute", 14 December 2026). Lines the map hides under another colour do not count |
 | `stairs_max_step_mm` | `3.0` | ...each step at most this long, in mm on the PDF page |
 | `stairs_max_gap_mm` | `1.2` | ...at most this far from the next one, in mm on the PDF page |
+| `stairs_bent` | `true` | ...also steps drawn as bent lines, or as lines of different lengths, one beside the other: round a church or a monument, or fanning out at a corner ("sono scomparse anche le scale", 14 December 2026). At least `stairs_min_steps` thin black lines, evenly spaced, at most 0.7 mm apart on the page, with only street or portici between them; not the lanes of a road. On the plate two steps are never nearer than `class.stairs.min_width_mm` and two nozzles: where the map has more, only as many as have room |
 | `stairs_ground` | `"paved"` | the ground under a stairway, from its first step to its last: flat street, so the low steps do not sink into the white of the stairway (forest) or into green. `""` = as drawn |
 | `stairs_from` | `["outline"]` | ...lines the rules took as one of these classes: thin lines. With `"barrier"` the tags of cliffs (short lines along a wall) would be taken too |
 | `cliff_tags_min` | `3` | the tags of a cliff (class `cliff_tags`, off: the line of the cliff stays alone): short black lines side by side, parallel (around a bend they may fan out), equally long and wide, ends in line, most of them touching another line (the cliff) at one end only; at least this many. Steps between two walls touch a line at both ends, ticks across a wall and dashes of a path at neither: they stay walls, and so do single ticks. Measured on nine maps: 328 tags in 25 places, seen one by one; none on the Navile; not cliffs: the ticks of a scale bar in a map's margin, and three hidden lines off a map. Missed: one row of four tags |
@@ -687,7 +660,7 @@ A low result means something is wrong with the input, not with the map.
 | `legend_max_height_mm` | `200` | the legend plate wraps into columns above this height, and above the printer's bed less its margins (`size.bed_mm`, `pieces.margin_mm`: 170 on an A1 mini), so it is not cut in pieces (with `pieces.enabled = false`, only this height) |
 | `legend_min_area_mm2` | `9` | a ground class is in the legend only if a piece of it this large (3 x 3 mm) is on the plate: nothing in the legend that the reader cannot find |
 | `max_triangles` | `1000000` | the plate's STL has at most this many triangles, so the slicer opens it easily (5 December 2026). Above, the program tries coarser definitions, one after the other: the rounded edges of the patterns in steps of 0.2 mm (two for a 0.4 mm dot: what 0.2 mm layers print anyway) instead of 0.08; then the outlines of dots and ridges drawn with fewer corners (moving by at most 0.03 mm, then 0.06); then the smooth relief in larger triangles; then one step. With smooth slopes, a definition that has too many triangles already on a flat plate is skipped without bending it on the slopes (bending only adds triangles; on the whole Giardini Margherita it needed more memory than the computer had, 6 December 2026). `report.json` (`stl.definition`) says which one the plate got. `0` = no limit |
-| `split_over_max` | `true` | if even the coarsest definition has more triangles, the plate is cut in two halves across its longer side, `model_1.stl` and `model_2.stl` (left or bottom first), each closed; `build_notes.txt` says so and why. Opened together they make the whole plate; they are not tiles to print on their own. `false` = one file anyway. A plate larger than the printer's bed comes out in pieces instead (`[pieces]`), each within `max_triangles` |
+| `split_over_max` | `true` | if even the coarsest definition has more triangles, the plate is cut in as many files as it takes ("non in due ma in n tavole se necessario", 14 December 2026; two before): the one with most is halved across its longer side until all are within `max_triangles`, none under 20 mm. `model_1.stl`, `model_2.stl`, ... (from the left, and from the bottom up), each closed; `build_notes.txt` says so and why. Opened together they make the whole plate; they are not tiles to print on their own. `false` = one file anyway. A plate larger than the printer's bed comes out in pieces instead (`[pieces]`), each within `max_triangles` |
 
 Fixed layout, not settings: 5 mm margins, north symbols 7 × 20 mm, legend samples
 16 × 10 mm, legend frames 0.8 mm wide and 0.6 mm high.
@@ -746,10 +719,7 @@ letter is written with an apostrophe (CITTA'). Never scaled with the map.
 | `height_mm` | `10` | of a capital. The sources do not agree: 10 mm (LVE, maps), at least 15 (ISO 24508), 16 to 51 on signs (ADA, USA) |
 | `stroke_mm` | `1.2` | width of the strokes; at most a quarter of the height |
 | `relief_mm` | `1.2` | how high they stand: a multiple of 0.6, and above the 0.8 mm of the American signs |
-| `gap_mm` | `3.5` | between two letters ("si sono troppo attaccate", blind readers, 6 December 2026; the American signs ask at least 3.2) |
-| `stem_gap_mm` | `1.5` | more than that between an I and a letter with a stem, as in EDIFICI |
-| `space_mm` | `8` | between two words |
-| `line_spacing_mm` | `14` | from a line to the next |
+| `gap_mm` | `3.5` | between two letters ("si sono troppo attaccate", blind readers, 6 December 2026; the American signs ask at least 3.2). Two words are this plus 4.5 mm apart, an I and a stem (EDIFICI) this plus 1.5; a line is 1.4 times `height_mm` from the next |
 | `scale` | `true` | `"both"`: the scale in letters too ("la scala scrivila anche in nero", 14 December 2026): the `1:1000` in Braille and then in smaller letters, on a row of its own between the name and the scale bar, and the distance of the bar after its Braille, where it fits. `false`: the scale only in Braille, after the name |
 | `legend_max_width_mm` | `170` | `"both"` with `legend_layout = "beside"`: where the legend would be wider (a 180 mm printer bed), each name's letters go under its Braille instead of at its right |
 | `legend_layout` | `"stacked"` | `"both"`: in the legend each name in Braille, the same in letters under it, beside a sample as tall as both, so the sample touches both ("il simbolo è attaccato al braille, ma distante dalla scritta in nero", blind readers, 6 December 2026); `"beside"`: the letters at the right of the Braille |
@@ -762,7 +732,7 @@ What is written in letters:
 |---|---|---|---|
 | title (name of the map) | Braille | Braille, and the name in letters at its right (under it if it does not fit) | letters, with the scale |
 | legend | Braille | Braille, and the letters at its right | letters |
-| coordinates, "qr", the n of the arrow, the scale bar's distance | Braille | Braille | letters |
+| coordinates, the n of the arrow, the scale bar's distance | Braille | Braille | letters |
 
 With both, the short labels stay in Braille: there is room for one writing. A 10 mm line takes
 3.5 mm more of the top margin than one of Braille: on a plate of fixed size the map is that much

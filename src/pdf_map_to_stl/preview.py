@@ -155,8 +155,6 @@ def draw_pieces(img: Image.Image, pieces: dict, to_px, inside: tuple[float, floa
         along = [to_px(x, y) for x, y in j["outline_mm"]]
         for colour, width in ((HALO, 3 * line), (CUT_COLOUR, line)):
             dw.line([*along, along[0]], fill=colour, width=width, joint="curve")
-    for key in pieces.get("keys") or []:
-        dw.polygon([to_px(x, y) for x, y in bow_tie(key, pieces["key"])], fill=HALO, outline=CUT_COLOUR, width=max(2, line // 2))
     font = _font(max(18, round(min(w, h) / 25)))
     for piece in pieces["pieces"]:
         x0, y0, x1, y1 = piece["box_mm"]
@@ -171,16 +169,6 @@ def draw_pieces(img: Image.Image, pieces: dict, to_px, inside: tuple[float, floa
                              outline=CUT_COLOUR, width=line)
         dw.text((cx, cy), piece["name"], font=font, fill=CUT_COLOUR, anchor="mm")
     return out
-
-
-def bow_tie(key: dict, size: dict) -> list[tuple[float, float]]:
-    """The corners of a key's pocket (pieces.key_shape), plate mm, from ``report.json``'s
-    ``pieces.keys`` and ``pieces.key``."""
-    a, b, c = size["length_mm"] / 2, size["width_mm"] / 2, size["waist_mm"] / 2
-    corners = [(-a, -b), (0, -c), (a, -b), (a, b), (0, c), (-a, b)]
-    if key["axis"] == "y":  # turned by a quarter, as on a cut across
-        corners = [(-y, x) for x, y in corners]
-    return [(key["x_mm"] + x, key["y_mm"] + y) for x, y in corners]
 
 
 def plate_pieces_image(img: Image.Image, t: TactileModel, pieces: dict, px_per_mm: float = 8.0) -> Image.Image:

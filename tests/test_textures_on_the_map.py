@@ -128,7 +128,7 @@ def test_legend_and_check_use_the_textures_that_are_there():
                      box(0, 0, 60, 40), (0.0, 0.0, 60, 40))
     stripes = cfg.texture("canopy")
     assert check_model(t, cfg).summary["low_steps"]["count"] == 0  # as set, the stripes tell them apart
-    t.textures = {"canopy": TextureUse(stripes, pieces=1, smooth=1, smooth_area_mm2=1200.0, smooth_at="full", flat=True)}
+    t.textures = {"canopy": TextureUse(stripes, pieces=1, smooth=1, smooth_area_mm2=1200.0, smooth_at="full")}
     pairs = check_model(t, cfg).summary["low_steps"]["pairs"]
     assert [{p["a"], p["b"]} for p in pairs] == [{"canopy", "paved"}]  # as built, they feel the same
     legend = build_legend(["paved", "canopy"], cfg, textures=t.textures)
@@ -158,7 +158,6 @@ def test_detailed_config_keeps_its_level_0_textures():
     t = navile_model(cfg, region=(20, 20, 60, 50))
     canopy = [lyr for lyr in t.layers if lyr.cls == "canopy texture"]
     assert canopy and canopy[0].z0_mm == 0.0  # the dots stand on the flat canopy
-    assert not t.textures["canopy"].flat
 
 
 # ----------------------------------------------------------------------------- test tiles

@@ -75,7 +75,8 @@ def test_the_fountain_can_still_be_a_hollow_disc_and_the_symbol_is_checked():
     assert not any(lyr.cls == "fountain" for lyr in t.layers)
     (disc,) = polygons(_water(t))
     assert disc.area == pytest.approx(3.14159 * 3.0**2, rel=0.02)
-    for wrong in ("recognition.fill_rings_symbol=tree", "recognition.fill_rings_symbol=nothing", "class.fountain.size_mm=2"):
+    # any symbol with a size will do (14 December 2026); a basin needs room for its hollow
+    for wrong in ("recognition.fill_rings_symbol=paved", "recognition.fill_rings_symbol=barrier", "recognition.fill_rings_symbol=nothing", "class.fountain.size_mm=2"):
         with pytest.raises(ValueError, match="fill_rings_symbol"):
             load_config(overrides=(wrong,))
 

@@ -1,5 +1,5 @@
-"""pick.html: after a click on the map places a position point, the cursor (keyboard
-focus) is in that point's coordinates field, so what the operator types next is kept.
+"""pick.html: after a click on the map says where the cone goes, the cursor (keyboard
+focus) is in its coordinates field, so what the operator types next is kept.
 
 Before the fix the focus went to the page right after the click and the typing was lost
 (report of 27 November 2026, A-2). These tests drive a real browser with Playwright; they
@@ -50,36 +50,54 @@ def _reset(p) -> None:
 @pytest.mark.slow
 def test_after_a_click_on_the_map_the_cursor_is_in_the_coordinates_field(page):
     _reset(page)
-    page.focus("#addGeo")
-    page.keyboard.press("Enter")
+    page.get_by_label("Dove scelgo io").check()
+    assert page.locator("#geoStatus").text_content() == "Clicca sulla mappa dove va il cono."
     _click_map(page, 80, 200)
-    assert page.evaluate(FOCUS) == "geoText0"
-
+    assert page.evaluate(FOCUS) == "geoText"
+    assert page.locator("#cmd").text_content().endswith("--geo 80.0,200.0")  # no coordinates typed: the build works them out
+    assert page.locator("#geoText").get_attribute("placeholder").startswith("44.5")  # as the page does
     page.keyboard.type("44.515, 11.34")
     assert re.search(r"--geo \d+\.\d,\d+\.\d,44\.5150000,11\.3400000", page.locator("#cmd").text_content())
 
 
 @pytest.mark.slow
-def test_the_same_with_the_button_pressed_by_mouse_and_a_second_point(page):
+def test_the_cone_is_one_and_moves(page):
+    """ "Userei solo una coordinata/cono/QR nella mappa ... o quello di default al centro o uno a scelta nella mappa"."""
     _reset(page)
-    page.click("#addGeo")
+    assert page.get_by_label("Al centro").is_checked() and "--geo" not in page.locator("#cmd").text_content()
+    page.get_by_label("Dove scelgo io").check()
     _click_map(page, 80, 200)
-    assert page.evaluate(FOCUS) == "geoText0"
     page.keyboard.type("44.515, 11.34")
-
-    page.click("#addGeo")
+    page.click("#placeGeo")
+    assert page.locator("#placeGeo").get_attribute("aria-pressed") == "true"
     _click_map(page, 120, 150)
-    assert page.evaluate(FOCUS) == "geoText1"
-    page.keyboard.type("44.52 N 11.35 E")
-    assert page.locator("#cmd").text_content().count("--geo ") == 2
+    said = page.locator("#cmd").text_content()
+    assert said.count("--geo ") == 1 and said.endswith("--geo 120.0,150.0")  # the coordinates typed were of the other place
+    page.fill("#geoX", "90")  # without a mouse
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => [geo.x, geo.y]") == [90, pytest.approx(150, abs=0.3)]
+    page.get_by_label("Senza cono").check()
+    said = page.locator("#cmd").text_content()
+    assert "--geo" not in said and "--set position.auto=none" in said and page.locator("#dQr").is_hidden()
+
+
+@pytest.mark.slow
+def test_a_cone_off_the_plate_is_said(page):
+    _reset(page)
+    page.evaluate("() => { rect = [60, 180, 100, 220]; update(); }")
+    page.get_by_label("Dove scelgo io").check()
+    _click_map(page, 80, 200)
+    assert page.locator("#geoStatus").text_content() == ""
+    page.fill("#geoX", "150")
+    page.keyboard.press("Tab")
+    assert page.locator("#geoStatus").text_content() == "Il cono è fuori dalla tavoletta."
 
 
 @pytest.mark.slow
 def test_a_click_that_places_no_point_leaves_the_focus_alone(page):
     _reset(page)
-    page.click("#addGeo")
+    page.get_by_label("Dove scelgo io").check()
     _click_map(page, 80, 200)
-    page.focus("#geoX0")
-    _click_map(page, 100, 100)  # draws a rectangle corner: no new point, no focus jump
-    assert page.evaluate(FOCUS) != "geoText0"
-    assert page.locator("#geoRows .geo-row").count() == 1
+    page.focus("#geoX")
+    _click_map(page, 100, 100)  # draws a rectangle corner: the cone stays where it is, no focus jump
+    assert page.evaluate(FOCUS) != "geoText" and page.evaluate("() => Math.round(geo.x)") == 80

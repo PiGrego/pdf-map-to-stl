@@ -124,10 +124,11 @@ def main(argv: list[str] | None = None) -> None:
                    help="a plate of exactly this size in mm, e.g. 170,170 for a 180 mm printer bed (one number: a "
                         "square). Needs --scale; the window is made to fill the plate, centred where --crop is "
                         "(pick.html: Fixed size)")
-    b.add_argument("--geo", type=_geo, action="append", default=[], metavar="X,Y,LAT,LON",
-                   help="a position point: X,Y in mm from the page's top-left corner (as --crop; pick.html "
-                        "gives them), and its latitude and longitude (44.51234 or 44°30'44\"N). Marked by pins, "
-                        "coordinates in description.txt and in a QR code. Up to two")
+    b.add_argument("--geo", type=_geo, action="append", default=[], metavar="X,Y[,LAT,LON]",
+                   help="where the cone of the plate goes, instead of its middle: X,Y in mm from the page's top-left "
+                        "corner (as --crop; pick.html gives them). Its latitude and longitude (44.51234 or 44°30'44\"N), "
+                        "in description.txt and in a QR code, are worked out from the middle of the map (the coordinate in "
+                        "the file's name) unless you give them")
     b.add_argument("--no-validate", action="store_true", help="skip the pixel check against the PDF")
     b.add_argument("-o", "--out", type=Path, help="output folder (default outputs/<map name>)")
 
@@ -205,11 +206,8 @@ def _run(a: argparse.Namespace) -> None:
              top=num(c["total_height_mm"])))
     if r.get("pieces"):
         print(tr("cli.pieces_written", n=len(files), first=files[0], last=files[-1], path=out))
-    if r.get("keys"):
-        print(tr("cli.keys_written", n=r["keys"]["count"], path=out / r["keys"]["file"]))
     for p in r["positions"]:
-        pins = tr("cli.one_pin") if p["pins"] == 1 else tr("cli.n_pins", n=p["pins"])
-        print(tr("cli.position", point=p["point"], pins=pins, text=p["text"]))
+        print(tr("cli.position", text=p["text"]) if p["text"] else tr("cli.position_alone"))
     scale = tr("cli.parts_scale", scale=m["tactile_scale"]) if m["tactile_scale"] else ""
     print(tr("cli.parts_written", path=out / "parts", n=len(r["parts"]), scale=scale))
     print(tr("cli.legend_written", stl=out / "legend.stl", parts=out / "legend_parts"))
