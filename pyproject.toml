@@ -7,14 +7,17 @@ name = "pdf-map-to-stl"
 dynamic = ["version"]  # from src/pdf_map_to_stl/__init__.py, with its date
 description = "Conversion of vector orienteering maps into tactile maps for 3D printing, developed by BrailleFly and Corifea."
 requires-python = ">=3.11"
+# Each library has an upper limit, usually its next major version: a new release can break the
+# program on a new install while every existing one keeps working (manifold3d 4.0, 9 Dec 2026, has
+# no FillRule). Raise a limit only after the tests pass with the new version, on a fresh install.
 dependencies = [
-    "PyMuPDF>=1.24",
-    "numpy",
-    "Pillow",
-    "scipy",
-    "shapely>=2.0",
-    "manifold3d>=3.0",
-    "segno>=1.5",  # QR codes of the position points
+    "PyMuPDF>=1.24,<3",
+    "numpy>=1.26,<2.6",  # manifold3d asks numpy>=1.26.0b1, which lets pip take a test release (2.6.0rc1)
+    "Pillow<14",
+    "scipy<2",
+    "shapely>=2.0,<3",
+    "manifold3d>=3.0,<4",  # 4.x: CrossSection lost FillRule; porting needs rings oriented first
+    "segno>=1.5,<2",  # QR codes of the position points
 ]
 
 [project.optional-dependencies]
