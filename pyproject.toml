@@ -32,11 +32,16 @@ pdf-map-to-stl = "pdf_map_to_stl.cli:main"
 [tool.setuptools.dynamic]
 version = { attr = "pdf_map_to_stl.__version__" }
 
-[tool.setuptools.packages.find]
-where = ["src"]
+# config/ (the symbol rules and every setting's default) stays at the top of the repository, where it
+# is edited; a normal install (pip install ., a wheel) carries a copy inside the package, as
+# pdf_map_to_stl/defaults (config.CONFIG_DIR finds either).
+[tool.setuptools]
+package-dir = { "" = "src", "pdf_map_to_stl.defaults" = "config" }
+packages = ["pdf_map_to_stl", "pdf_map_to_stl.defaults"]
 
 [tool.setuptools.package-data]
 pdf_map_to_stl = ["*.html", "locales/*.toml", "locales/settings/*.toml"]
+"pdf_map_to_stl.defaults" = ["*.toml", "profiles/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

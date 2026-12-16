@@ -37,7 +37,11 @@ from .scene import PT_TO_MM, Primitive
 
 DOT_TOLERANCE = 0.15
 SCALE_KEEP = 0.1  # an estimated size scale within 10 % of 1 is noise: the rules' own tolerances cover it
-CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+# A normal install (pip install ., a wheel) has its copy of config/ inside the package (pyproject.toml:
+# pdf_map_to_stl.defaults); else config/ at the top of the repository, where it is edited (the program
+# run from its folder, or installed with pip install -e ., as Installa.cmd does). src/ has no defaults/.
+_HERE = Path(__file__).resolve().parent
+CONFIG_DIR = _HERE / "defaults" if (_HERE / "defaults" / "default.toml").is_file() else _HERE.parents[1] / "config"
 DEFAULT_CONFIG = CONFIG_DIR / "default.toml"
 PROFILE_DIR = CONFIG_DIR / "profiles"
 
