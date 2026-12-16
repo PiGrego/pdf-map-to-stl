@@ -394,7 +394,9 @@ plates or open browser pages.
 
 GitHub runs the quick tests by itself (`.github/workflows/tests.yml`) on every pull request, on
 `main` and every night: on Windows after `Installa.cmd`, as a tester installs the program (Python
-3.12 and the newest), and on Linux with the oldest Python allowed, with `ruff`. Each night's run
+3.12 and the newest), on Linux with the oldest Python allowed, with `ruff`, and once more on Linux
+after a normal install (`pip install .`): the package carries a copy of `config/`, which stays at the
+top of the repository, where it is edited. Each night's run
 catches a new release of a library that breaks a new install; GitHub sends an email when a run
 fails. Every test runs there when asked: Actions, "tests", "Run workflow", tick "full".
 
