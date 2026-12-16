@@ -465,6 +465,10 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
     says at that step (the app's interface, which can change during a build), else in the build's."""
     t0 = time.perf_counter()
     o.out.mkdir(parents=True, exist_ok=True)
+    # Until the last file is written, a note says the build is not finished: a build stopped half
+    # way (an error, the computer out of memory) leaves STL files that look like a result.
+    unfinished = o.out / i18n.t("pipeline.unfinished_file")
+    unfinished.write_text(i18n.t("pipeline.unfinished_text") + "\n", encoding="utf-8")
     steps = [s for s in PROGRESS_STEPS if s != "validate" or o.validate]
 
     def step(name: str) -> None:
@@ -543,7 +547,8 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
     source = i18n.t("pipeline.source", pdf=o.pdf.name, page=o.page + 1) + (
         f", {describe_window(o.crop_mm)}" if o.crop_mm else "")
     cut = stl.get("pieces")  # the plate in pieces that fit the printer's bed (pieces.py), or None
-    reader, notes = describe(t, cfg, check.summary, source, output_files(stl), m.items, size_lines, relief, cut, legend_stl.get("pieces"))
+    reader, notes = describe(t, cfg, check.summary, source, output_files(stl), m.items, size_lines, relief, cut, legend_stl.get("pieces"),
+                             legend.braille_texts)
     write_description(reader, o.out / "description.txt")  # for whoever reads the plate
     write_description(notes, o.out / "build_notes.txt")  # for whoever makes and prints it
     for old in o.out.glob("*.png"):  # the crop picture's name depends on the language
@@ -624,6 +629,8 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
         "seconds": round(time.perf_counter() - t0, 2),
     }
     write_json(report, o.out / "report.json")
+    for code in i18n.languages():  # finished: the note goes, in whichever language an earlier build left it
+        (o.out / i18n.text_in(code, "pipeline.unfinished_file")).unlink(missing_ok=True)
     return report
 
 

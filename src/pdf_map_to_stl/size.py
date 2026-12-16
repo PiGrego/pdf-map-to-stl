@@ -160,6 +160,8 @@ def describe_size(sg: SizeSuggestion, cfg: Config, used_width_mm: float, source:
         lines.append(t("size.readable", ok=ok, n=sg.measures, wide=wide, share=share))
     if cfg.map_scale:
         lines.append(t("size.map_scale", scale=f"{cfg.map_scale:g}"))
+    else:  # neither in the file name nor on the page: say so, the scale bar and distances need it
+        lines.append(t("size.map_scale_unknown"))
     if source:
         lines.append(t("size.built_suggested") if source == "suggested"
                      else t("size.built_at", w=num(used_width_mm, ".0f"), source=source))
