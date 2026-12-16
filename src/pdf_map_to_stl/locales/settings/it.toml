@@ -99,6 +99,7 @@ first_symbols = ["Simboli da riconoscere mostrati subito", "Quanti simboli scono
 keep_builds = ["Costruzioni conservate", "Quante costruzioni si tengono per ogni mappa; le più vecchie si cancellano."]
 validate = ["Confronta con il PDF", "Sì: dopo ogni costruzione confronta la tavoletta con il PDF e avvisa se qualcosa non torna. Qualche secondo in più."]
 open_folder = ["Apri la cartella dopo il salvataggio", "Sì: quando salvi i file, si apre la loro cartella."]
+announce_every_s = ["Leggi a voce le fasi della costruzione", "Ogni quanti secondi, al massimo, lo screen reader dice a che punto è la costruzione («Passo 5 di 9…»). 0 = mai: solo «Costruisco…» e «Fatta.»."]
 centre_from_name = ["Coordinata dal nome del file", "Sì: una coordinata alla fine del nome del PDF («Navile 1-5000 44.53571, 11.34964.pdf») riempie da sola il centro della mappa."]
 settings_level = ["Regolazioni mostrate all'inizio", "Con quali regolazioni si apre questa finestra la prima volta: solo le principali, o tutte. Poi l'app ricorda quello che hai scelto."]
 interface_language = ["Lingua dell'app", "La lingua delle pagine finché non ne scegli una in cima a una pagina. Vuoto = quella con cui parte l'app. Non cambia la lingua della tavoletta."]

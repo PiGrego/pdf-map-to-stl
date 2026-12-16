@@ -77,7 +77,7 @@ def test_the_limit_is_checked(value):
 
 def test_the_server_does_not_save_it(tmp_path):
     state = AppState(load_config().app, "it", root=tmp_path)
-    job = Job("j", "build", "maps/a.pdf", {}, "", tmp_path / "work", readable=False)
+    job = Job("j", "build", "maps/a.pdf", {}, "", tmp_path / "work", state="done", readable=False)  # built, unreadable
     with pytest.raises(ValueError, match="tavoletta sarebbe sbagliata"):
         state.export(job, str(tmp_path / "saved"))
     assert not (tmp_path / "saved").exists()

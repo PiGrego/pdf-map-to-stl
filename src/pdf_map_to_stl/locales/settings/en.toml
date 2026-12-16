@@ -99,6 +99,7 @@ first_symbols = ["Symbols to recognise shown at once", "How many unknown symbols
 keep_builds = ["Builds kept", "How many builds are kept for each map; the oldest are deleted."]
 validate = ["Compare with the PDF", "Yes: after each build it compares the plate with the PDF, and says if something is wrong. A few seconds more."]
 open_folder = ["Open the folder after saving", "Yes: when you save the files, their folder opens."]
+announce_every_s = ["Read the build's steps aloud", "At most every this many seconds the screen reader says how far the build has gone (\"Step 5 of 9…\"). 0 = never: only \"Building…\" and \"Done.\"."]
 centre_from_name = ["Coordinate from the file's name", "Yes: a coordinate at the end of the PDF's name (\"Navile 1-5000 44.53571, 11.34964.pdf\") fills in the middle of the map by itself."]
 settings_level = ["Settings shown at the start", "Which settings this window opens with the first time: only the main ones, or all. Then the app remembers what you chose."]
 interface_language = ["Language of the app", "The language of the pages until you choose one at the top of a page. Empty = the one the app starts in. It does not change the language of the plate."]

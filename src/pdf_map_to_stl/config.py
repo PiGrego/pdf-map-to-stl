@@ -624,6 +624,7 @@ class AppRules:
     keep_builds: int = 5  # builds kept in work_dir for each map; older ones are deleted
     validate: bool = True  # compare each build with the PDF (a few seconds more; warns about odd maps)
     open_folder: bool = True  # after Export, open the folder in the file explorer
+    announce_every_s: int = 30  # during a build, the step it is at is read aloud (role=status) at most this often; 0 = never
     centre_from_name: bool = True  # a coordinate at the end of the PDF's name fills in "Middle of the map"
     # The language of the app's pages and messages until one is chosen at the top of a page ("Interface
     # language", remembered for the whole app); "" = the language the app starts in (--lang, else
@@ -1305,6 +1306,8 @@ def _app(d: dict) -> AppRules:
         raise ValueError(f"app.start_preset is simple or detailed, not {r.start_preset!r}")
     if not r.map_folders or min(r.keep_builds, r.max_pages, r.first_symbols) < 1:
         raise ValueError("app.map_folders needs at least one folder; app.keep_builds, app.max_pages and app.first_symbols are at least 1")
+    if r.announce_every_s < 0:
+        raise ValueError(f"app.announce_every_s is 0 (never) or more seconds, not {r.announce_every_s}")
     if r.interface_language and r.interface_language not in i18n.languages():
         raise ValueError(f"app.interface_language is empty or one of {', '.join(i18n.languages())}, not {r.interface_language!r}")
     return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})

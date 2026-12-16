@@ -872,10 +872,19 @@ async function api(path, body) {
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
-async function follow(job) {  // the build's progress lines, until it is done: to see, not to hear one by one
+async function follow(job) {  // the build's progress lines, until it is done: each one to see,
+  // and to hear the step it is at, at most every app.announce_every_s seconds (0 = never), not minutes of silence
+  const every = (APP.announce_every_s ?? 30) * 1000;
+  let heard = Date.now(), said = "";
   for (;;) {
     const j = await api(`/api/job?id=${job}`);
-    if (j.lines.length) $("buildProgress").textContent = j.lines[j.lines.length - 1];
+    const line = j.lines.length ? j.lines[j.lines.length - 1] : "";
+    $("buildProgress").textContent = line;
+    if (every > 0 && line && line !== said && Date.now() - heard >= every && j.state === "running") {
+      $("buildStatus").textContent = line;  // role=status: the screen reader says it, once
+      heard = Date.now();
+      said = line;
+    }
     if (j.state === "done") return j;
     if (j.state === "error") throw new Error(j.error);
     await new Promise(r => setTimeout(r, 600));

@@ -153,6 +153,8 @@ first_symbols = 8         # symbols to recognise shown at once in page 2; the ot
 keep_builds = 5           # builds kept in work_dir for each map
 validate = true           # compare each build with the PDF (a few seconds more)
 open_folder = true        # after Export, open the folder
+announce_every_s = 30     # during a build the screen reader hears the step it is at ("Passo 5 di 9"), at most every
+                          # this many seconds; 0 = never (16 December 2026: four minutes of silence before "Fatta.")
 centre_from_name = true   # a coordinate at the end of the PDF's name ("Navile 1-5000 44.53571, 11.34964.pdf") fills in
                           # "Middle of the map", the coordinate that comes with the map (5 December 2026)
 settings_level = "basic"  # "All settings" opens with the most used ones ("basic") or with all ("advanced"), until one is chosen
