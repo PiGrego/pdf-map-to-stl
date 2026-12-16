@@ -388,9 +388,15 @@ pdf-map-to-stl legend MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [-c CONFIG.t
 .venv\Scripts\ruff check src tests
 ```
 
-The first line runs the quick tests (under a minute), for every change. The second runs all
+The first line runs the quick tests (about four minutes), for every change. The second runs all
 of them (about 45 minutes), before a change is merged: the tests marked `slow` build whole
 plates or open browser pages.
+
+GitHub runs the quick tests by itself (`.github/workflows/tests.yml`) on every pull request, on
+`main` and every night: on Windows after `Installa.cmd`, as a tester installs the program (Python
+3.12 and the newest), and on Linux with the oldest Python allowed, with `ruff`. Each night's run
+catches a new release of a library that breaks a new install; GitHub sends an email when a run
+fails. Every test runs there when asked: Actions, "tests", "Run workflow", tick "full".
 
 The tests that click in `pick.html` with a real browser need Playwright and its Chromium
 (`.venv\Scripts\pip install playwright`, then `.venv\Scripts\playwright install chromium`).

@@ -1,0 +1,86 @@
+# The automatic check: installs the program from scratch and runs the quick tests, on every pull
+# request, on main, and every night (a new release of a library can break a new install while every
+# existing one keeps working: manifold3d 4.0, 9 December 2026). The whole suite (about 45 minutes)
+# runs only when asked: Actions, "tests", "Run workflow", tick "full".
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * *"  # every night at 04:17 UTC, on main
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Also run every test (about 45 minutes)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    # As a tester installs it (COME_PROVARE.md): Installa.cmd, then the quick tests in its .venv.
+    # 3.12: the maintainer's; 3.15: the newest, the one python.org offers first (PyMuPDF falls back
+    # to 1.28 there, as onnxruntime has no wheel for it yet).
+    name: Windows, Python ${{ matrix.python }}, Installa.cmd
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.15"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Installa.cmd
+        shell: cmd
+        env:
+          MAPPE_NO_PAUSE: "1"
+          MAPPE_NO_SHORTCUT: "1"
+          PY_PYTHON: ${{ matrix.python }}   # "py -3" in Installa.cmd takes this Python
+          PY_PYTHON3: ${{ matrix.python }}
+        run: Installa.cmd
+      - name: The installed Python and libraries
+        shell: cmd
+        run: |
+          .venv\Scripts\python.exe -c "import sys; print(sys.version); assert sys.version.startswith('${{ matrix.python }}'), 'Installa.cmd took another Python'"
+          .venv\Scripts\python.exe -m pip list
+      - name: Quick tests
+        shell: cmd
+        run: |
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check -q pytest
+          .venv\Scripts\python.exe -m pytest -m "not slow" -q
+
+  linux:
+    # The oldest Python the program allows (pyproject.toml), and the style check.
+    name: Linux, Python 3.11, style
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e . pytest ruff==0.17.6
+      - run: python -m pip list
+      - run: ruff check src tests
+      - run: python -m pytest -m "not slow" -q
+
+  full:
+    name: Every test
+    if: github.event_name == 'workflow_dispatch' && inputs.full
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e . pytest
+      - run: python -m pytest -q
