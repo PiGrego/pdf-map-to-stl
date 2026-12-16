@@ -126,13 +126,8 @@ context_mm = ["Area to tell up from down", "To know what rises and what falls th
 [features]
 textures = ["Textures on the areas", "Yes: dots, ridges and waves that tell the areas apart by touch. No: every area smooth (for example to add the texture yourself in the slicer)."]
 standard_symbols = ["Symbols all alike", "Yes: every tree, boulder or object is the same symbol, easy to recognise. No: each as it is drawn on the map."]
-north_symbol = ["North symbol", "Yes: a raised symbol that says where north is, at the top right."]
-second_north_symbol = ["Second north symbol", "Yes: with the dot and ring symbol, another one at the bottom left, so the line between the two gives the direction. Not needed with the compass rose."]
-north_style = ["Kind of north symbol", "Compass rose: a star with an N on its top point. Dot and ring: the symbol of the Norwegian guidebook. Line: a line along the whole north edge. Arrow: an arrow that points north."]
-rose_points = ["Points of the compass rose", "8 = four long points and four short ones; 4 = only the long ones, simpler."]
+north_symbol = ["Compass rose", "Yes: at the top right a raised star with an N on its top point, that says where north is."]
 rose_mm = ["Size of the compass rose", "From one long point to the opposite one. The N follows it. Below 18 mm the hollow parts are hard to feel."]
-north_line_mm = ["Width of the north line", "Of the north line and of the arrow's stem. A wider line is felt as two."]
-rose_style = ["Relief of the compass rose", "Hollowed: the star is all at one height and half of each point is hollowed out, with a rim round it. Two heights: that half is only lower."]
 scale_bar = ["Scale bar", "Yes: a raised bar as long as a round distance (for example 40 metres), with the number beside it."]
 legend_frames = ["Frame round smooth samples", "Yes: in the legend the flat samples (the street) have a raised frame, or they would not be found."]
 legend_frame_mm = ["Height of that frame", "How far the frame round the smooth samples stands out. At 1.2 mm it is not taken for the ridges of the canopies."]
@@ -321,8 +316,6 @@ style = { full = "Full", short = "Short" }
 shape = { smooth = "Smooth", steps = "Steps" }
 
 [options.features]
-north_style = { rose = "Compass rose", symbol = "Dot and ring", line = "Line along the north edge", arrow = "Arrow" }
-rose_style = { hollow = "Hollowed", steps = "Two heights" }
 map_edge = { margins = "Yes", none = "No" }
 
 [options.smoothing]

@@ -14,7 +14,7 @@ from pdf_map_to_stl.pipeline import input_warnings
 def test_the_new_settings_keep_the_sizes_of_before():
     """The plates do not change: each setting starts at the value the code had."""
     cfg = load_config()
-    assert (cfg.info.pad_mm, cfg.info.gap_mm, cfg.features.north_line_mm, cfg.printer.min_floor_mm) == (5.0, 3.0, 1.8, 0.4)
+    assert (cfg.info.pad_mm, cfg.info.gap_mm, cfg.printer.min_floor_mm) == (5.0, 3.0, 0.4)
 
 
 def test_the_margin_round_the_texts_is_the_setting():
@@ -23,20 +23,13 @@ def test_the_margin_round_the_texts_is_the_setting():
     assert after.top == pytest.approx(before.top + 4.0)  # 2 mm more above and below the north
 
 
-def test_the_north_line_is_as_wide_as_the_setting():
-    line = ["features.north_style=\"line\""]
-    before = margins(load_config(overrides=line), 170.0, "navile")
-    after = margins(load_config(overrides=[*line, "features.north_line_mm=2.4"]), 170.0, "navile")
-    assert after.line_h == pytest.approx(before.line_h + 0.6)
-
-
 def test_the_water_leaves_the_plate_the_setting_says():
     assert recess_depth(-5.0, 1.8, 0.4) == pytest.approx(1.4)
     assert recess_depth(-5.0, 1.8, 0.6) == pytest.approx(1.2)
     assert recess_depth(-0.6, 1.8, 0.4) == pytest.approx(0.6)  # shallow water: as deep as asked
 
 
-@pytest.mark.parametrize("bad", ["info.pad_mm=0", "info.gap_mm=-1", "features.north_line_mm=0", "print.min_floor_mm=0"])
+@pytest.mark.parametrize("bad", ["info.pad_mm=0", "info.gap_mm=-1", "print.min_floor_mm=0"])
 def test_a_size_that_cannot_be_is_refused(bad):
     with pytest.raises(ValueError):
         load_config(overrides=[bad])

@@ -43,7 +43,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from . import braille, i18n, letters
+from . import braille, letters
 from .compose import MapModel
 from .config import CORNERS, GROOVES, QR_PLACES, Config, PrintRules, Texture
 from .generalize import generalize
@@ -260,16 +260,14 @@ class Margins:
     north: bool  # a north symbol at the top right
     title_lines: list[str]
     geo_lines: list[str]
-    geo_x: float  # where the coordinates start, right of the bottom north symbol
+    geo_x: float  # where the coordinates start
     bar: ScaleBar | None = None  # the scale bar
-    bar_where: str = ""  # "beside": on the title's line; "top": under the title; "bottom": beside the bottom-left
-    # north symbol; "under_coordinates": under the coordinates, at the bottom left; "beside_qr": left of the QR code
+    bar_where: str = ""  # "beside": on the title's line; "top": under the title; "under_coordinates": under the
+    # coordinates, at the bottom left; "beside_qr": left of the QR code
     bar_x: float = 0.0  # left edge of the bar's band
     bar_y: float = 0.0  # top edge of the band: down from the plate's top ("top"), up from its bottom ("bottom")
     qr: dict | None = None  # the QR code of point 1: link, matrix, place (position.qr_place), x, block, side, down
     geo_point_lines: list[int] = field(default_factory=list)  # Braille lines of each point's coordinates
-    second_north: bool = False  # and one at the bottom left
-    line_h: float = 0.0  # room of the north line, above the title
     letter_lines: list[str] = field(default_factory=list)  # the title in raised letters...
     letter_x: float = 5.0  # ...its left edge: right of the Braille where it fits, else under it (info.pad_mm)
     letter_downs: list[float] = field(default_factory=list)  # ...and how far down each line is
@@ -313,13 +311,8 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     """``margins`` with the QR code in this place (``position.qr_place``)."""
     spec, let = cfg.braille, cfg.letters
     north = cfg.features.north_symbol and region is None
-    style = cfg.features.north_style
-    second = north and style == "symbol" and cfg.features.second_north_symbol
-    north_w = {"symbol": NORTH_W_MM, "line": 0.0, "arrow": ARROW_W_MM + _arrow_label_room(cfg),
-               "rose": max(cfg.features.rose_mm, letters.width_mm("N", rose_letters(cfg)))}[style]
-    north_h = {"symbol": NORTH_H_MM, "line": 0.0, "arrow": ARROW_H_MM,
-               "rose": cfg.features.rose_mm + ROSE_LETTER_GAP_MM + cfg.features.rose_letter_mm}[style]
-    line_h = cfg.features.north_line_mm + NORTH_LINE_GAP_MM if north and style == "line" else 0.0  # above the title
+    north_w = max(cfg.features.rose_mm, letters.width_mm("N", rose_letters(cfg)))  # the compass rose and its N
+    north_h = cfg.features.rose_mm + ROSE_LETTER_GAP_MM + cfg.features.rose_letter_mm
     title = "" if region is not None else (title or "")
     # The right end of the top band: the north symbol, and the QR code of point 1 (in a raised frame) beside or under it.
     qr, side_w, side_h, north_x = None, north_w if north else 0.0, north_h if north else 0.0, 0.0
@@ -351,9 +344,9 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     lines, letter_lines, title_h = head.lines, head.letter_lines, head.height
     letter_x, beside_letters = head.letter_x, bool(head.letter_downs) and head.letter_downs[0] == 0
     first_row = beside_letters or bool(head.line_downs) and head.line_downs[0] == 0  # there is a line at the very top
-    # Bottom margin: north symbol at the left, then the position points' coordinates, and at
+    # Bottom margin: the position points' coordinates at the left, and at
     # the right the QR code of point 1 (in a raised frame, "qr" in Braille beside it).
-    geo_x = cfg.info.pad_mm + (NORTH_W_MM + cfg.info.pad_mm if second else 0.0)
+    geo_x = cfg.info.pad_mm
     if low:
         low["room"] = low["block"] + cfg.info.gap_mm
     texts = [p.text(cfg.position.decimals) for p in geo[:1] if p.known] if region is None and cfg.position.coordinates else []
@@ -412,31 +405,30 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     wanted = bool(bar) and let.show == "both" and let.scale
     low_under = bool(low) and not geo_h and band_h + under_bar <= qr_h  # beside the code there is room for both
     if (bar and not where and under_title > side_h and (geo_h or low) and not below
-            and under_geo <= max(NORTH_H_MM if second else 0.0, qr_h)
+            and under_geo <= qr_h
             and not (wanted and letters_at(geo_x, low_end, low_under) is None and letters_at(cfg.info.pad_mm, top_end) is not None)):
         there = scale_bar(cfg, low_end - geo_x, metres_per_mm)
         if there is not None and there.metres == bar.metres:
             where = "under_coordinates" if geo_h else "beside_qr"
     if bar and not where:
-        there = scale_bar(cfg, low_end - geo_x, metres_per_mm) if second and not geo_h and under_title > NORTH_H_MM else None
-        where = "bottom" if there is not None and there.metres == bar.metres else "top"
+        where = "top"
     bar_letters, below_bar = None, 0.0
     if wanted:
         bar_letters = letters_at({"top": cfg.info.pad_mm, "beside": beside_x}.get(where, geo_x), top_end if where in ("top", "beside") else low_end,
                                  where == "top" or where == "beside_qr" and low_under)
         below_bar = under_bar if bar_letters and bar_letters[1] >= band_h else 0.0
     left_h = under_title + below_bar if where == "top" else max(title_h, band_h) if where == "beside" else title_h
-    top = 2 * cfg.info.pad_mm + line_h + max(left_h, side_h) if (title_h or side_h or where) else 0.0
-    bottom = 2 * cfg.info.pad_mm + max(NORTH_H_MM if second else 0.0, geo_h, qr_h) if (second or geo_h or low) else 0.0
-    bar_x, bar_y = (cfg.info.pad_mm, under_title - band_h + cfg.info.pad_mm + line_h) if where == "top" else (geo_x, bottom - cfg.info.pad_mm)
+    top = 2 * cfg.info.pad_mm + max(left_h, side_h) if (title_h or side_h or where) else 0.0
+    bottom = 2 * cfg.info.pad_mm + max(geo_h, qr_h) if (geo_h or low) else 0.0
+    bar_x, bar_y = (cfg.info.pad_mm, under_title - band_h + cfg.info.pad_mm) if where == "top" else (geo_x, bottom - cfg.info.pad_mm)
     if where == "beside":  # centred on the title's first line
-        bar_x, bar_y = beside_x, cfg.info.pad_mm + line_h + max(0.0, (row_h - band_h) / 2)
+        bar_x, bar_y = beside_x, cfg.info.pad_mm + max(0.0, (row_h - band_h) / 2)
     elif where == "under_coordinates":
         bar_x, bar_y = geo_x, bottom - cfg.info.pad_mm - geo_h - cfg.info.gap_mm
     elif where == "beside_qr":  # at the foot of the code, not on the line of its "qr"
         bar_x, bar_y = geo_x, cfg.info.pad_mm + band_h + below_bar
     return Margins(top, bottom, north, lines, geo_lines, geo_x, bar, where, bar_x, bar_y, qr,
-                   [len(point) for point in per_point], second, line_h, letter_lines, letter_x, head.letter_downs, geo_letters,
+                   [len(point) for point in per_point], letter_lines, letter_x, head.letter_downs, geo_letters,
                    head.scale_letters, bar_letters, north_x, head.cut_words + (TOO_NARROW if side_w > full + 1e-6 else 0), head.line_downs, head.named, corner)
 
 
@@ -593,10 +585,10 @@ def info_box(cfg: Config, w: float, h: float, title: str | None, geo: tuple[GeoP
     in it and it is at most half the map high. Its width (``info.box_width_mm = 0``): of the widths up
     to half the map's, the one whose box has the same scale bar as the strip would, the title on at
     most ``info.box_title_lines`` lines, and the least area; the first two give way only where no width
-    has them. One north symbol only: the box is one place."""
+    has them."""
     if region is not None or not cfg.wants_box(w):
         return None
-    c = replace(cfg, features=replace(cfg.features, second_north_symbol=False))
+    c = cfg
     if cfg.info.box_width_mm > 0:
         widths = [float(cfg.info.box_width_mm)] if cfg.info.box_width_mm <= w + 1e-6 else []
     else:
@@ -716,7 +708,7 @@ def build_layers(
     else:
         ox, band_w, top_y, low_y = box_rect[0], ib.width, box_rect[3], box_rect[1] + mg.bottom
     dots: list[tuple[float, float]] = []
-    let, raised_letters, y_title = cfg.letters, [], top_y - cfg.info.pad_mm - mg.line_h
+    let, raised_letters, y_title = cfg.letters, [], top_y - cfg.info.pad_mm
     for i, line in enumerate(mg.letter_lines):
         raised_letters.append(letters.shape(line, let, ox + mg.letter_x, y_title - mg.letter_downs[i]))
     small = let.for_legend(cfg.printer.min_raised_mm)
@@ -885,30 +877,14 @@ def build_layers(
                           "braille_lines": mg.geo_point_lines[0] if mg.geo_point_lines else 0})
     layers = [lyr for lyr in layers if not lyr.geom.is_empty]
     if north:
-        style, right, y_top = cfg.features.north_style, ox + band_w - cfg.info.pad_mm - mg.corner - mg.north_x, top_y - cfg.info.pad_mm
-        if style == "line":
-            glyphs = [box(ox + cfg.info.pad_mm, y_top - cfg.features.north_line_mm, right, y_top)]
-        elif style == "arrow":
-            x = right - _arrow_label_room(cfg) - ARROW_W_MM / 2
-            glyphs = [north_arrow(x, y_top, cfg.features.north_line_mm)]
-            write_label(i18n.t("position.north_letter"), x + ARROW_W_MM / 2 + cfg.info.gap_mm, y_top - ARROW_H_MM / 2)
-        elif style == "rose":  # an N in letters on the north tip ("con la N sulla punta", 6 December 2026)
-            x, n_spec = right - cfg.features.rose_mm / 2, rose_letters(cfg)
-            raised_letters.append(letters.shape("N", n_spec, x - letters.width_mm("N", n_spec) / 2, y_top))
-            star, light, dark = north_rose(x, y_top - cfg.features.rose_letter_mm - ROSE_LETTER_GAP_MM, cfg.features.rose_mm,
-                                           cfg.features.rose_points, cfg.printer)
-            hollow = cfg.features.rose_style == "hollow"
-            if hollow:  # the star at one height, its dark halves hollowed out with a rim round them (the bronze model)
-                glyphs = [star]
-            else:
-                layers.append(Layer("north low", "north", cfg.rose_low_mm, star))  # the dark halves, lower
-                glyphs = [light]
-        else:
-            glyphs = [north_symbol(right - NORTH_W_MM / 2, y_top)]
-        if mg.second_north:
-            glyphs.append(north_symbol(ox + cfg.info.pad_mm + NORTH_W_MM / 2, low_y - cfg.info.pad_mm))
-        layers.append(Layer("north", "north", cfg.north_height_mm, unary_union(glyphs)))
-        if style == "rose" and hollow and not dark.is_empty:
+        # The compass rose, with an N in letters on its north tip ("con la N sulla punta", 6 December 2026): the star
+        # at one height, its dark halves hollowed out with a rim round them, as on the bronze model (14 December 2026).
+        right, y_top = ox + band_w - cfg.info.pad_mm - mg.corner - mg.north_x, top_y - cfg.info.pad_mm
+        x, n_spec = right - cfg.features.rose_mm / 2, rose_letters(cfg)
+        raised_letters.append(letters.shape("N", n_spec, x - letters.width_mm("N", n_spec) / 2, y_top))
+        star, dark = north_rose(x, y_top - cfg.features.rose_letter_mm - ROSE_LETTER_GAP_MM, cfg.features.rose_mm, cfg.printer)
+        layers.append(Layer("north", "north", cfg.north_height_mm, star))
+        if not dark.is_empty:
             layers.append(Layer("north hollows", "groove", cfg.north_height_mm, dark, z0_mm=min(cfg.rose_low_mm,
                                 cfg.north_height_mm - cfg.printer.layer_mm), on="north"))
     qr_info = {}
@@ -917,7 +893,7 @@ def build_layers(
         if q["place"] == "bottom":
             y_top, qx = low_y - cfg.info.pad_mm - q["down"], ox + q["x"]
         else:  # beside or under the north symbol
-            y_top, qx = top_y - cfg.info.pad_mm - mg.line_h - q["down"], ox + q["x"]
+            y_top, qx = top_y - cfg.info.pad_mm - q["down"], ox + q["x"]
         outer = box(qx, y_top - q["block"], qx + q["block"], y_top)
         layers.append(Layer("qr frame", "qr_frame", pr.qr_frame_height_mm, outer.difference(outer.buffer(-pr.qr_frame_mm))))
         # (names of their own: x0, y0 and m are the map's, used again below for the slopes)
@@ -1000,9 +976,6 @@ def build_layers(
     )
 
 
-NORTH_W_MM, NORTH_H_MM = 7.0, 20.0  # the guidebook's north symbol (north_symbol): a standard shape, not a setting
-NORTH_LINE_GAP_MM = 4.0  # between it and the title
-ARROW_W_MM, ARROW_H_MM = 8.0, 12.0
 ROSE_SHORT = 0.62  # the compass rose: its 4 short points (between the long ones), this share of a long one
 ROSE_WAIST = 0.38  # where two points meet, this share of a long one from the middle...
 ROSE_WAIST_DEG = 28.0  # ...and this far round from the long point: the long points wide, as on the bronze model
@@ -1014,58 +987,34 @@ LETTERS_GAP_MM = 10.0  # between the title in Braille and the same in raised let
 SCALE_AT_END = re.compile(r" 1:\d+$")  # "navile 1:1000": the scale after the title
 
 
-def north_symbol(cx: float, y_top: float) -> BaseGeometry:
-    """The tactile north symbol: two dots, then a ring with a stem below it; the ring end
-    points north. About 7 x 20 mm, ``y_top`` is its top edge."""
-    dots = [Point(cx, y_top - 0.75).buffer(0.75, 8), Point(cx, y_top - 3.25).buffer(0.75, 8)]
-    ring_c = (cx, y_top - 5.5 - 3.5)
-    ring = Point(ring_c).buffer(3.5, 24).difference(Point(ring_c).buffer(1.8, 24))
-    stem = box(cx - 1.0, y_top - NORTH_H_MM, cx + 1.0, ring_c[1] - 3.3)
-    return unary_union(dots + [ring, stem])
-
-
 def rose_letters(cfg: Config) -> letters.LetterSpec:
     """The letters of the N on the compass rose: ``features.rose_letter_mm`` high."""
     return replace(cfg.letters, legend_height_mm=cfg.features.rose_letter_mm).for_legend(cfg.printer.min_raised_mm)
 
 
-def north_rose(cx: float, y_top: float, size_mm: float = 24.0, points: int = 8,
-               printer: PrintRules | None = None) -> tuple[BaseGeometry, BaseGeometry, BaseGeometry]:
+def north_rose(cx: float, y_top: float, size_mm: float = 24.0,
+               printer: PrintRules | None = None) -> tuple[BaseGeometry, BaseGeometry]:
     """A compass rose like the one on a tested tactile city model in bronze (its photo, 14 December 2026: "la
     rosa dei venti la voglio così"): a star ``size_mm`` across with 4 long points (north, east, south, west)
-    and, with ``points`` = 8, 4 shorter ones between them, each point split along its middle into a light half
-    (the one on its left, seen from the middle) and a dark one. (the star, its light halves, what is hollowed out
-    of its dark halves: each with a rim on its outer side, one ridge wide once the top edge is rounded).
+    and 4 shorter ones between them, each point split along its middle into a light half (the one on its left,
+    seen from the middle) and a dark one. (the star, what is hollowed out of its dark halves: each with a rim on
+    its outer side, one ridge wide once the top edge is rounded).
     Its points end round, as wide as the smallest raised part. ``y_top`` is the tip of the north point."""
-    pr, unit = printer or PrintRules(), size_mm / 2
+    pr, unit, points = printer or PrintRules(), size_mm / 2, 8
     corners = []
     for i in range(points):
-        long = points == 4 or i % 2 == 0
+        long = i % 2 == 0
         middle = math.pi / 2 - 2 * math.pi * i / points
-        turn = math.radians(45.0 if points == 4 else ROSE_WAIST_DEG if long else 45.0 - ROSE_WAIST_DEG)
+        turn = math.radians(ROSE_WAIST_DEG if long else 45.0 - ROSE_WAIST_DEG)
         for r, angle in ((1.0 if long else ROSE_SHORT, middle), (ROSE_WAIST, middle - turn)):
             corners.append((unit * r * math.cos(angle), unit * r * math.sin(angle)))
-    least, ridge, rim = pr.min_raised_mm / 2, pr.min_ridge_mm / 2, pr.min_ridge_mm + pr.edge_mm
+    least, rim = pr.min_raised_mm / 2, pr.min_ridge_mm + pr.edge_mm
     star = Polygon(corners).buffer(-least, 8).buffer(least, 8)
     star = affinity.scale(star, *(2 * [unit / star.bounds[3]]), origin=(0, 0))  # the rounded tips still reach size_mm
-    left = unary_union([Polygon([(0.0, 0.0), corners[i], corners[i - 1]]) for i in range(0, 2 * points, 2)])
     right = unary_union([Polygon([(0.0, 0.0), corners[i], corners[i + 1]]) for i in range(0, 2 * points, 2)])
-    light = left.intersection(star).buffer(-ridge, 8).buffer(ridge, 8)
     groove = pr.min_groove_mm / 2
     dark = right.intersection(star.buffer(-rim, join_style="mitre")).buffer(-groove, 8).buffer(groove, 8)
-    return tuple(affinity.translate(g, cx, y_top - unit) for g in (star, light, dark))
-
-
-def north_arrow(cx: float, y_top: float, line_mm: float = 1.8) -> BaseGeometry:
-    """An arrow pointing up: a filled head and a stem ``line_mm`` wide (``features.north_line_mm``). ``y_top`` is its tip."""
-    w, h = ARROW_W_MM, ARROW_H_MM
-    head = Polygon([(cx, y_top), (cx - w / 2, y_top - h / 2), (cx + w / 2, y_top - h / 2)])
-    return unary_union([head, box(cx - line_mm / 2, y_top - h, cx + line_mm / 2, y_top - h / 2 + 0.1)])
-
-
-def _arrow_label_room(cfg: Config) -> float:
-    """The room of the n beside the arrow."""
-    return cfg.info.gap_mm + _label_width(i18n.t("position.north_letter"), cfg)
+    return tuple(affinity.translate(g, cx, y_top - unit) for g in (star, dark))
 
 
 def border_layer(cls: str, geom: BaseGeometry, z0: float, top: float, pattern: Texture, cfg: Config,

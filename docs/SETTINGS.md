@@ -191,8 +191,7 @@ long name goes on across the whole plate once it is under the code; nothing is n
 | `pad_mm` | `5` | free round the title, the north, the coordinates and the QR code (in the strips or the box), and round the legend |
 | `gap_mm` | `3` | between the things in the margins: the title and the scale bar, the bar and its distance in Braille, the arrow and its n |
 
-A box is never more than half the map high: where it would be, strips. With the north as a line
-(`features.north_style = "line"`) always strips: the line runs along the whole north edge. A fixed
+A box is never more than half the map high: where it would be, strips. A fixed
 plate (`--plate`, "Fixed size" on page 1) with a box shows the map on all of it. The cuts between
 pieces and their tabs keep off the whole box, so it stays in one piece. `description.txt` says
 where the box is and what is in it, and where each thing is in it; `build_notes.txt` gives its
@@ -338,14 +337,9 @@ more triangles, but only where the ground bends (`accuracy_mm`).
 |---|---|---|
 | `textures` | `true` | raised patterns on areas; `false` = every area smooth |
 | `standard_symbols` | `true` | trees, boulders, fountains and man-made objects drawn as standard tactile symbols (`class.NAME.shape`); `false` = as drawn on the map |
-| `north_symbol` | `true` | raised north symbols at the top-right and bottom-left corners |
-| `second_north_symbol` | `true` | `false` = only the one at the top right |
-| `north_style` | `"rose"` | how north is marked: `"rose"` (a compass rose: a star with a Braille n beside its north point, as blind readers asked; a cross with an arrowhead until 6 December 2026), `"symbol"` (two dots, a ring and a stem: the guidebook's), `"line"` (a raised line along the north edge) or `"arrow"` (with a Braille n) ([why](FONTI.md)) |
+| `north_symbol` | `true` | the compass rose at the top right: a star of 8 points (4 long, 4 short), all at one height, one half of each point hollowed out with a rim round it, as on a tested tactile city model in bronze, with an N on its north tip. The guidebook's dot and ring, a line, an arrow, 4 points and a rose of two heights were choices until 16 December 2026 |
 | `scale_bar` | `true` | a raised scale bar under the Braille title, with its distance in Braille (see `[scale_bar]`) |
-| `rose_points` | `8` | the star of the compass rose: 8 points, 4 long and 4 short between them, as on a tested tactile city model in bronze ("facciamola come quella in foto che è testata", 6 December 2026), or `4`. Its points end round, as wide as the smallest raised part (`[print]`) |
 | `rose_mm` | `24` | the star, from the tip of one long point to the other |
-| `north_line_mm` | `1.8` | width of the north line (`north_style = "line"`) and of the arrow's stem: a wider line is felt as two (docs/FONTI.md). The guidebook's symbol (`"symbol"`) is a standard shape, 7 x 20 mm, not a setting |
-| `rose_style` | `"hollow"` | `"hollow"`: the star stands up all at one height (`output.north_height_mm`) and one half of each point is hollowed out, with a rim round it, as on the bronze model ("la rosa dei venti la voglio così", 14 December 2026); `"steps"`: that half is only lower, with no rim (until then) |
 | `legend_frames` | `true` | a raised frame around flat samples (paved) on the legend, so they can be found |
 | `legend_frame_mm` | `1.2` | how high that frame stands: twice the ridges of the portici, not to be taken for them ("riquadro alto come il portico si può confondere, bordo più alto", 14 December 2026; 0.6 before) |
 | `window_edge` | `true` | polygon windows: a raised line just outside the polygon, so the edge of the map can be felt (outside it the plate is flat, like paved ground) |

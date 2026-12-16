@@ -58,9 +58,6 @@ NARROW_TEXTURE = ("smaller", "full_height", "lowered")
 # The few values some settings take: checked here, and offered as a list in the app ("All settings", allsettings.py).
 BLEND_FRAMES = ("lines", "outline")
 RELIEF_SHAPES = ("steps", "smooth")
-ROSE_POINTS = (4, 8)
-NORTH_STYLES = ("rose", "symbol", "line", "arrow")
-ROSE_STYLES = ("hollow", "steps")
 MAP_EDGES = ("margins", "none")
 INFO_LAYOUTS = ("auto", "box", "strip")
 JOINT_LEAST_MM = 3.0  # the shortest tab: its neck is two 0.4 mm lines more than a wall
@@ -326,15 +323,9 @@ class Features:
 
     textures: bool = True  # raised patterns on areas; false = every area smooth
     standard_symbols: bool = True  # trees, boulders, crosses as standard symbols; false = as drawn
-    north_symbol: bool = True  # raised north symbols at the top-right and bottom-left
-    second_north_symbol: bool = True  # false = only the one at the top right
-    north_style: str = "rose"  # "rose" (a compass rose: a star, with a Braille n), "symbol" (dots, ring and stem),
-    # "line" (along the north edge) or "arrow" (with a Braille n)
-    rose_points: int = 8  # the compass rose: 8 points (4 long, 4 short between them) or 4
+    north_symbol: bool = True  # the compass rose at the top right: a star of 8 points, all at one height, one half of each
+    # point hollowed out with a rim round it, as on a bronze city model (the photo of 14 December 2026), and an N
     rose_mm: float = 24.0  # the star, from the tip of one long point to the other
-    north_line_mm: float = 1.8  # width of the north line (north_style "line") and of the arrow's stem: wider, felt as two
-    rose_style: str = "hollow"  # "hollow": the star stands up all at one height, one half of each point hollowed out with a
-    # rim round it, as on a bronze city model (the photo of 14 December 2026); "steps": that half lower, with no rim
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
     legend_frame_mm: float = 1.2  # ...this high: higher than the ridges of the portici, not to be taken for them
@@ -857,10 +848,7 @@ class Config:
 
     def wants_box(self, width_mm: float) -> bool:
         """``info.layout``: whether the title, north, scale bar, coordinates and QR code go in a box
-        on a map this wide (``model3d.info_box`` checks that it fits), or in strips. Never with the
-        north as a line: it runs along the whole north edge."""
-        if self.features.north_symbol and self.features.north_style == "line":
-            return False
+        on a map this wide (``model3d.info_box`` checks that it fits), or in strips."""
         i = self.info
         return i.layout == "box" or (i.layout == "auto" and width_mm >= i.box_from_mm - 1e-6)
 
@@ -957,6 +945,8 @@ RETIRED = {
     **{f"position.{k}": _QR for k in ("qr_quiet_modules", "qr_frame_mm", "qr_frame_height_mm", "qr_corner_height_mm")},
     **{f"position.{k}": _FIXED for k in ("qr_label", "qr_letters", "coordinates_full_width")},
     "features.rose_low_mm": "output.north_height_mm (half of it)", "features.rose_letter_mm": "features.rose_mm",
+    **{f"features.{k}": "nothing: the north is the compass rose, of 8 points, hollowed (16 December 2026)" for k in (
+        "north_style", "second_north_symbol", "rose_points", "rose_style")},
     "info.box_title_lines": _FIXED,
     "scale_bar.min_length_mm": _FIXED, "scale_bar.min_tick_spacing_mm": _FIXED, "scale_bar.tick_mm": "scale_bar.width_mm",
     "relief.max_levels": "relief.max_height_mm", "relief.low": _FIXED, "relief.mesh_mm": "relief.accuracy_mm",
@@ -1264,14 +1254,8 @@ def _relief(d: dict) -> ReliefRules:
 
 def _features(d: dict) -> Features:
     f = _section(Features, d, "features")
-    if min(f.rose_mm, f.legend_frame_mm, f.north_line_mm) <= 0:
-        raise ValueError("features.rose_mm, legend_frame_mm and north_line_mm are above 0")
-    if f.rose_style not in ROSE_STYLES:
-        raise ValueError(f"features.rose_style is \"hollow\" or \"steps\", not {f.rose_style!r}")
-    if f.rose_points not in ROSE_POINTS:
-        raise ValueError(f"features.rose_points is 4 or 8, not {f.rose_points!r}")
-    if f.north_style not in NORTH_STYLES:
-        raise ValueError(f"features.north_style is \"rose\", \"symbol\", \"line\" or \"arrow\", not {f.north_style!r}")
+    if min(f.rose_mm, f.legend_frame_mm) <= 0:
+        raise ValueError("features.rose_mm and legend_frame_mm are above 0")
     if f.map_edge not in MAP_EDGES:
         raise ValueError(f"features.map_edge is \"margins\" or \"none\", not {f.map_edge!r}")
     return f

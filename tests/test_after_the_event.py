@@ -367,7 +367,6 @@ def test_paper_sizes_are_no_part_of_a_name():
 NAMES = ("Po", "Navile", "Giardini Margherita", "Parco regionale dei Gessi Bolognesi e Calanchi dell'Abbadessa", "Montesolemassimoalpino")
 PLATES = {  # what a plate can have at its head: the layout works itself out ("deve funzionare automaticamente")
     "detailed": (), "simple": ("simple",), "braille": ("letters.show=braille",), "letters": ("letters.show=letters",),
-    "symbol": ("features.north_style=symbol",), "line": ("features.north_style=line",), "arrow": ("features.north_style=arrow",),
     "no north": ("features.north_symbol=false",), "coordinates": ("position.coordinates=true",),
     "no code": ("position.qr=false",), "no bar": ("features.scale_bar=false",), "box": ("info.layout=box",), "corner": ("output.orientation_corner_mm=12",)}
 
