@@ -453,6 +453,7 @@ warn_nearest = "{n} tipi di simbolo sono stati riconosciuti dal colore di regola
 warn_size_scale = "i simboli di questo PDF sono {factor} volte la misura che le regole si aspettano ({note}); le regole sono state adattate (recognition.size_scale)."
 warn_agreement = "il modello coincide con il PDF solo sul {pct} dell'area controllata (validate.min_agreement è {min}). Guarda validation_errors.png; può dipendere da un PDF insolito (per esempio una pagina ruotata o riesportata)."
 warn_checked = "solo il {pct} della finestra si è potuto confrontare con il PDF (validate.min_checked_share è {min}): i suoi colori non sono nelle regole dei simboli, oppure non è una mappa vettoriale. Controlla symbols.csv."
+warn_repair_failed = "non sono riuscito a rendere del tutto chiusa la superficie di un file STL: aprilo in Bambu Studio, che di solito la ripara da solo, e controlla che non segnali errori."
 warn_open_edges = { one = "un file STL ha {n} bordo aperto; lo slicer potrebbe doverlo riparare.", other = "un file STL ha {n} bordi aperti; lo slicer potrebbe doverlo riparare." }
 warn_open_edges_file = { one = "il file {file} ha {n} bordo aperto o doppio; lo slicer potrebbe doverlo riparare.", other = "il file {file} ha {n} bordi aperti o doppi; lo slicer potrebbe doverlo riparare." }
 

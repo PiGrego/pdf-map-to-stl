@@ -453,6 +453,7 @@ warn_nearest = "{n} kinds of map symbol were recognised by the nearest rule colo
 warn_size_scale = "the symbols in this PDF are {factor} times the size the rules expect ({note}); the rules were scaled to match (recognition.size_scale)."
 warn_agreement = "the model agrees with the PDF on only {pct} of the checked area (validate.min_agreement is {min}). Look at validation_errors.png; an unusual PDF (for example a rotated or re-exported page) can cause this."
 warn_checked = "only {pct} of the window could be compared with the PDF (validate.min_checked_share is {min}): its colours are not in the symbol rules, or it is not a vector map. Check symbols.csv."
+warn_repair_failed = "I could not make the surface of an STL file fully closed: open it in Bambu Studio, which usually repairs it by itself, and check that it reports no errors."
 warn_open_edges = { one = "an STL file has {n} open edge; the slicer may need to repair it.", other = "an STL file has {n} open edges; the slicer may need to repair it." }
 warn_open_edges_file = { one = "the file {file} has {n} open or doubled edge; the slicer may need to repair it.", other = "the file {file} has {n} open or doubled edges; the slicer may need to repair it." }
 

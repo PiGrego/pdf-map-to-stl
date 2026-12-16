@@ -35,6 +35,7 @@ from .model3d import (
     layer_summary,
     margins,
     solid_within,
+    specks,
     split_within,
     write_stl,
 )
@@ -429,7 +430,7 @@ def _stl_files(stl: dict) -> list[dict]:
 def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: list[dict] = (), unknown: float = 0.0) -> list[str]:
     """Signs that the input, not the map, is the problem: a model that disagrees with the
     PDF, a window that could hardly be checked, an STL that is not closed, symbols known
-    only by their nearest colour, symbol sizes that differ from the rules."""
+    only by their nearest colour, symbol sizes that differ from the rules, a mesh repair that failed."""
     out = []
     nearest = [r for r in inventory if "[nearest colour" in r["isom"]]
     def pct(x: float, spec: str) -> str:
@@ -448,6 +449,8 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
     share = v.get("checked_share_of_window") if v else None
     if share is not None and share < cfg.validate.min_checked_share:
         out.append(i18n.t("pipeline.warn_checked", pct=pct(share, ".0%"), min=pct(cfg.validate.min_checked_share, ".0%")))
+    if any(s.get("repair_failed") or (s.get("definition") or {}).get("repair_failed") for s in stls):
+        out.append(i18n.t("pipeline.warn_repair_failed"))
     for s in stls:
         if s.get("open_edges"):
             out.append(i18n.t("pipeline.warn_open_edges_file", file=s["file"], n=s["open_edges"]) if "file" in s
@@ -624,6 +627,10 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
         "readable": unknown <= cfg.recognition.max_unknown_share,
         "warnings": input_warnings(validation, cfg, [*_stl_files(stl), *_stl_files(legend_stl), *parts, *legend_parts],
                                    inventory, unknown),
+        # Pieces too small to print, left out of the STL: crumbs of the geometry (cut ends of the water's waves,
+        # 0.0001 mm2 and less, the largest 0.15 x 0.44 mm on the Giardini Margherita): here, not in build_notes.txt,
+        # where 139 of them would only alarm the operator.
+        "specks_left_out": specks(t),
         "recognition": {"size_scale": cfg.size_scale_used, "note": cfg.size_scale_note, "maker": cfg.maker_used,
                         "maker_rules": sum(1 for r in cfg.rules_in_use if r.maker)},
         "seconds": round(time.perf_counter() - t0, 2),

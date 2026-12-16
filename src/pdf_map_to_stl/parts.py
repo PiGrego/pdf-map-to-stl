@@ -26,6 +26,7 @@ from pathlib import Path
 from manifold3d import Manifold, OpType
 from shapely.ops import unary_union
 
+from .config import PrintRules
 from .i18n import num, t
 from .model3d import (
     TactileModel,
@@ -94,7 +95,7 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
             note = t("parts.flat_skin") if layer.height_mm == 0 else t("parts.raised", height=num(layer.height_mm))
             top = base_z + layer.height_mm
         else:
-            depth = recess_depth(layer.height_mm, base_z)
+            depth = recess_depth(layer.height_mm, base_z, (tm.printer or PrintRules()).min_floor_mm)
             floor = base_z - depth
             col = _column(layer.geom, max(0.2, floor - skin), floor)
             removed_from_base.append(_column(layer.geom, max(0.2, floor - skin), base_z + 1))

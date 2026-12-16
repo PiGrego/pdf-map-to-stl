@@ -266,7 +266,7 @@ def no_go(p: Pieces, cfg: Config, layers, base_mm: float, floor_mm: float, prefi
     for lyr in layers:
         if lyr.role in AVOID:
             out.append(lyr.geom.buffer(CLEAR_MM))
-        elif lyr.role == "terrain" and lyr.height_mm < 0 and base_mm - recess_depth(lyr.height_mm, base_mm) < floor_mm - 1e-9:
+        elif lyr.role == "terrain" and lyr.height_mm < 0 and base_mm - recess_depth(lyr.height_mm, base_mm, cfg.printer.min_floor_mm) < floor_mm - 1e-9:
             out.append(lyr.geom)
     if cfg.pieces.label:
         for piece in p.pieces:

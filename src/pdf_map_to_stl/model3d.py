@@ -52,9 +52,6 @@ from .geometry import areal, polygons
 from .relief import Relief, Surface, smooth_surface
 from .scene import PT_TO_MM
 
-MIN_FLOOR_MM = 0.4  # a recess always leaves at least this much plate under it
-EDGE_PAD_MM = 5.0  # margin around Braille text
-BAR_GAP_MM = 3.0  # scale bar: space between the title and the bar, and between the bar and its label
 MIN_PRINT_AREA_MM2 = 0.05  # polygons smaller than this are numerical dust, not features
 # Writing the STL (printable_mesh): far below what a printer or a finger can resolve.
 MERGE_MM = 1e-4  # edges shorter than this are collapsed
@@ -205,7 +202,7 @@ def scale_bar(cfg: Config, room_mm: float, metres_per_mm: float | None) -> Scale
         label = f"{metres / 1000:g} km" if metres >= 1000 else f"{metres:g} m"
         label_w = (len(braille.to_cells(label)) * cfg.braille.cell_spacing_mm if cfg.letters.braille
                    else letters.width_mm(label, cfg.letters))
-        if length > sb.max_length_mm + 1e-6 or sb.width_mm + length + BAR_GAP_MM + label_w > room_mm + 1e-6:
+        if length > sb.max_length_mm + 1e-6 or sb.width_mm + length + cfg.info.gap_mm + label_w > room_mm + 1e-6:
             continue
         if length < sb.min_length_mm:
             return None
@@ -226,7 +223,7 @@ def _label_width(text: str, cfg: Config) -> float:
 
 
 def _bar_label_x(bar: ScaleBar, cfg: Config, x: float) -> float:
-    return x + cfg.scale_bar.width_mm + bar.length_mm + BAR_GAP_MM
+    return x + cfg.scale_bar.width_mm + bar.length_mm + cfg.info.gap_mm
 
 
 def bar_letter_spec(cfg: Config) -> letters.LetterSpec:
@@ -274,7 +271,7 @@ class Margins:
     second_north: bool = False  # and one at the bottom left
     line_h: float = 0.0  # room of the north line, above the title
     letter_lines: list[str] = field(default_factory=list)  # the title in raised letters...
-    letter_x: float = EDGE_PAD_MM  # ...its left edge: right of the Braille where it fits, else under it
+    letter_x: float = 5.0  # ...its left edge: right of the Braille where it fits, else under it (info.pad_mm)
     letter_downs: list[float] = field(default_factory=list)  # ...and how far down each line is
     geo_letters: list[str] = field(default_factory=list)  # the coordinates in raised letters
     scale_letters: tuple[str, float, float] | None = None  # the scale in small letters beside its Braille: text, left edge, top
@@ -322,7 +319,7 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
                "rose": max(cfg.features.rose_mm, letters.width_mm("N", rose_letters(cfg)))}[style]
     north_h = {"symbol": NORTH_H_MM, "line": 0.0, "arrow": ARROW_H_MM,
                "rose": cfg.features.rose_mm + ROSE_LETTER_GAP_MM + cfg.features.rose_letter_mm}[style]
-    line_h = NORTH_LINE_MM + NORTH_LINE_GAP_MM if north and style == "line" else 0.0  # above the title
+    line_h = cfg.features.north_line_mm + NORTH_LINE_GAP_MM if north and style == "line" else 0.0  # above the title
     title = "" if region is not None else (title or "")
     # The right end of the top band: the north symbol, and the QR code of point 1 (in a raised frame) beside or under it.
     qr, side_w, side_h, north_x = None, north_w if north else 0.0, north_h if north else 0.0, 0.0
@@ -333,20 +330,20 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
         matrix = qr_matrix(link)
         side = (len(matrix) + 2 * pr.qr_quiet_modules) * pr.qr_module_mm
         block = side + 2 * pr.qr_frame_mm
-        qr = {"link": link, "matrix": matrix, "place": place, "x": w - EDGE_PAD_MM - block - (corner if place != "bottom" else 0.0), "block": block, "side": side,
+        qr = {"link": link, "matrix": matrix, "place": place, "x": w - cfg.info.pad_mm - block - (corner if place != "bottom" else 0.0), "block": block, "side": side,
               "down": 0.0}
         if place == "beside_north":
-            qr["x"] -= side_w + EDGE_PAD_MM if side_w else 0.0
+            qr["x"] -= side_w + cfg.info.pad_mm if side_w else 0.0
             qr["down"] = max(0.0, side_h - block)  # its foot on a line with that of the north symbol
-            side_w, side_h = side_w + (EDGE_PAD_MM if side_w else 0.0) + block, max(side_h, block)
+            side_w, side_h = side_w + (cfg.info.pad_mm if side_w else 0.0) + block, max(side_h, block)
         elif place == "under_north":
-            qr["down"] = side_h + EDGE_PAD_MM if side_h else 0.0
+            qr["down"] = side_h + cfg.info.pad_mm if side_h else 0.0
             north_x = max(0.0, (block - side_w) / 2)  # the north symbol over the middle of the code
             side_w, side_h = max(side_w, block), qr["down"] + block
     side_w += corner if side_w else 0.0
     low = qr if qr and place == "bottom" else None  # ...or at the bottom right
-    room = w - 2 * EDGE_PAD_MM - (side_w + EDGE_PAD_MM if side_w else 0)
-    free_from, full = side_h + BAR_GAP_MM, w - 2 * EDGE_PAD_MM  # under the right end, the whole width is free
+    room = w - 2 * cfg.info.pad_mm - (side_w + cfg.info.pad_mm if side_w else 0)
+    free_from, full = side_h + cfg.info.gap_mm, w - 2 * cfg.info.pad_mm  # under the right end, the whole width is free
 
     def room_at(down: float) -> float:
         return full if not side_w or down >= free_from - 1e-6 else room
@@ -356,12 +353,12 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     first_row = beside_letters or bool(head.line_downs) and head.line_downs[0] == 0  # there is a line at the very top
     # Bottom margin: north symbol at the left, then the position points' coordinates, and at
     # the right the QR code of point 1 (in a raised frame, "qr" in Braille beside it).
-    geo_x = EDGE_PAD_MM + (NORTH_W_MM + EDGE_PAD_MM if second else 0.0)
+    geo_x = cfg.info.pad_mm + (NORTH_W_MM + cfg.info.pad_mm if second else 0.0)
     if low:
-        low["room"] = low["block"] + BAR_GAP_MM
+        low["room"] = low["block"] + cfg.info.gap_mm
     texts = [p.text(cfg.position.decimals) for p in geo[:1] if p.known] if region is None and cfg.position.coordinates else []
-    geo_cells = _cells_that_fit(w - geo_x - EDGE_PAD_MM - (low["room"] if low else 0.0), spec)
-    full_cells = _cells_that_fit(w - geo_x - EDGE_PAD_MM, spec)
+    geo_cells = _cells_that_fit(w - geo_x - cfg.info.pad_mm - (low["room"] if low else 0.0), spec)
+    full_cells = _cells_that_fit(w - geo_x - cfg.info.pad_mm, spec)
     # Each point's coordinates on as few lines as possible: if they need fewer lines across
     # the whole margin than beside the QR code, the code goes below them.
     per_point = [coordinate_lines(s, geo_cells) for s in texts]
@@ -373,36 +370,36 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     geo_lines, geo_letters = [line for point in per_point for line in point], []
     geo_h = (len(geo_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm if geo_lines else 0.0
     if not let.braille:  # in raised letters, beside the code
-        room_beside = w - geo_x - EDGE_PAD_MM - (low["room"] if low else 0.0)
+        room_beside = w - geo_x - cfg.info.pad_mm - (low["room"] if low else 0.0)
         per_point = [letter_coordinates(s, room_beside, let) for s in texts]
         geo_lines, geo_letters, below = [], [line for point in per_point for line in point], False
         geo_h = let.block_height_mm(len(geo_letters))
     if low:
-        low["down"] = geo_h + BAR_GAP_MM if below and geo_lines else 0.0  # from the top of the bottom margin
+        low["down"] = geo_h + cfg.info.gap_mm if below and geo_lines else 0.0  # from the top of the bottom margin
     # The scale bar, where the plate does not have to grow for it: under the title, beside the
     # top-right north symbol; else on the title's line, after it, or under the coordinates, at
     # the bottom left, or left of the QR code, when the same bar fits there; under a long title, beside the bottom-left
     # north symbol (if no coordinates are there); else under the title, in a taller top margin.
     band_h = max(cfg.scale_bar.tick_mm, _label_height(cfg))
-    under_title = title_h + (BAR_GAP_MM if title_h else 0.0) + band_h
+    under_title = title_h + (cfg.info.gap_mm if title_h else 0.0) + band_h
     bar = scale_bar(cfg, room_at(under_title - band_h), metres_per_mm) if cfg.features.scale_bar and region is None else None
     where, beside_x, row_h = "", 0.0, 0.0
     if bar and first_row and under_title > side_h and not head.scale_letters:
         beside = bool(letter_lines) and beside_letters  # the letters on the Braille's line, or alone
         beside_x = (letter_x + letters.width_mm(letter_lines[0], let) if beside
-                    else EDGE_PAD_MM + braille.width_mm(lines[0], spec)) + LETTERS_GAP_MM
+                    else cfg.info.pad_mm + braille.width_mm(lines[0], spec)) + LETTERS_GAP_MM
         row_h = max(spec.cell_height_mm if lines else 0.0, let.height_mm if beside else 0.0)
-        there = scale_bar(cfg, EDGE_PAD_MM + room - beside_x, metres_per_mm)
+        there = scale_bar(cfg, cfg.info.pad_mm + room - beside_x, metres_per_mm)
         where = "beside" if there is not None and there.metres == bar.metres else ""
     qr_h = low["down"] + low["block"] if low else 0.0
-    under_geo = geo_h + BAR_GAP_MM + band_h if geo_h else band_h
-    low_end = low["x"] - BAR_GAP_MM if low else w - EDGE_PAD_MM  # how far right the bar may go at the bottom
+    under_geo = geo_h + cfg.info.gap_mm + band_h if geo_h else band_h
+    low_end = low["x"] - cfg.info.gap_mm if low else w - cfg.info.pad_mm  # how far right the bar may go at the bottom
 
     here = room_at(under_title - band_h)  # ...and under the title: up to 3 mm from what is beside it
-    top_end = EDGE_PAD_MM + here + (EDGE_PAD_MM - BAR_GAP_MM if here < full else 0.0)
+    top_end = cfg.info.pad_mm + here + (cfg.info.pad_mm - cfg.info.gap_mm if here < full else 0.0)
 
     small_h = bar_letter_spec(cfg).height_mm
-    under_bar = BAR_GAP_MM + small_h  # what the letters under the bar's Braille add to its height
+    under_bar = cfg.info.gap_mm + small_h  # what the letters under the bar's Braille add to its height
 
     def letters_at(x: float, end: float, under: bool = False) -> tuple[float, float] | None:
         """Where the bar's distance goes in letters, for a bar from ``x`` on: after its Braille, or (``under``)
@@ -411,12 +408,12 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
         after, wide = x + braille.width_mm(bar.label, spec) + BAR_LETTERS_GAP_MM, letters.width_mm(bar.label, bar_letter_spec(cfg))
         if after + wide <= end + 1e-6:
             return after, (band_h - small_h) / 2
-        return (x, band_h + BAR_GAP_MM) if under and x + wide <= end + 1e-6 else None
+        return (x, band_h + cfg.info.gap_mm) if under and x + wide <= end + 1e-6 else None
     wanted = bool(bar) and let.show == "both" and let.scale
     low_under = bool(low) and not geo_h and band_h + under_bar <= qr_h  # beside the code there is room for both
     if (bar and not where and under_title > side_h and (geo_h or low) and not below
             and under_geo <= max(NORTH_H_MM if second else 0.0, qr_h)
-            and not (wanted and letters_at(geo_x, low_end, low_under) is None and letters_at(EDGE_PAD_MM, top_end) is not None)):
+            and not (wanted and letters_at(geo_x, low_end, low_under) is None and letters_at(cfg.info.pad_mm, top_end) is not None)):
         there = scale_bar(cfg, low_end - geo_x, metres_per_mm)
         if there is not None and there.metres == bar.metres:
             where = "under_coordinates" if geo_h else "beside_qr"
@@ -425,19 +422,19 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
         where = "bottom" if there is not None and there.metres == bar.metres else "top"
     bar_letters, below_bar = None, 0.0
     if wanted:
-        bar_letters = letters_at({"top": EDGE_PAD_MM, "beside": beside_x}.get(where, geo_x), top_end if where in ("top", "beside") else low_end,
+        bar_letters = letters_at({"top": cfg.info.pad_mm, "beside": beside_x}.get(where, geo_x), top_end if where in ("top", "beside") else low_end,
                                  where == "top" or where == "beside_qr" and low_under)
         below_bar = under_bar if bar_letters and bar_letters[1] >= band_h else 0.0
     left_h = under_title + below_bar if where == "top" else max(title_h, band_h) if where == "beside" else title_h
-    top = 2 * EDGE_PAD_MM + line_h + max(left_h, side_h) if (title_h or side_h or where) else 0.0
-    bottom = 2 * EDGE_PAD_MM + max(NORTH_H_MM if second else 0.0, geo_h, qr_h) if (second or geo_h or low) else 0.0
-    bar_x, bar_y = (EDGE_PAD_MM, under_title - band_h + EDGE_PAD_MM + line_h) if where == "top" else (geo_x, bottom - EDGE_PAD_MM)
+    top = 2 * cfg.info.pad_mm + line_h + max(left_h, side_h) if (title_h or side_h or where) else 0.0
+    bottom = 2 * cfg.info.pad_mm + max(NORTH_H_MM if second else 0.0, geo_h, qr_h) if (second or geo_h or low) else 0.0
+    bar_x, bar_y = (cfg.info.pad_mm, under_title - band_h + cfg.info.pad_mm + line_h) if where == "top" else (geo_x, bottom - cfg.info.pad_mm)
     if where == "beside":  # centred on the title's first line
-        bar_x, bar_y = beside_x, EDGE_PAD_MM + line_h + max(0.0, (row_h - band_h) / 2)
+        bar_x, bar_y = beside_x, cfg.info.pad_mm + line_h + max(0.0, (row_h - band_h) / 2)
     elif where == "under_coordinates":
-        bar_x, bar_y = geo_x, bottom - EDGE_PAD_MM - geo_h - BAR_GAP_MM
+        bar_x, bar_y = geo_x, bottom - cfg.info.pad_mm - geo_h - cfg.info.gap_mm
     elif where == "beside_qr":  # at the foot of the code, not on the line of its "qr"
-        bar_x, bar_y = geo_x, EDGE_PAD_MM + band_h + below_bar
+        bar_x, bar_y = geo_x, cfg.info.pad_mm + band_h + below_bar
     return Margins(top, bottom, north, lines, geo_lines, geo_x, bar, where, bar_x, bar_y, qr,
                    [len(point) for point in per_point], second, line_h, letter_lines, letter_x, head.letter_downs, geo_letters,
                    head.scale_letters, bar_letters, north_x, head.cut_words + (TOO_NARROW if side_w > full + 1e-6 else 0), head.line_downs, head.named, corner)
@@ -457,7 +454,7 @@ class TitleRows:
     named: int = 0  # how many of them are the name; one more is the scale
     letter_lines: list[str] = field(default_factory=list)  # in raised letters
     letter_downs: list[float] = field(default_factory=list)
-    letter_x: float = EDGE_PAD_MM
+    letter_x: float = 5.0  # info.pad_mm (_title_rows sets it)
     scale_letters: tuple[str, float, float] | None = None
     height: float = 0.0
     cut_words: int = 0
@@ -497,7 +494,7 @@ def _title_rows(title: str, cfg: Config, room_at: Callable[[float], float], belo
     """The title in rows, always in the same order (14 December 2026): the name in Braille, the same in letters
     under it (or beside it, where both fit on a line), then the scale in Braille and in letters. With one writing,
     or ``letters.scale`` off, the scale is written after the name."""
-    spec, let, out = cfg.braille, cfg.letters, TitleRows()
+    spec, let, out = cfg.braille, cfg.letters, TitleRows(letter_x=cfg.info.pad_mm)
     if not title:
         return out
     found = SCALE_AT_END.search(title)
@@ -519,28 +516,28 @@ def _title_rows(title: str, cfg: Config, room_at: Callable[[float], float], belo
         text = letters.to_letters(name if both else title)
         beside = max([in_braille(s) for s in out.lines] + [0.0]) + LETTERS_GAP_MM
         if out.lines and text and beside + in_letters(text) <= room_at(0.0) + 1e-6:
-            out.letter_x, out.letter_lines, out.letter_downs = EDGE_PAD_MM + beside, [text], [0.0]
+            out.letter_x, out.letter_lines, out.letter_downs = cfg.info.pad_mm + beside, [text], [0.0]
         elif text:
-            out.letter_lines, out.letter_downs, cuts = _flow(text, bottom + BAR_GAP_MM if out.lines else 0.0, let.height_mm,
+            out.letter_lines, out.letter_downs, cuts = _flow(text, bottom + cfg.info.gap_mm if out.lines else 0.0, let.height_mm,
                                                              let.line_spacing_mm, in_letters, room_at, below)
             out.cut_words += cuts
         if out.letter_downs:
             bottom = max(bottom, out.letter_downs[-1] + let.height_mm)
     if apart:
         small = let.for_legend(cfg.printer.min_raised_mm)
-        cell, high, gap = spec.cell_height_mm, small.height_mm, BAR_GAP_MM
+        cell, high, gap = spec.cell_height_mm, small.height_mm, cfg.info.gap_mm
         row, after = max(cell, high), in_braille(apart) + BAR_LETTERS_GAP_MM
         wide, down = after + letters.width_mm(apart, small), bottom + gap
         if wide > room_at(down) + 1e-6 and wide <= full + 1e-6 and down < below and below + row <= down + cell + gap + high:
             down = below  # lower, where it fits on one row
         if wide <= room_at(down) + 1e-6:
             out.line_downs.append(down + (row - cell) / 2)
-            out.scale_letters, bottom = (apart, EDGE_PAD_MM + after, down + (row - high) / 2), down + row
+            out.scale_letters, bottom = (apart, cfg.info.pad_mm + after, down + (row - high) / 2), down + row
         else:  # a narrow plate: the letters under the Braille
             if max(in_braille(apart), letters.width_mm(apart, small)) > room_at(down) + 1e-6:
                 down = max(down, below)
             out.line_downs.append(down)
-            out.scale_letters, bottom = (apart, EDGE_PAD_MM, down + cell + gap), down + cell + gap + high
+            out.scale_letters, bottom = (apart, cfg.info.pad_mm, down + cell + gap), down + cell + gap + high
         out.lines.append(apart)
     out.height = bottom
     return out
@@ -719,7 +716,7 @@ def build_layers(
     else:
         ox, band_w, top_y, low_y = box_rect[0], ib.width, box_rect[3], box_rect[1] + mg.bottom
     dots: list[tuple[float, float]] = []
-    let, raised_letters, y_title = cfg.letters, [], top_y - EDGE_PAD_MM - mg.line_h
+    let, raised_letters, y_title = cfg.letters, [], top_y - cfg.info.pad_mm - mg.line_h
     for i, line in enumerate(mg.letter_lines):
         raised_letters.append(letters.shape(line, let, ox + mg.letter_x, y_title - mg.letter_downs[i]))
     small = let.for_legend(cfg.printer.min_raised_mm)
@@ -727,7 +724,7 @@ def build_layers(
         text, x, down = mg.scale_letters
         raised_letters.append(letters.shape(text, small, ox + x, y_title - down))
     for i, line in enumerate(mg.geo_letters):
-        raised_letters.append(letters.shape(line, let, ox + geo_x, low_y - EDGE_PAD_MM - i * let.line_spacing_mm))
+        raised_letters.append(letters.shape(line, let, ox + geo_x, low_y - cfg.info.pad_mm - i * let.line_spacing_mm))
 
     braille_texts = [*lines, *geo_lines]
 
@@ -739,9 +736,9 @@ def build_layers(
             raised_letters.append(letters.shape(text, let, x, yc + let.height_mm / 2))
 
     for i, line in enumerate(lines):
-        dots += braille.dot_centres(line, spec, ox + EDGE_PAD_MM, y_title - mg.line_downs[i])
+        dots += braille.dot_centres(line, spec, ox + cfg.info.pad_mm, y_title - mg.line_downs[i])
     for i, line in enumerate(geo_lines):
-        dots += braille.dot_centres(line, spec, ox + geo_x, low_y - EDGE_PAD_MM - i * spec.line_spacing_mm)
+        dots += braille.dot_centres(line, spec, ox + geo_x, low_y - cfg.info.pad_mm - i * spec.line_spacing_mm)
 
     plate = box(0, 0, w, total_h)
     c = min(cfg.orientation_corner_mm, w / 3, total_h / 3)
@@ -888,13 +885,13 @@ def build_layers(
                           "braille_lines": mg.geo_point_lines[0] if mg.geo_point_lines else 0})
     layers = [lyr for lyr in layers if not lyr.geom.is_empty]
     if north:
-        style, right, y_top = cfg.features.north_style, ox + band_w - EDGE_PAD_MM - mg.corner - mg.north_x, top_y - EDGE_PAD_MM
+        style, right, y_top = cfg.features.north_style, ox + band_w - cfg.info.pad_mm - mg.corner - mg.north_x, top_y - cfg.info.pad_mm
         if style == "line":
-            glyphs = [box(ox + EDGE_PAD_MM, y_top - NORTH_LINE_MM, right, y_top)]
+            glyphs = [box(ox + cfg.info.pad_mm, y_top - cfg.features.north_line_mm, right, y_top)]
         elif style == "arrow":
             x = right - _arrow_label_room(cfg) - ARROW_W_MM / 2
-            glyphs = [north_arrow(x, y_top)]
-            write_label(i18n.t("position.north_letter"), x + ARROW_W_MM / 2 + BAR_GAP_MM, y_top - ARROW_H_MM / 2)
+            glyphs = [north_arrow(x, y_top, cfg.features.north_line_mm)]
+            write_label(i18n.t("position.north_letter"), x + ARROW_W_MM / 2 + cfg.info.gap_mm, y_top - ARROW_H_MM / 2)
         elif style == "rose":  # an N in letters on the north tip ("con la N sulla punta", 6 December 2026)
             x, n_spec = right - cfg.features.rose_mm / 2, rose_letters(cfg)
             raised_letters.append(letters.shape("N", n_spec, x - letters.width_mm("N", n_spec) / 2, y_top))
@@ -909,7 +906,7 @@ def build_layers(
         else:
             glyphs = [north_symbol(right - NORTH_W_MM / 2, y_top)]
         if mg.second_north:
-            glyphs.append(north_symbol(ox + EDGE_PAD_MM + NORTH_W_MM / 2, low_y - EDGE_PAD_MM))
+            glyphs.append(north_symbol(ox + cfg.info.pad_mm + NORTH_W_MM / 2, low_y - cfg.info.pad_mm))
         layers.append(Layer("north", "north", cfg.north_height_mm, unary_union(glyphs)))
         if style == "rose" and hollow and not dark.is_empty:
             layers.append(Layer("north hollows", "groove", cfg.north_height_mm, dark, z0_mm=min(cfg.rose_low_mm,
@@ -918,9 +915,9 @@ def build_layers(
     if mg.qr:
         q, pr = mg.qr, cfg.position
         if q["place"] == "bottom":
-            y_top, qx = low_y - EDGE_PAD_MM - q["down"], ox + q["x"]
+            y_top, qx = low_y - cfg.info.pad_mm - q["down"], ox + q["x"]
         else:  # beside or under the north symbol
-            y_top, qx = top_y - EDGE_PAD_MM - mg.line_h - q["down"], ox + q["x"]
+            y_top, qx = top_y - cfg.info.pad_mm - mg.line_h - q["down"], ox + q["x"]
         outer = box(qx, y_top - q["block"], qx + q["block"], y_top)
         layers.append(Layer("qr frame", "qr_frame", pr.qr_frame_height_mm, outer.difference(outer.buffer(-pr.qr_frame_mm))))
         # (names of their own: x0, y0 and m are the map's, used again below for the slopes)
@@ -1003,9 +1000,7 @@ def build_layers(
     )
 
 
-NORTH_W_MM = 7.0
-NORTH_H_MM = 20.0
-NORTH_LINE_MM = 1.8  # a wider line is felt as two (docs/FONTI.md)
+NORTH_W_MM, NORTH_H_MM = 7.0, 20.0  # the guidebook's north symbol (north_symbol): a standard shape, not a setting
 NORTH_LINE_GAP_MM = 4.0  # between it and the title
 ARROW_W_MM, ARROW_H_MM = 8.0, 12.0
 ROSE_SHORT = 0.62  # the compass rose: its 4 short points (between the long ones), this share of a long one
@@ -1061,16 +1056,16 @@ def north_rose(cx: float, y_top: float, size_mm: float = 24.0, points: int = 8,
     return tuple(affinity.translate(g, cx, y_top - unit) for g in (star, light, dark))
 
 
-def north_arrow(cx: float, y_top: float) -> BaseGeometry:
-    """An arrow pointing up: a filled head and a stem. ``y_top`` is its tip."""
+def north_arrow(cx: float, y_top: float, line_mm: float = 1.8) -> BaseGeometry:
+    """An arrow pointing up: a filled head and a stem ``line_mm`` wide (``features.north_line_mm``). ``y_top`` is its tip."""
     w, h = ARROW_W_MM, ARROW_H_MM
     head = Polygon([(cx, y_top), (cx - w / 2, y_top - h / 2), (cx + w / 2, y_top - h / 2)])
-    return unary_union([head, box(cx - NORTH_LINE_MM / 2, y_top - h, cx + NORTH_LINE_MM / 2, y_top - h / 2 + 0.1)])
+    return unary_union([head, box(cx - line_mm / 2, y_top - h, cx + line_mm / 2, y_top - h / 2 + 0.1)])
 
 
 def _arrow_label_room(cfg: Config) -> float:
     """The room of the n beside the arrow."""
-    return BAR_GAP_MM + _label_width(i18n.t("position.north_letter"), cfg)
+    return cfg.info.gap_mm + _label_width(i18n.t("position.north_letter"), cfg)
 
 
 def border_layer(cls: str, geom: BaseGeometry, z0: float, top: float, pattern: Texture, cfg: Config,
@@ -1153,13 +1148,18 @@ def texture_levels(height_mm: float, pattern: Texture, cfg: Config) -> tuple[flo
         area = round(h - ph, 6)
     else:
         area = h
-    z0 = area if area >= 0 else -recess_depth(area, cfg.base_mm)
+    z0 = area if area >= 0 else -recess_depth(area, cfg.base_mm, cfg.printer.min_floor_mm)
     return area, z0, z0 + ph
 
 
-def recess_depth(height_mm: float, base_mm: float) -> float:
-    """How deep a recessed class is actually cut (always leaving a floor)."""
-    return min(-height_mm, base_mm - MIN_FLOOR_MM)
+def recess_depth(height_mm: float, base_mm: float, floor_mm: float) -> float:
+    """How deep a recessed class is actually cut: always leaving ``floor_mm`` of plate under it (``print.min_floor_mm``)."""
+    return min(-height_mm, base_mm - floor_mm)
+
+
+def _floor(t: TactileModel) -> float:
+    """The plate always left under a recess (``print.min_floor_mm``)."""
+    return (t.printer or PrintRules()).min_floor_mm
 
 
 def join_layers(layers: list[Layer], cfg: Config) -> list[Layer]:
@@ -2057,6 +2057,12 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tup
 # ----------------------------------------------------------------------------- solid
 
 
+def specks(t: TactileModel) -> int:
+    """How many pieces of the model's areas are smaller than ``MIN_PRINT_AREA_MM2``: left out of the STL
+    (``_cross_section``), far below what the nozzle lays or a finger feels (build_notes.txt counts them)."""
+    return sum(1 for layer in t.layers for p in polygons(layer.geom) if 0 < p.area < MIN_PRINT_AREA_MM2)
+
+
 def _cross_section(g: BaseGeometry) -> CrossSection:
     contours = []
     for p in polygons(g):
@@ -2199,11 +2205,12 @@ def solid_within(t: TactileModel, max_triangles: int, measure: Callable[[Manifol
             # Smooth slopes only add triangles, so this definition cannot fit; and draping a model this large can need
             # more memory than the computer has (the whole Giardini Margherita, 6 December 2026: 22 million triangles).
             continue
-        solid = printable_mesh(on_the_ground(flat, coarse))[0]
+        solid, moved = printable_mesh(on_the_ground(flat, coarse))
         n = measure(solid) if measure else solid.num_tri()
         if not max_triangles or n <= max_triangles or last:
             return solid, {"level": level, "round_step_mm": step, "relief_mesh_mm": coarse.surface.mesh_mm if coarse.surface else None,
-                           "pattern_outline_mm": simplify, "triangles": n, "max_triangles": max_triangles}
+                           "pattern_outline_mm": simplify, "triangles": n, "max_triangles": max_triangles,
+                           "repair_failed": moved < 0}
     raise AssertionError("unreachable")
 
 
@@ -2270,7 +2277,7 @@ def flat_solid(t: TactileModel, round_step_mm: float = ROUND_STEP_MM, simplify_m
         elif layer.height_mm > 0:
             raised.append(cs.extrude(layer.height_mm).translate((0, 0, t.base_mm)))
         elif layer.height_mm < 0:  # a recess (water), a sign cut into the plate (the compass rose)
-            depth = recess_depth(layer.height_mm, t.base_mm)
+            depth = recess_depth(layer.height_mm, t.base_mm, _floor(t))
             recessed.append(cs.extrude(depth + 0.01).translate((0, 0, t.base_mm - depth)))
     solid = Manifold.batch_boolean(raised, OpType.Add)
     if recessed:
@@ -2482,7 +2489,7 @@ def _split_sides(pos: np.ndarray, tri: np.ndarray, pairs: np.ndarray, points: np
 
 def recess_floors(t: TactileModel) -> list[tuple[BaseGeometry, float]]:
     """Each recessed area with the height of its floor above the table."""
-    return [(lyr.geom, t.base_mm - recess_depth(lyr.height_mm, t.base_mm)) for lyr in t.layers
+    return [(lyr.geom, t.base_mm - recess_depth(lyr.height_mm, t.base_mm, _floor(t))) for lyr in t.layers
             if lyr.role == "terrain" and lyr.height_mm < 0]
 
 
@@ -2563,7 +2570,7 @@ def printable_mesh(solid: Manifold, rounds: int = 3) -> tuple[Manifold, int]:
     moves apart the duplicate vertices where two volumes touch along an edge
     (``SEPARATE_MM``), and rebuilds the solid from the float32 coordinates, until no two
     vertices share a position or lie closer than ``WELD_MM``. Returns the solid and how many
-    vertices were moved or merged, without specks (``_bodies``). If a rebuild fails, the solid is returned as it was."""
+    vertices were moved or merged, without specks (``_bodies``). If a rebuild fails, the solid as it was, and -1."""
     moved = 0
     s = solid.simplify(MERGE_MM)
     for _ in range(rounds):
@@ -2578,7 +2585,7 @@ def printable_mesh(solid: Manifold, rounds: int = 3) -> tuple[Manifold, int]:
         moved += n
         rebuilt = Manifold(Mesh(vert_properties=pos.astype(np.float32), tri_verts=tri.astype(np.uint32)))
         if not str(rebuilt.status()).endswith("NoError") or rebuilt.is_empty():
-            return solid, 0
+            return solid, -1  # the repair failed: the solid as it was (write_stl says so, build_notes.txt too)
         s = rebuilt.simplify(MERGE_MM)
     return _bodies(s), moved
 
@@ -2626,7 +2633,8 @@ def write_stl(solid: Manifold, path: str | Path, printable: bool = False) -> dic
         "genus": int(solid.genus()),
         "status": str(solid.status()),
         "open_edges": open_edges(tri),  # in the file as written: 0 = watertight
-        "separated_vertices": separated,
+        "separated_vertices": max(separated, 0),
+        "repair_failed": separated < 0,  # printable_mesh could not make it closed: it is written as it was
         "bounds_mm": [round(float(x), 3) for x in np.concatenate([v.min(0), v.max(0)])],
     }
 

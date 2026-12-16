@@ -188,6 +188,8 @@ long name goes on across the whole plate once it is under the code; nothing is n
 | `box_from_mm` | `250` | `"auto"`: a box from this plate width up |
 | `corner` | `"top_left"` | the corner tried first; if a position point (with its pin and the room kept round it) is under the box there, the next free one of `top_left`, `top_right`, `bottom_left`, `bottom_right`; none free: strips |
 | `box_width_mm` | `0` | 0: of the widths from 60 mm up to half the plate's, every 5 mm, the box with the same scale bar as the strips would have, the title on at most two lines and, among those, the least area; or this width |
+| `pad_mm` | `5` | free round the title, the north, the coordinates and the QR code (in the strips or the box), and round the legend |
+| `gap_mm` | `3` | between the things in the margins: the title and the scale bar, the bar and its distance in Braille, the arrow and its n |
 
 A box is never more than half the map high: where it would be, strips. With the north as a line
 (`features.north_style = "line"`) always strips: the line runs along the whole north edge. A fixed
@@ -342,6 +344,7 @@ more triangles, but only where the ground bends (`accuracy_mm`).
 | `scale_bar` | `true` | a raised scale bar under the Braille title, with its distance in Braille (see `[scale_bar]`) |
 | `rose_points` | `8` | the star of the compass rose: 8 points, 4 long and 4 short between them, as on a tested tactile city model in bronze ("facciamola come quella in foto che è testata", 6 December 2026), or `4`. Its points end round, as wide as the smallest raised part (`[print]`) |
 | `rose_mm` | `24` | the star, from the tip of one long point to the other |
+| `north_line_mm` | `1.8` | width of the north line (`north_style = "line"`) and of the arrow's stem: a wider line is felt as two (docs/FONTI.md). The guidebook's symbol (`"symbol"`) is a standard shape, 7 x 20 mm, not a setting |
 | `rose_style` | `"hollow"` | `"hollow"`: the star stands up all at one height (`output.north_height_mm`) and one half of each point is hollowed out, with a rim round it, as on the bronze model ("la rosa dei venti la voglio così", 14 December 2026); `"steps"`: that half is only lower, with no rim (until then) |
 | `legend_frames` | `true` | a raised frame around flat samples (paved) on the legend, so they can be found |
 | `legend_frame_mm` | `1.2` | how high that frame stands: twice the ridges of the portici, not to be taken for them ("riquadro alto come il portico si può confondere, bordo più alto", 14 December 2026; 0.6 before) |
@@ -703,6 +706,7 @@ read, and `build_notes.txt` says what. In the app: "Nozzle" and "Layer".
 | `whole_layers` | `true` | every height is a whole number of layers (patterns 0.36 mm, a low border 0.24) |
 | `cut_domes` | `true` | every dome (Braille, trees, the forest's) is cut flat where it is as wide as the smallest raised part: its last layer would otherwise be a point, "la cosa peggiore" under a finger that slides. Braille dots are then about 0.48 mm high |
 | `edge_layers` | `2` | the top edge of buildings, walls, obstacles and of the signs in the margins rounded by this many layers (0.24 mm); a line keeps a flat top a nozzle wide; `0` = sharp |
+| `min_floor_mm` | `0.4` | a recess (the water) is never cut deeper than the plate less this: the plate stays whole under it |
 
 ### `[letters]`: raised letters
 

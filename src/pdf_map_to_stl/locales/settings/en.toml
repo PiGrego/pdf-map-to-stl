@@ -71,6 +71,8 @@ layout = ["Where title, north and scale go", "In a box: all in one corner, and t
 box_from_mm = ["Box from this width up", "Only with the automatic choice: plates at least this wide have the box, the others the strips."]
 corner = ["Corner of the box", "The corner tried first. If the cone is there, the box goes to the next free corner."]
 box_width_mm = ["Width of the box", "0 = the program chooses: the box that covers least of the map, at most half the plate wide. Or type the millimetres yourself."]
+pad_mm = ["Margin round the texts", "Space left free round the title, the north, the coordinates and the QR code, and round the legend."]
+gap_mm = ["Space between texts", "Between the title and the scale bar, and between the bar and its distance in Braille."]
 
 [position]
 auto = ["Cone in the middle", "Yes: if you choose no point on the map, the cone is in the middle of the plate, with its QR code if the coordinate of the middle of the map is known (in the file's name, or typed on the map's page). No: no cone, until you choose the point yourself."]
@@ -129,6 +131,7 @@ second_north_symbol = ["Second north symbol", "Yes: with the dot and ring symbol
 north_style = ["Kind of north symbol", "Compass rose: a star with an N on its top point. Dot and ring: the symbol of the Norwegian guidebook. Line: a line along the whole north edge. Arrow: an arrow that points north."]
 rose_points = ["Points of the compass rose", "8 = four long points and four short ones; 4 = only the long ones, simpler."]
 rose_mm = ["Size of the compass rose", "From one long point to the opposite one. The N follows it. Below 18 mm the hollow parts are hard to feel."]
+north_line_mm = ["Width of the north line", "Of the north line and of the arrow's stem. A wider line is felt as two."]
 rose_style = ["Relief of the compass rose", "Hollowed: the star is all at one height and half of each point is hollowed out, with a rim round it. Two heights: that half is only lower."]
 scale_bar = ["Scale bar", "Yes: a raised bar as long as a round distance (for example 40 metres), with the number beside it."]
 legend_frames = ["Frame round smooth samples", "Yes: in the legend the flat samples (the street) have a raised frame, or they would not be found."]
@@ -233,6 +236,7 @@ min_groove_nozzles = ["Thinnest groove", "A groove cut into a surface is at leas
 whole_layers = ["Heights in whole layers", "Yes: every height is rounded to a whole number of layers, as the printer really makes it."]
 cut_domes = ["Domes with a flat top", "Yes: domes (Braille, trees) end with a top that is just flat, because a point under the finger is unpleasant and prints badly. No: round to the very top."]
 edge_layers = ["Softened edges", "The top edges of buildings, walls and obstacles are rounded by this many layers. 0 = sharp edges; 2 = just softened; 5 = very round."]
+min_floor_mm = ["Plate under the water", "However deep the water is cut, at least this much plate stays under it."]
 
 [letters]
 show = ["How things are written", "Braille: only Braille. Braille and letters: both, because many blind people do not read Braille. Letters: only raised letters."]
