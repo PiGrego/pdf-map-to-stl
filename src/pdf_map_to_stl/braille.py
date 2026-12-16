@@ -5,7 +5,8 @@ Braille code of the current language (``i18n``; ``BRAILLE_CODES``): Italian Brai
 its own cells for the accented letters (a with grave accent: dots 12356, ...) and a
 different question mark (dots 26) from English. Other accented letters are reduced to
 their base letter, and capitals are written as lowercase (no capital sign), which
-keeps labels short. A mark a language's table does not have is left out.
+keeps labels short. A mark a language's table does not have is left out; ``unwritten``
+says which, so build_notes.txt can tell the operator.
 
 Cell layout (dot numbers)::
 
@@ -28,19 +29,27 @@ LETTERS = {
     "u": "136", "v": "1236", "w": "2456", "x": "1346", "y": "13456", "z": "1356",
 }  # fmt: skip
 DIGITS = {str(d): LETTERS["jabcdefghi"[d]] for d in range(10)}
-PUNCTUATION = {",": "2", ";": "23", ":": "25", ".": "256", "!": "235", "?": "236", "-": "36", "'": "3", "/": "34"}
+PUNCTUATION = {",": "2", ";": "23", ":": "25", ".": "256", "!": "235", "?": "236", "-": "36", "'": "3", "/": "34",
+               "(": "2356", ")": "2356", "\u201c": "236", "\u201d": "356"}
 # What each language's Braille code adds to the letters a-z and the digits: its accented
-# letters and its punctuation. Italian follows the Unione Italiana dei Ciechi e degli
-# Ipovedenti (see https://en.wikipedia.org/wiki/Italian_Braille); "/" is left out, as
-# its English cell (dots 34) is the Italian i with grave accent.
+# letters and its punctuation. Italian follows the Codice Braille italiano (Biblioteca Italiana
+# per i Ciechi "Regina Margherita", table "a sei punti", pp. 7-10,
+# https://www.bibliotecaciechi.it/wp-content/uploads/2022/03/Codice_Braille.pdf): the slash is
+# dots 34, the same cell as i with grave accent ("e/o"); round brackets are dots 2356, open and
+# closed alike; quotes open with 236 and close with 356.
 BRAILLE_CODES = {
     "en": {"accents": {}, "punctuation": PUNCTUATION},
     "it": {
         "accents": {"\u00e0": "12356", "\u00e8": "2346", "\u00e9": "123456", "\u00ec": "34", "\u00f2": "346",
                     "\u00f3": "346", "\u00f9": "23456"},
-        "punctuation": {",": "2", ";": "23", ":": "25", ".": "256", "!": "235", "?": "26", "-": "36", "'": "3"},
+        "punctuation": {",": "2", ";": "23", ":": "25", ".": "256", "!": "235", "?": "26", "-": "36", "'": "3",
+                        "/": "34", "(": "2356", ")": "2356", "\u201c": "236", "\u201d": "356"},
     },
 }
+# Signs written with the cell of another: the codes have one hyphen (dots 36) for every dash,
+# one apostrophe, and the same quotes for every kind of quotation mark.
+SAME_AS = {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
+           "\u2019": "'", "\u2018": "'", "\u00ab": "\u201c", "\u00bb": "\u201d", "\u201e": "\u201c"}
 NUMBER_SIGN = "3456"
 LETTER_SIGN = "56"  # after a number, before a letter a-j, so it is not read as a digit
 
@@ -69,11 +78,38 @@ class BrailleSpec:
 def to_cells(text: str, code: str | None = None) -> list[str]:
     """Text -> list of cells, each a string of dot numbers ("" = blank cell), in the
     Braille code of language ``code`` (default: the current language)."""
+    return _cells(text, code)[0]
+
+
+def unwritten(texts: list[str] | str, code: str | None = None) -> dict[str, str]:
+    """The signs of ``texts`` the Braille cannot write as they are: sign -> "" when it is left
+    out, or the letter it is written as (u for u with diaeresis). Empty when all is written."""
+    out: dict[str, str] = {}
+    for text in [texts] if isinstance(texts, str) else texts:
+        out.update(_cells(text, code)[1])
+    return out
+
+
+def _cells(text: str, code: str | None) -> tuple[list[str], dict[str, str]]:
     table = BRAILLE_CODES.get(code or i18n.language(), BRAILLE_CODES["en"])
     accents, punctuation = table["accents"], table["punctuation"]
-    plain = "".join(ch if ch in accents else
-                    "".join(c for c in unicodedata.normalize("NFKD", ch) if not unicodedata.combining(c))
-                    for ch in unicodedata.normalize("NFC", text.lower()))
+    changed: dict[str, str] = {}
+    chars, quote_open = [], False
+    for ch in unicodedata.normalize("NFC", " ".join(text.split()).lower()):  # one blank between words
+        if ch == '"':  # straight quotes: open, then close
+            quote_open = not quote_open
+            ch = "“" if quote_open else "”"
+        ch = SAME_AS.get(ch, ch)
+        if ch in accents or ch in punctuation or ch.isspace() or ch in LETTERS or ch in DIGITS:
+            chars.append(ch)
+            continue
+        base = "".join(c for c in unicodedata.normalize("NFKD", ch) if not unicodedata.combining(c))
+        if base and all(c in LETTERS or c in DIGITS for c in base):  # u with diaeresis -> u
+            changed[ch] = base
+            chars.append(base)
+        else:  # no cell for it: left out
+            changed[ch] = ""
+    plain = "".join(chars)
     cells: list[str] = []
     in_number = False
     for ch in plain:
@@ -97,9 +133,8 @@ def to_cells(text: str, code: str | None = None) -> list[str]:
                 continue
         elif ch.isspace():
             cells.append("")
-        # anything else is dropped
         in_number = False
-    return cells
+    return cells, changed
 
 
 def wrap(text: str, max_cells: int) -> list[str]:

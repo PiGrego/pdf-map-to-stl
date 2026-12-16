@@ -19,6 +19,7 @@ from pathlib import Path
 
 from shapely.geometry import box
 
+from . import braille
 from .compose import RING_NOTE, Classified
 from .config import Config
 from .i18n import num, t, version_text, whole
@@ -415,11 +416,12 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
 def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],
              items: list[Classified] | None = None, size_lines: list[str] | None = None,
              relief=None, pieces: dict | None = None,
-             legend_pieces: dict | None = None) -> tuple[str, str]:
+             legend_pieces: dict | None = None, legend_texts: list[str] | None = None) -> tuple[str, str]:
     """The two texts: (description.txt for the reader, build_notes.txt for the operator).
-    ``pieces``: how write_model cut the plate to fit the printer's bed (pieces.py), if it did."""
+    ``pieces``: how write_model cut the plate to fit the printer's bed (pieces.py), if it did.
+    ``legend_texts``: what the legend writes in Braille, checked with the plate's own."""
     return (reader_text(tm, cfg, check, relief, pieces),
-            notes_text(tm, cfg, check, source, files, items, size_lines, relief, pieces, legend_pieces))
+            notes_text(tm, cfg, check, source, files, items, size_lines, relief, pieces, legend_pieces, legend_texts))
 
 
 def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None, pieces: dict | None = None) -> str:
@@ -540,7 +542,8 @@ def short_legend(tm: TactileModel, cfg: Config) -> list[str]:
 
 def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: list[str],
                items: list[Classified] | None, size_lines: list[str] | None, relief=None,
-               pieces: dict | None = None, legend_pieces: dict | None = None) -> str:
+               pieces: dict | None = None, legend_pieces: dict | None = None,
+               legend_texts: list[str] | None = None) -> str:
     """build_notes.txt: how the plate was made, every automatic change, the tactile check."""
     enlarge = tm.scale / PT_TO_MM  # model mm per PDF mm
     lines = [
@@ -561,6 +564,7 @@ def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: l
     lines.append(t("describe.printer", nozzle=num(cfg.printer.nozzle_mm), layer=num(cfg.printer.layer_mm)))
     if cfg.printer_notes:  # what was widened or rounded to whole layers (config.fit_to_printer)
         lines += [t("describe.printer_changes")] + [f"- {n}" for n in cfg.printer_notes]
+    lines += braille_lines([*tm.braille_texts, *(legend_texts or [])])
     if tm.info_box:
         b = tm.info_box
         lines.append(t("describe.box_notes", w=num(b["w_mm"], ".0f"), h=num(b["h_mm"], ".0f"), corner=t(f"corner.{b['corner']}")))
@@ -595,6 +599,16 @@ def notes_text(tm: TactileModel, cfg: Config, check: dict, source: str, files: l
 
     lines += ["", t("describe.files_heading")] + [f"- {f}" for f in files]
     return "\n".join(lines) + "\n"
+
+
+def braille_lines(texts: list[str]) -> list[str]:
+    """The signs the Braille leaves out or writes as a plain letter, so the operator knows the
+    plate does not say exactly what the text says (braille.unwritten)."""
+    changed = braille.unwritten(texts)
+    out = [k for k, v in changed.items() if not v]
+    plain = [f"«{k}» → {v}" for k, v in changed.items() if v]
+    return ([t("describe.braille_left_out", signs=", ".join(f"«{k}»" for k in out))] if out else []) + (
+        [t("describe.braille_plain", signs=", ".join(plain))] if plain else [])
 
 
 def write_description(text: str, path: Path) -> None:

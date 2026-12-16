@@ -23,6 +23,7 @@ from .config import load_config
 from .geo import name_parts, parse_geo
 from .pick import write_picker
 from .pipeline import BuildOptions, LegendOptions, build, build_legend_sample, suggest
+from .scene import check_pdf
 
 
 def _rect(text: str) -> tuple[float, float, float, float]:
@@ -167,6 +168,7 @@ def _run(a: argparse.Namespace) -> None:
 
         run_app(lang=a.lang, open_browser=not a.no_browser)
         return
+    check_pdf(a.pdf, getattr(a, "page", 0))  # not a PDF, a password, no such page: a message, not a traceback
     out = getattr(a, "out", None) or _default_out(a.pdf)
 
     if a.command == "legend":

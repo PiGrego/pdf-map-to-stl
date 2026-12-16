@@ -146,6 +146,7 @@ class TactileModel:
     surface: Surface | None = None  # smooth slopes (relief.shape = "smooth"): the ground's height at every point
     printer: PrintRules | None = None  # [print]: domes cut flat, heights in layers (None: as before 5 December 2026)
     info_box: dict = field(default_factory=dict)  # the box of the information (info.layout): corner, x_mm, y_mm, w_mm, h_mm
+    braille_texts: list[str] = field(default_factory=list)  # every text written in Braille (braille.unwritten checks them)
 
     def tactile_layers(self) -> list[Layer]:
         """Terrain and object layers (the map's content, without textures and Braille)."""
@@ -728,9 +729,12 @@ def build_layers(
     for i, line in enumerate(mg.geo_letters):
         raised_letters.append(letters.shape(line, let, ox + geo_x, low_y - EDGE_PAD_MM - i * let.line_spacing_mm))
 
+    braille_texts = [*lines, *geo_lines]
+
     def write_label(text: str, x: float, yc: float) -> None:  # in Braille, or in letters if there is no Braille
         if let.braille:
             dots.extend(braille.dot_centres(text, spec, x, yc + spec.cell_height_mm / 2))
+            braille_texts.append(text)
         else:
             raised_letters.append(letters.shape(text, let, x, yc + let.height_mm / 2))
 
@@ -995,6 +999,7 @@ def build_layers(
         [*mg.letter_lines, *([mg.scale_letters[0]] if mg.scale_letters else []), *mg.geo_letters], surface, cfg.printer,
         {"corner": corner, "x_mm": round(box_rect[0], 2), "y_mm": round(box_rect[1], 2), "w_mm": round(ib.width, 2),
          "h_mm": round(ib.height, 2)} if ib is not None else {},
+        braille_texts,
     )
 
 

@@ -46,6 +46,7 @@ from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
 from .pipeline import CROP_FILES, BuildOptions, build
+from .scene import check_pdf
 
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
 # What Export puts at the top of the chosen folder; everything else goes in "details".
@@ -162,6 +163,7 @@ class AppState:
     def add_pdf(self, name: str, data: bytes) -> str:
         if not data.startswith(b"%PDF"):
             raise ValueError(self.t("app.not_pdf"))
+        check_pdf(data, 0, Path(name).name)  # damaged, or locked with a password: say so now, not at the build
         folder = self.folders()[0]
         folder.mkdir(parents=True, exist_ok=True)
         # Letters, figures, spaces, - . and , stay: a name may carry its scale and middle

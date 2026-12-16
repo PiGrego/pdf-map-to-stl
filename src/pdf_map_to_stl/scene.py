@@ -118,12 +118,60 @@ def read_map_scale(pdf_path: str | Path, page_number: int = 0) -> float:
     return float(found.pop()) if len(found) == 1 else 0.0
 
 
+# A page whose images cover at least this share of it is a picture when only a few shapes are
+# drawn in colour on it (a frame, a title): a vector map draws thousands (16 December 2026: the
+# fewest on nine club maps were 2278; a printed raster of Granaglione had one white rectangle).
+PICTURE_SHARE = 0.5
+PICTURE_FEW_SHAPES = 200
+
+
+def check_pdf(pdf: str | Path | bytes, page_number: int = 0, name: str = "") -> None:
+    """A clear message, in the user's language, when the file cannot be read as a map: not a
+    PDF, locked with a password, or without that page (``page_number`` counts from 0).
+    ``pdf``: its path, or its content (an upload, named ``name``)."""
+    name = name or ("" if isinstance(pdf, bytes) else Path(pdf).name)
+    try:
+        doc = pymupdf.open(stream=pdf, filetype="pdf") if isinstance(pdf, bytes) else pymupdf.open(pdf)
+    except Exception as e:  # PyMuPDF raises several kinds for a damaged or foreign file
+        raise ValueError(i18n.t("pipeline.not_a_pdf", name=name)) from e
+    with doc:
+        if doc.needs_pass:
+            raise ValueError(i18n.t("pipeline.locked", name=name))
+        if not 0 <= page_number < doc.page_count:
+            raise ValueError(i18n.t("pipeline.no_page", page=page_number, count=doc.page_count, last=doc.page_count - 1))
+
+
 def image_only(pdf_path: str | Path, page_number: int = 0) -> bool:
-    """True when the page is only a picture (a scan, or a map exported as an image): it
-    holds images and nothing drawn with lines, so there is nothing to convert."""
+    """True when the page is only a picture (a scan, a map exported as an image, or printed
+    to PDF as one): it holds images and nothing, or almost nothing, drawn in colour, so there
+    is nothing to convert."""
     with pymupdf.open(pdf_path) as doc:
-        page = doc[page_number]
-        return bool(page.get_images()) and not page.get_cdrawings()
+        return _is_picture(doc[page_number])
+
+
+def _is_picture(page: pymupdf.Page, drawings: list | None = None) -> bool:
+    """``drawings``: the page's drawings, when they are already read (they take a second on a
+    large map)."""
+    info = page.get_image_info()
+    if not info:
+        return False
+    covered = sum((pymupdf.Rect(i["bbox"]) & page.rect).get_area() for i in info)
+    large = covered >= PICTURE_SHARE * page.rect.width * page.rect.height
+    allowed = PICTURE_FEW_SHAPES if large else 1  # a small image (a logo): the page is a picture only if nothing is coloured
+    coloured = 0
+    for d in page.get_cdrawings() if drawings is None else drawings:
+        if not (_white_or_none(d.get("fill")) and _white_or_none(d.get("color"))):
+            coloured += 1
+            if coloured >= allowed:
+                return False
+    return True
+
+
+def _white_or_none(colour) -> bool:
+    """No colour, or white: grey 1, RGB (1, 1, 1), CMYK (0, 0, 0, 0)."""
+    if not colour:
+        return True
+    return max(colour) < 0.05 if len(colour) == 4 else min(colour) > 0.95
 
 
 def page_size_mm(pdf_path: str | Path, page_number: int = 0) -> tuple[float, float]:
@@ -149,7 +197,9 @@ def window_pt(page_rect, crop_mm: Window | None) -> BaseGeometry:
         raise ValueError(f"a window is 4 numbers (two corners) or 3 or more x,y points, not {len(v)} numbers")
     g = areal(g.intersection(page))
     if g.is_empty or g.area <= 0:
-        raise ValueError(f"window {crop_mm} mm lies outside the page")
+        x0, y0, x1, y1 = page.bounds
+        raise ValueError(i18n.t("pipeline.window_outside", window=",".join(f"{float(v):g}" for v in crop_mm),
+                                w=f"{(x1 - x0) * PT_TO_MM:.0f}", h=f"{(y1 - y0) * PT_TO_MM:.0f}"))
     return g
 
 
@@ -174,6 +224,8 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         area = tuple(window.bounds)
         origin = (float(page.rect.x0), float(page.rect.y0))
         drawings = page.get_drawings(extended=True)
+        if _is_picture(page, drawings):  # say so, rather than make a plate of its white background
+            raise ValueError(i18n.t("pick.image_only"))
         if page.rotation:
             # PyMuPDF gives drawings in the unrotated page; the window is picked on the page
             # as it is shown (pick.html), and the PDF check renders it as shown too.

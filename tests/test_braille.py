@@ -1,6 +1,14 @@
 import pytest
 
-from pdf_map_to_stl.braille import NUMBER_SIGN, BrailleSpec, dot_centres, to_cells, width_mm, wrap
+from pdf_map_to_stl.braille import (
+    NUMBER_SIGN,
+    BrailleSpec,
+    dot_centres,
+    to_cells,
+    unwritten,
+    width_mm,
+    wrap,
+)
 
 
 def test_letters():
@@ -15,7 +23,25 @@ def test_italian_braille_has_its_accented_letters_and_question_mark():
     assert to_cells("città?", "it")[-2:] == ["12356", "26"]  # a with grave accent; the Italian question mark
     assert to_cells("perché più", "it") == to_cells("perché più", "it") and "123456" in to_cells("perché", "it")
     assert to_cells("?", "en") == ["236"]
-    assert to_cells("a/b", "it") == to_cells("ab", "it")  # no slash: its English cell is the Italian i grave
+
+def test_italian_punctuation_follows_the_codice_braille_italiano():
+    # Biblioteca Italiana per i Ciechi, Codice Braille italiano a sei punti, pp. 9-10
+    assert to_cells("e/o", "it") == ["15", "34", "135"]  # the code's own example: the slash is dots 34
+    assert to_cells("Navile (nord)", "it")[6:8] == ["", "2356"] and to_cells("(nord)", "it")[-1] == "2356"
+    assert to_cells("«via»", "it") == ["236", "1236", "24", "1", "356"]
+    assert to_cells('"via"', "it") == to_cells("«via»", "it")  # straight quotes: open, then close
+
+
+def test_every_dash_is_the_hyphen_and_blanks_do_not_pile_up():
+    assert to_cells("Città – prova", "it") == to_cells("Città - prova", "it")
+    assert to_cells("a—b") == to_cells("a-b") == ["1", "36", "12"]
+    assert to_cells("  a   b ") == ["1", "", "12"]
+
+
+def test_unwritten_says_what_is_left_out_or_written_plain():
+    assert unwritten("Navile (nord) e/o", "it") == {}
+    assert unwritten(["Müller", "5 €"], "it") == {"ü": "u", "€": ""}
+    assert unwritten("a#b") == {"#": ""}
 
 
 def test_numbers_get_a_number_sign_and_letters_after_them_a_letter_sign():

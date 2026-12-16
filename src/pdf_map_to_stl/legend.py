@@ -264,7 +264,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     round_edges(layers, cfg)
     return TactileModel(w, h, cfg.base_mm, 1.0, layers, plate, (0.0, 0.0, w, h), dots, spec, " / ".join(lay.title_lines), 0.0,
                         letters=[*lay.title_letters, *map(letters.to_letters, labels)] if let.letters else [],
-                        printer=cfg.printer)
+                        printer=cfg.printer, braille_texts=[*lay.title_lines, *labels] if let.braille else [])
 
 
 @dataclass
