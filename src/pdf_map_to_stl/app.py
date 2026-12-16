@@ -49,6 +49,7 @@ from .pipeline import CROP_FILES, BuildOptions, build
 from .scene import check_pdf
 
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
+WINDOWS_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 # What Export puts at the top of the chosen folder; everything else goes in "details".
 EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt", *CROP_FILES)
 
@@ -168,7 +169,11 @@ class AppState:
         folder.mkdir(parents=True, exist_ok=True)
         # Letters, figures, spaces, - . and , stay: a name may carry its scale and middle
         # ("Navile 1-5000 44.53571, 11.34964.pdf", geo.name_parts); other signs become "_".
-        stem = re.sub(r"[^\w\-., ]+", "_", Path(name).stem).strip(" .") or "mappa"
+        # At most 120 characters (Windows stops a path at 260), and never a name Windows keeps for
+        # itself (CON, NUL, COM1...).
+        stem = re.sub(r"[^\w\-., ]+", "_", Path(name).stem)[:120].strip(" .") or "mappa"
+        if stem.split(".")[0].upper() in WINDOWS_NAMES:
+            stem += "_"
         target, n = folder / f"{stem}.pdf", 1
         while target.exists() and target.read_bytes() != data:
             n += 1
@@ -286,7 +291,10 @@ class AppState:
 
     def export(self, job: Job, folder: str | None) -> str | None:
         """Copy a finished build into a new folder inside ``folder`` (asked with Windows'
-        own window if not given). Returns the new folder, or None if none was chosen."""
+        own window if not given). Returns the new folder, or None if none was chosen. Only a
+        finished build: one still running, or stopped by an error, would be half a plate."""
+        if job.state != "done":
+            raise RuntimeError(self.t("app.export_running" if job.state == "running" else "app.export_failed"))
         if not job.readable:
             raise ValueError(self.t("app.unreadable"))
         folder = folder or ask_folder(self.t("app.dialog_title"))
@@ -405,9 +413,18 @@ class Handler(BaseHTTPRequestHandler):
         token = (query.get("t") or [""])[0]
         return host in ("127.0.0.1", "localhost") and secrets.compare_digest(token, self.state.token)
 
+    def _failed(self, e: Exception) -> None:
+        """Anything else that went wrong: the page says it (its status line is read aloud), the
+        details go to the black window, and the server goes on. Never a dropped connection."""
+        traceback.print_exception(e)
+        try:
+            self._json({"error": self.state.t("app.server_error", text=str(e) or type(e).__name__)}, 500)
+        except OSError:  # the page went away: nobody to tell
+            pass
+
     def _body(self) -> bytes:
         n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_UPLOAD_BYTES:
+        if n < 0 or n > MAX_UPLOAD_BYTES:  # a negative length would wait for ever
             raise ValueError(self.state.t("app.bad_request"))
         return self.rfile.read(n)
 
@@ -433,7 +450,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 maps = st.maps()
                 if not maps:
-                    self._html(f"<!doctype html><meta charset=utf-8><p>{st.t('app.no_maps')}</p>")
+                    ui = st.ui_lang()  # a language and a title, so a screen reader reads the page right
+                    self._html(f"<!doctype html><html lang={ui}><meta charset=utf-8>"
+                               f"<title>{i18n.text_in(ui, 'pick.app_heading')}</title><p>{st.t('app.no_maps')}</p>")
                     return
                 last = st.memory("__app__").get("last_map")
                 first = last if any(m["id"] == last for m in maps) else maps[0]["id"]
@@ -454,6 +473,7 @@ class Handler(BaseHTTPRequestHandler):
                        "memory": st.memory(map_id).get("state"),
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
                        "start_preset": st.rules.start_preset, "start_writing": st.start_writing,
+                       "announce_every_s": st.rules.announce_every_s,
                        "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"),
                        "map_centre": name_parts(pdf.stem)[2] if st.rules.centre_from_name else None}
                 self._html(picker_html(page, app))
@@ -489,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, b"Not found", "text/plain")
         except LookupError as e:
             self._json({"error": str(e)}, 404)
+        except Exception as e:  # noqa: BLE001 - a missing file, a full disk, a bug: said, not a dropped connection
+            self._failed(e)
 
     def do_POST(self) -> None:
         url = urlparse(self.path)
@@ -563,6 +585,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, 409)
         except ValueError as e:
             self._json({"error": str(e) or st.t("app.bad_request")}, 400)
+        except Exception as e:  # noqa: BLE001 - a long file name, a missing folder, a bug: said
+            self._failed(e)
 
 
 def make_server(lang: str | None = None, port: int = 0, root: Path | None = None,

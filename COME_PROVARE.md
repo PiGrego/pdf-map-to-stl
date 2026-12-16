@@ -50,8 +50,9 @@ Serve un computer con Windows e la connessione a internet.
    esempio `Navile 1-5000 44.53571, 11.34964.pdf` è la mappa del Navile in scala 1:5000.
    Sulla tavoletta c'è un cono, al centro. Se lo vuoi in un altro punto: "Altre opzioni", "Cono", "Dove
    scelgo io", poi fai clic sulla mappa. Il QR code accanto al nord apre quel posto sul telefono.
-5. Premi "Costruisci". Ci vogliono uno o due minuti. Quando è pronta, la pagina dice "Fatta."
-   e al posto della mappa si vede la tavoletta.
+5. Premi "Costruisci". Ci vogliono da uno a cinque minuti, secondo il computer e la grandezza della
+   tavoletta; ogni mezzo minuto la pagina dice a che punto è ("Passo 5 di 9…"). Quando è pronta, la
+   pagina dice "Fatta." e al posto della mappa si vede la tavoletta.
 6. Premi "Salva i file" e scegli una cartella. Dentro ci sono:
    - `model.stl`: la tavoletta da stampare. Se è più grande del piatto della stampante,
      esce in pezzi che ci stanno, `model_A1.stl`, `model_A2.stl`… (righe A, B… dall'alto,
