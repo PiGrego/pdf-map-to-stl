@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]  # 77: license as one SPDX name
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pdf-map-to-stl"
 dynamic = ["version"]  # from src/pdf_map_to_stl/__init__.py, with its date
-description = "Conversion of vector orienteering maps into tactile maps for 3D printing, developed by BrailleFly and Corifea."
+description = "Conversion of vector orienteering maps into tactile maps for 3D printing, with the contribution of BrailleFly and Corifea."
 requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"  # as PyMuPDF, the library that reads the PDFs
+license-files = ["LICENSE"]
 # Each library has an upper limit, usually its next major version: a new release can break the
 # program on a new install while every existing one keeps working (manifold3d 4.0, 9 Dec 2026, has
 # no FillRule). Raise a limit only after the tests pass with the new version, on a fresh install.

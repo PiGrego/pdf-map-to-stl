@@ -3,6 +3,7 @@
 Three orienteering maps of Bologna from **Night-BO**, the night orienteering series of
 Bologna, with their course, as Night-BO publishes them for everyone at
 https://nightbo.blogspot.com/. They are here to try the program.
+They are not under the program's licence: they belong to who made them.
 
 Each file name ends with what a reader needs to start (`geo.name_parts`):
 
