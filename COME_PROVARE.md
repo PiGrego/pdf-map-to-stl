@@ -124,3 +124,13 @@ Mandalo come preferisci:
 
 - a chi ti ha dato il programma, per email o a voce;
 - su GitHub, se hai un account: https://github.com/PiGrego/pdf-map-to-stl/issues, "New issue".
+
+## Licenza
+
+Titolare: Gregorio Pisaneschi, membro della start-up BrailleFly e socio Corifea. BrailleFly ha
+contribuito con le stampe, Corifea con i pareri dei lettori ciechi, ed entrambe con l'evento pubblico
+del 13 dicembre 2026.
+
+Il programma è libero ([GNU AGPL, versione 3 o successive](LICENSE)): si può usare, cambiare e passare
+ad altri, anche a pagamento. Chi ne passa una versione cambiata, o la fa usare in rete, dà anche il suo
+codice con la stessa licenza. Nessuna garanzia. Le mappe restano di chi le ha disegnate.

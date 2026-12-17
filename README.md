@@ -4,8 +4,8 @@
 
 Turns a vector orienteering map (a PDF exported from OCAD or similar) into a tactile
 map for blind and visually impaired orienteers: a 3D-printable model, as one STL and as
-one STL per layer for the slicer, with a tactile legend. Developed by BrailleFly and
-Corifea.
+one STL per layer for the slicer, with a tactile legend. Made by Gregorio Pisaneschi with
+the contribution of BrailleFly and Corifea ([licence](#licence)).
 
 The PDF must be drawn with lines, not be a picture: from OpenOrienteering Mapper export it
 as vector graphics, not raster. A scan, or a map exported as an image, gives no plate (the
@@ -403,3 +403,18 @@ Without them those tests are skipped.
 
 Version 0.1 (V15: hybrid vector + raster, DXF for Creo) is in the Git history on `main`
 before the `rebuild/vector-native` branch.
+
+## Licence
+
+Copyright (C) 2026 Gregorio Pisaneschi, member of the start-up BrailleFly and of the association
+Corifea. Both contributed: BrailleFly with the 3D printing, Corifea with the feedback of blind
+readers, and both with the public event of 13 December 2026.
+
+pdf-map-to-stl is free software under the [GNU Affero General Public License](LICENSE), version 3
+or any later version: anyone may use it, change it and pass it on, also for money. Whoever passes on
+a changed version, or lets others use it over a network, gives them its source code under the same
+licence. It comes with no warranty.
+
+The licence is for the program. A map, and the plates made from it, keep the rights of whoever drew
+the map. Not covered: the sample maps in [samples](samples) (Night-BO and the clubs that made them)
+and the IOF specifications in [docs/specifications](docs/specifications) (CC BY-ND 4.0).
