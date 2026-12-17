@@ -28,8 +28,7 @@ SIMPLE = ["punto qr", "acqua", "strada", "portici", "verde", "edificio", "ostaco
 
 
 def plate(show, settings=("simple",), geo=(HERE,), title="navile"):
-    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_symbol=false",
-                                                       "position.coordinates=true"))
+    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_symbol=false"))
     scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)  # the title alone in letters: no rose (its N), no "QR"
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     return build_layers(build_map(scene, cfg), cfg, None, title, geo), cfg
@@ -107,7 +106,7 @@ def test_braille_and_letters_beside_it(plates):
 @pytest.mark.slow
 def test_only_letters(plates):
     t, _ = plates["letters"]
-    assert not t.braille_dots and t.letters == ["NAVILE", "44,53307 N", "11,34910 E"]
+    assert not t.braille_dots and t.letters == ["NAVILE"]  # the coordinates are in the QR code (14 December 2026)
     lyr = raised(t)
     qr = next(lyr for lyr in t.layers if lyr.role == "qr_frame")
     assert lyr.geom.distance(qr.geom) >= 3 - 0.01  # no "QR" written beside it (14 December 2026), and room around it
@@ -145,22 +144,14 @@ def _legend(show, **letter_settings):
 
 
 def test_the_legend_in_braille_and_letters():
-    t, _ = _legend("both", legend_layout="beside")
+    t, _ = _legend("both")
     assert t.letters == ["LEGENDA", *(s.upper() for s in SIMPLE)]
     assert t.width_mm <= 170
     lyr = raised(t)
-    x_letters = min(p.bounds[0] for p in polygons(lyr.geom))
-    assert x_letters > max(x for x, _ in t.braille_dots)  # a column of letters at the right of the Braille
-    for row in polygons(unary_union([p.buffer(2) for p in polygons(lyr.geom)])):  # each name on the row of its Braille
-        assert any(row.bounds[1] < y < row.bounds[3] for _, y in t.braille_dots)
-
-
-def test_a_legend_too_wide_puts_the_letters_under_the_braille():
-    t, _ = _legend("both", legend_layout="beside", legend_max_width_mm=120)  # one column still: it fits in legend_max_height_mm
-    beside, _ = _legend("both", legend_layout="beside")
-    assert t.width_mm < beside.width_mm and t.height_mm > beside.height_mm
-    lyr = raised(t)
-    assert min(p.bounds[0] for p in polygons(lyr.geom)) < max(x for x, _ in t.braille_dots)
+    assert min(p.bounds[0] for p in polygons(lyr.geom)) < max(x for x, _ in t.braille_dots)  # each name's letters under its
+    # Braille, beside a sample as tall as both (blind readers, 6 December 2026); at its right until 17 December 2026
+    with pytest.raises(ValueError, match="no such setting"):
+        load_config(overrides=("letters.legend_layout=beside",))
 
 
 def test_a_legend_in_letters_only():

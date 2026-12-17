@@ -131,7 +131,7 @@ def suggest_size(m: MapModel, cfg: Config) -> SizeSuggestion:
     def share(e: float) -> float:
         return float(np.mean(need <= e * (1 + 1e-9))) if len(need) else 1.0
 
-    if cfg.wants_box(page_w * k):  # the title and the north in a box on the map (info.layout): no margins
+    if cfg.wants_box(page_w * k):  # the title and the north in a box on the map (info.box_from_mm): no margins
         margins = 0.0
     return SizeSuggestion(page_w * k, page_h * k, page_h * k + margins, k,
                           cfg.map_scale / k if cfg.map_scale else 0.0, needed, len(need), share(k), limited,

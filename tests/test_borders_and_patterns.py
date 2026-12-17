@@ -20,7 +20,7 @@ from pdf_map_to_stl.tuner import _class_row
 AREA = box(0, 0, 40, 30)
 
 
-@pytest.mark.parametrize("name", ["squares", "crosshatch", "dots", "rings", "hatching", "waves"])
+@pytest.mark.parametrize("name", ["crosshatch", "dots", "hatching", "waves"])
 def test_every_pattern_keeps_clear_of_the_border(name):
     cfg = load_config()
     tex, _, use = place_texture(AREA, cfg.textures[name], cfg, (0, 0), 1.0)
@@ -78,11 +78,11 @@ def test_the_legend_sample_has_the_border():
 
 def test_a_pattern_set_number_by_number(tmp_path):
     settings = tmp_path / "s.toml"
-    settings.write_text('[class.forest]\ntexture = { kind = "squares", pitch_mm = 4.0, size_mm = 2.0, height_mm = 0.6, '
-                        'angle_deg = 0, line_mm = 0.6 }\nborder_mm = 0\n', encoding="utf-8")
+    settings.write_text('[class.forest]\ntexture = { kind = "lines", pitch_mm = 4.0, size_mm = 2.0, height_mm = 0.6, '
+                        'angle_deg = 0 }\nborder_mm = 0\n', encoding="utf-8")
     cfg = load_config(settings=(str(settings),))
-    assert cfg.texture("forest").kind == "squares" and cfg.texture("forest").height_mm == 0.6
-    assert "quadratini ogni 4 mm" in feel(cfg, "forest")
+    assert cfg.texture("forest").kind == "lines" and cfg.texture("forest").height_mm == 0.6
+    assert "righe dritte in rilievo ogni 4 mm" in feel(cfg, "forest")
 
 
 @pytest.mark.parametrize("override, words", [

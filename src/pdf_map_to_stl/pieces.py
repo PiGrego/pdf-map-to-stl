@@ -5,7 +5,7 @@ stampa (così da avere già i modelli divisi)". The plate is built whole, so the
 patterns and the lines go on from one piece to the next; then it is cut straight across
 into rows and columns of equal pieces, each at most the bed less ``pieces.margin_mm`` on
 every side (``usable_bed``). A cut that would cross the Braille, the raised letters, the
-north symbols, the scale bar, the QR code, a position pin or the box they are in (``info.layout``)
+north symbols, the scale bar, the QR code, a position pin or the box they are in (``info.box_from_mm``)
 moves up to ``pieces.move_mm`` to the nearest gap, as long as every piece still fits.
 
 Pieces are named like the squares of a chessboard read from the top left: rows A, B, C...
@@ -417,7 +417,7 @@ def label_shape(piece: Piece, cfg: Config, prefix: str = ""):
     """The piece's name as it is cut into its underside: in the middle, mirrored left to right
     so it reads when the piece is turned over; None when it does not fit in the piece."""
     h = cfg.pieces.label_mm
-    spec = replace(cfg.letters, height_mm=h, stroke_mm=max(LABEL_LEAST_MM, LABEL_STROKE * h), style="plain")
+    spec = replace(cfg.letters, height_mm=h, stroke_mm=max(LABEL_LEAST_MM, LABEL_STROKE * h))
     text = prefix + piece.name
     w = letters.width_mm(text, spec)
     pw, ph = piece.size

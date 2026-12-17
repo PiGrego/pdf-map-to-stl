@@ -11,7 +11,7 @@ from shapely.geometry import LineString, Polygon, box
 from pdf_map_to_stl import model3d
 from pdf_map_to_stl.compose import Classified, MapModel
 from pdf_map_to_stl.config import load_config
-from pdf_map_to_stl.model3d import LIFT_CUT_MM, Layer, TactileModel, drape, lift
+from pdf_map_to_stl.model3d import LIFT_CUT_MM, Layer, TactileModel, drape
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.relief import clip_relief, find_relief, smooth_surface
 from pdf_map_to_stl.scene import PT_TO_MM, Primitive, Scene
@@ -85,16 +85,8 @@ def test_without_water_there_is_no_relief():
     assert not r.bands and "water" in r.note
 
 
-def test_lift_raises_one_side_and_fills_under_it():
-    plate = Manifold.cube((100, 60, 2))
-    lifted = lift(plate, [(box(0, 30, 100, 60), 0.8)], fill=True)
-    assert lifted.bounding_box()[5] == pytest.approx(2.8)
-    assert lifted.volume() == pytest.approx(100 * 60 * 2 + 100 * 30 * 0.8, rel=1e-6)
-    two = lift(Manifold.cube((100, 80, 2)), [(box(0, 0, 100, 30), 1.2), (box(0, 30, 100, 60), 2.4)], fill=True)
-    assert len(two.decompose()) == 1 and two.genus() == 0  # the bottom of the plate is not a separate body
-    part = Manifold.cube((10, 10, 1)).translate((0, 40, 1.5))  # a part standing on the lifted side
-    assert lift(part, [(box(0, 30, 100, 60), 0.8)], fill=False).bounding_box()[2] == pytest.approx(2.3)
-    assert LIFT_CUT_MM < 0.4  # below every recess floor
+def test_the_slopes_are_cut_below_every_recess_floor():
+    assert LIFT_CUT_MM < 0.4
 
 
 @pytest.mark.slow
@@ -107,7 +99,7 @@ def test_relief_on_a_flat_map_says_why_it_is_not_shown(tmp_path):
     assert "PENDENZE" not in (tmp_path / "description.txt").read_text(encoding="utf-8")  # nothing to feel: not said (7 December 2026)
 
 
-# Smooth slopes (relief.shape = "smooth"): a model 100 x 60 mm, water at the bottom, contour
+# Smooth slopes: a model 100 x 60 mm, water at the bottom, contour
 # lines at 20 and 40 mm, 1.2 mm a contour.
 BANDS = [(box(0, 0, 100, 20), 0.0), (box(0, 20, 100, 40), 1.2), (box(0, 40, 100, 60), 2.4)]
 WATER = box(0, 0, 100, 8)
@@ -186,7 +178,7 @@ def test_a_piece_of_the_map_slopes_as_the_whole_map_does():
     assert upper.heights.min() == 0 and upper.top == pytest.approx(2.4 - 1.8, abs=0.1)  # lowered: no wall at its edge
 
 
-@pytest.mark.parametrize("setting", ["relief.shape=hills", "relief.round_mm=-1", "relief.mesh_mm=0",
+@pytest.mark.parametrize("setting", ["relief.step_mm=0", "relief.round_mm=-1", "relief.mesh_mm=0",
                                      "relief.context_mm=[1,2,3]"])
 def test_wrong_slope_settings_are_refused(setting):
     with pytest.raises(ValueError):
@@ -196,4 +188,4 @@ def test_wrong_slope_settings_are_refused(setting):
 def test_slopes_are_off_and_when_asked_smooth_4_8_mm_a_contour():
     r = load_config().relief  # as on the Giardini plates the readers liked ("è venuto bene ... 4.8", 6 December 2026)
     assert not r.enabled and r.context_mm == ()
-    assert (r.shape, r.step_mm) == ("smooth", 4.8)
+    assert r.step_mm == 4.8  # smooth: the only shape since 17 December 2026

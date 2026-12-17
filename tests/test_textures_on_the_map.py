@@ -5,7 +5,7 @@ every STL is closed, also for slicers that weld nearby corners."""
 
 import numpy as np
 import pytest
-from sample_map import CROP_MM, NAVILE, ROOT, TEST_WIDTH_MM
+from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
 from shapely import affinity
 from shapely.geometry import box
 from shapely.ops import unary_union
@@ -29,7 +29,7 @@ from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import load_scene
 from pdf_map_to_stl.tactile_check import check_model
 
-RINGS = Texture("rings", pitch_mm=4.0, size_mm=2.4, height_mm=0.5, line_mm=0.6)
+LARGE = Texture("dots", pitch_mm=4.0, size_mm=2.4, height_mm=0.5)
 
 
 @pytest.fixture(autouse=True)
@@ -67,31 +67,27 @@ def test_a_smaller_pattern_keeps_its_height_and_stays_printable():
 
 
 def test_a_narrow_strip_gets_a_smaller_pattern_inside_it():
-    strip = box(0, 0, 2.8, 30)  # too narrow for 2.4 mm rings kept 0.3 mm from the edge
-    assert texture_geometry(strip, RINGS).is_empty
-    tex, smooth, use = place_texture(strip, RINGS, config())
+    strip = box(0, 0, 2.8, 30)  # too narrow for 2.4 mm dots kept 0.3 mm from the edge
+    assert texture_geometry(strip, LARGE).is_empty
+    tex, smooth, use = place_texture(strip, LARGE, config("generalize.texture_to_edge=false"))  # whole dots only
     assert (use.pieces, use.normal, use.fitted, use.smooth) == (1, 0, 1, 0)
     assert smooth.is_empty and not tex.is_empty
     assert strip.contains(tex)
     assert use.smallest_scale < 1
-    assert use.shown(0.8).size_mm < RINGS.size_mm  # the legend shows the pattern that is there
+    assert use.shown(0.8).size_mm < LARGE.size_mm  # the legend shows the pattern that is there
 
 
 def test_a_strip_too_narrow_for_any_pattern_stays_smooth():
-    tex, smooth, use = place_texture(box(0, 0, 1.0, 30), RINGS, config())
+    tex, smooth, use = place_texture(box(0, 0, 1.0, 30), LARGE, config())
     assert tex.is_empty and use.smooth == 1 and use.fitted == 0
     assert smooth.area == pytest.approx(30.0)
     assert use.shown() is None
 
 
-def test_lowered_is_the_old_behaviour():
-    _, smooth, use = place_texture(box(0, 0, 2.8, 30), RINGS, config("generalize.narrow_texture=lowered"))
-    assert use.fitted == 0 and use.smooth == 1 and not smooth.is_empty
-
-
 def test_a_wrong_narrow_texture_value_is_an_error():
-    with pytest.raises(ValueError, match="narrow_texture"):
-        config("generalize.narrow_texture=tiny")
+    for wrong in ("tiny", "lowered"):  # smooth and lower than the class until 17 December 2026
+        with pytest.raises(ValueError, match="narrow_texture"):
+            config(f"generalize.narrow_texture={wrong}")
 
 
 @pytest.mark.slow
@@ -109,26 +105,17 @@ def test_no_forest_piece_is_left_smooth_and_lowered(navile):
     assert rings.height_mm == pytest.approx(cfg.classes["forest"].height_mm)
 
 
-@pytest.mark.slow
-def test_lowered_pieces_are_a_problem_for_the_check():
-    cfg = config("generalize.narrow_texture=lowered")
-    t = navile_model(cfg)
-    s = check_model(t, cfg).summary
-    assert s["smooth_textures"]["lowered"] > 0
-    assert not s["ok"]
-
-
 # ----------------------------------------------------------------------------- what the texts say
 
 
 def test_legend_and_check_use_the_textures_that_are_there():
-    cfg = config("class.canopy.texture=stripes")  # the portici as they were: ridges
+    cfg = config("class.canopy.texture=hatching")  # the portici with straight ridges
     t = TactileModel(60, 40, 2.0, 1.0, [Layer("paved", "terrain", 0.0, box(0, 0, 30, 40)),
                                          Layer("canopy", "terrain", 0.0, box(30, 0, 60, 40))],
                      box(0, 0, 60, 40), (0.0, 0.0, 60, 40))
-    stripes = cfg.texture("canopy")
-    assert check_model(t, cfg).summary["low_steps"]["count"] == 0  # as set, the stripes tell them apart
-    t.textures = {"canopy": TextureUse(stripes, pieces=1, smooth=1, smooth_area_mm2=1200.0, smooth_at="full")}
+    ridges = cfg.texture("canopy")
+    assert check_model(t, cfg).summary["low_steps"]["count"] == 0  # as set, the ridges tell them apart
+    t.textures = {"canopy": TextureUse(ridges, pieces=1, smooth=1, smooth_area_mm2=1200.0)}
     pairs = check_model(t, cfg).summary["low_steps"]["pairs"]
     assert [{p["a"], p["b"]} for p in pairs] == [{"canopy", "paved"}]  # as built, they feel the same
     legend = build_legend(["paved", "canopy"], cfg, textures=t.textures)
@@ -153,8 +140,8 @@ def test_description_says_where_the_pattern_is_smaller(navile_build):
 
 
 @pytest.mark.slow
-def test_detailed_config_keeps_its_level_0_textures():
-    cfg = config(path=ROOT / "config" / "isom_detailed.toml")
+def test_a_texture_can_stand_on_its_class():
+    cfg = config("output.heights_include_texture=false", "class.canopy.height_mm=0", "class.canopy.texture=dots")
     t = navile_model(cfg, region=(20, 20, 60, 50))
     canopy = [lyr for lyr in t.layers if lyr.cls == "canopy texture"]
     assert canopy and canopy[0].z0_mm == 0.0  # the dots stand on the flat canopy
@@ -169,11 +156,11 @@ def _textures(t: TactileModel):
 
 @pytest.mark.slow
 def test_test_tiles_line_up():
-    # "lowered": only the patterns on the map's grid (no fitted patterns, no raised smooth pieces).
-    lowered = ("generalize.narrow_texture=lowered", "generalize.object_clear_mm=0",  # the trees would leave little of it here
-               "class.canopy.texture=stripes")
-    a = navile_model(config(*lowered), region=(70, 40, 111, 80))  # open land, forest, canopy
-    b = navile_model(config(*lowered), region=(71, 40, 111, 80))  # starts 1 mm to the right on the map
+    # "full_height": only the patterns on the map's grid (no fitted patterns).
+    grid = ("generalize.narrow_texture=full_height", "generalize.object_clear_mm=0",  # the trees would leave little of it here
+            "class.canopy.texture=hatching")
+    a = navile_model(config(*grid), region=(70, 40, 111, 80))  # open land, forest, canopy
+    b = navile_model(config(*grid), region=(71, 40, 111, 80))  # starts 1 mm to the right on the map
     inner = box(4, 3, 38, 37)  # away from the tile edges, where generalisation differs
     tex_a = _textures(a).intersection(inner)
     tex_b = affinity.translate(_textures(b), 1, 0)

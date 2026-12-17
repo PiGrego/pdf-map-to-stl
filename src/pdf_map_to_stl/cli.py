@@ -8,7 +8,7 @@
     pdf-map-to-stl size   MAP.pdf [options]   only the suggested print size (quick, builds nothing)
 
 Settings (build and legend): every value in config/default.toml can be changed for one
-build with --settings FILE (or a profile name: no_textures, as_drawn, heights_only) and
+build with --settings FILE (or a profile name: simple, no_textures) and
 --set section.key=value. See docs/SETTINGS.md.
 """
 
@@ -76,7 +76,7 @@ def _default_out(pdf: Path) -> Path:
 def _settings_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("-c", "--config", type=Path, help="symbol rules, classes and defaults (default config/default.toml)")
     p.add_argument("--settings", action="append", default=[], metavar="FILE",
-                   help="settings file or profile name (no_textures, as_drawn, heights_only), applied after the "
+                   help="settings file or profile name (simple, no_textures), applied after the "
                         "config; repeat to apply several in order. settings.toml from tuner.html and "
                         "settings_used.toml from a build are settings files")
     p.add_argument("--heights", type=Path, help="same as --settings (heights.toml from older tuner pages)")
@@ -218,8 +218,6 @@ def _run(a: argparse.Namespace) -> None:
     print(tr("cli.settings_written", path=out / "settings_used.toml"))
     problems = [tr(f"check.count_{k}", n=c[k]["count"]) for k in ("thin_parts", "narrow_gaps", "narrow_passages",
                                                                    "low_steps", "hidden_objects") if c[k]["count"]]
-    if c.get("smooth_textures", {}).get("lowered"):
-        problems.append(tr("check.count_smooth_textures_lowered", n=c["smooth_textures"]["lowered"]))
     print(tr("check.summary", problems=", ".join(problems)) if problems else tr("check.passed"))
     print(tr("cli.tuner", path=out / "tuner.html"))
     if r["validation"]:

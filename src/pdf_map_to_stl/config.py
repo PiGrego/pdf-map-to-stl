@@ -31,7 +31,6 @@ from shapely.geometry import LineString, Point
 from . import i18n
 from .braille import BrailleSpec
 from .letters import SHOW as LETTERS_SHOW
-from .letters import STYLES as LETTER_STYLES
 from .letters import LetterSpec
 from .scene import PT_TO_MM, Primitive
 
@@ -47,30 +46,25 @@ PROFILE_DIR = CONFIG_DIR / "profiles"
 
 ROLES = ("terrain", "object", "ignore")
 SHAPES = ("dot", "ring", "cross", "pentagon", "square", "triangle")  # standard symbols; "" or "as_drawn" = as on the map
-TEXTURE_KINDS = ("dots", "rings", "squares", "lines", "crosshatch", "waves", "concentric", "maze")
+TEXTURE_KINDS = ("dots", "lines", "crosshatch", "waves", "concentric", "maze")
 GROOVES = ("maze",)  # patterns cut into the top of an area instead of standing on it
 RIDGES = ("lines", "crosshatch", "waves", "concentric")  # patterns of ridges: a line prints well thinner than a dot
 EDGES = ("sharp", "round", "dome")  # the top edge of a texture's dots and ridges; "dome": dots only, each a small dome
 CLASS_GROUPS = ("ground", "objects", "lines")  # headings of the tuner
 JOINS = ("round", "mitre", "bevel")
 CAPS = ("round", "flat", "square")
-NARROW_TEXTURE = ("smaller", "full_height", "lowered")
+NARROW_TEXTURE = ("smaller", "full_height")
 # The few values some settings take: checked here, and offered as a list in the app ("All settings", allsettings.py).
-BLEND_FRAMES = ("lines", "outline")
-RELIEF_SHAPES = ("steps", "smooth")
 MAP_EDGES = ("margins", "none")
-INFO_LAYOUTS = ("auto", "box", "strip")
 JOINT_LEAST_MM = 3.0  # the shortest tab: its neck is two 0.4 mm lines more than a wall
 JOINTS = ("dovetail", "puzzle", "none")  # how the pieces of a plate hold together
 CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
-PIN_SHAPES = ("cone", "pin")
 AUTO_POINTS = ("middle", "none")
-QR_PLACES = ("auto", "beside_north", "under_north", "bottom")
 DESCRIPTION_STYLES = ("full", "short")
 START_SHAPES = ("fixed", "rect", "poly")
 START_PRESETS = ("simple", "detailed")
 SETTINGS_LEVELS = ("basic", "advanced")  # which settings the window "All settings" shows
-LEGEND_LAYOUTS = ("stacked", "beside")
+FOUNTAIN = "fountain"  # the class small rings of water become (recognition.fill_rings): a little basin
 
 
 @dataclass(frozen=True)
@@ -246,12 +240,11 @@ class Texture:
     hold better there (5 December 2026: "rafforziamo solo dove si incrociano le linee,
     aggiungendo un nodo"). ``name`` is its name in the texture library."""
 
-    kind: str  # "dots" | "rings" | "squares" | "lines" | "crosshatch" | "waves" | "concentric" | "maze"
+    kind: str  # "dots" | "lines" | "crosshatch" | "waves" | "concentric" | "maze"
     pitch_mm: float = 3.0
     size_mm: float = 1.2  # dot or ring diameter, side of a square, or ridge width
     height_mm: float = 0.5
     angle_deg: float = 45.0
-    line_mm: float = 0.6  # ring wall thickness
     edge: str = "sharp"  # "sharp": straight sides, a crisp top edge; "round": the top edge rounded; "dome" (dots):
     # each dot a small dome, wide at its foot and cut flat on top ("puntini sferici non cilindrici", 6 December 2026)
     node_mm: float = 0.0  # crosshatch: a round node this wide where two ridges cross, so thin ridges hold; 0 = none
@@ -297,7 +290,7 @@ class TactileClass:
     border_mm: float = 0.0  # width of a raised border along the edge of a textured area; 0 = none
     same_as: str = ""  # "Unisci a…": shown as this other class (its height, texture, STL part and legend entry)
     feel: str = ""  # objects: how the legend and the description tell it; "steps" = a row of short ridges (stairs),
-    # "basin" = a ring of size_mm with a rim min_width_mm wide around a hollow (fountains: recognition.fill_rings_symbol),
+    # "basin" = a ring of size_mm with a rim min_width_mm wide around a hollow (fountains: recognition.fill_rings),
     # "beads" = a row of small domes size_mm across, one every pitch_mm along the line (hedges)
     pitch_mm: float = 0.0  # "beads": distance between two domes along the line
     notches: int = 0  # "basin": notches cut across the rim, evenly round it; 0 = a smooth rim
@@ -371,12 +364,10 @@ class Generalize:
     # not how wide it is) gets no texture; drawn as an area (a lake), it has its pattern
     no_texture_on_lines: tuple = ("water", "forbidden")
     blend_classes: tuple = ("open_land", "forest")  # ground of these classes meets with no raised border between them
-    blend_frame: str = "lines"  # its frame: "lines" = along the thin black lines the map draws round it; "outline" = its outline
     min_area_mm2: float = 0.4  # drop pieces smaller than this (cannot be felt or printed)
     # A piece of a textured area too narrow for its texture: "smaller" (a smaller pattern,
-    # moved to fit; if even that does not fit, as "full_height"), "full_height" (smooth, at
-    # the full height of its class) or "lowered" (smooth, at the height of the area under
-    # the texture: the behaviour before 29 November 2026).
+    # moved to fit; if even that does not fit, as "full_height") or "full_height" (smooth, at
+    # the full height of its class).
     narrow_texture: str = "smaller"
     narrow_texture_min_scale: float = 0.6  # the smallest pattern: this share of its pitch and size
     min_texture_elements: int = 1  # a piece with fewer dots or lines than this is smooth (a lone line confuses)
@@ -428,9 +419,8 @@ class InfoRules:
     8 December 2026: "vorrei che la tavoletta delle informazioni nella mappa, che adesso occupa un'intera
     striscia, occupasse un riquadro, perchè sennò nelle mappe grandi sprechiamo un sacco di spazio")."""
 
-    layout: str = "auto"  # "strip": in strips as wide as the plate, above and below the map; "box": in a box in a
-    # corner of the map, which fills the rest of the plate; "auto": the box on plates at least box_from_mm wide
-    box_from_mm: float = 250.0  # "auto": a box from this width up, strips on narrower plates
+    box_from_mm: float = 250.0  # a box in a corner of the map from this plate width up; on narrower plates strips as
+    # wide as the plate, above and below the map (0 = always a box where it fits; wider than any plate = always strips)
     corner: str = "top_left"  # the corner tried first; if a position point is there, the next free one
     box_width_mm: float = 0.0  # 0 = the box that takes least room, at most half the plate wide
     pad_mm: float = 5.0  # free round the title, the north, the coordinates and the QR code, and round the legend
@@ -496,9 +486,8 @@ class Recognition:
     dashed_gap_mm: float = 1.2  # short walls in a row with gaps up to this (page mm) are a dashed path (lone_dash_class); 0 = off
     max_unknown_share: float = 0.1  # where more of the window than this is of unknown colours, the app gives no plate; 1 = always
     symbol_disc_mm: float = 2.0  # a small disc of ground up to this wide (page mm) under a tree or another point symbol is part of it; 0 = off
-    fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols (fountains): full discs
+    fill_rings: tuple = ("water",)  # ground classes whose small closed rings are symbols: fountains (class.fountain; off: full discs)
     fill_rings_max_mm: float = 2.0  # ...up to this size on the PDF page; larger rings stay as drawn (a moat)
-    fill_rings_symbol: str = ""  # ...shown as this point symbol (a "basin" class: a rim around a hollow of the ring's class); "" = a full disc
     stairs_min_steps: int = 3  # a stairway (class "stairs") has at least this many steps side by side
     stairs_max_step_mm: float = 3.0  # ...each at most this long (page mm)
     stairs_max_gap_mm: float = 1.2  # ...and at most this far from the next (page mm)
@@ -540,7 +529,7 @@ class ScaleBarRules:
 
 @dataclass(frozen=True)
 class ReliefRules:
-    """Slopes (relief.py), as terraces or a smooth surface: off by default, experimental."""
+    """Slopes (relief.py), a smooth surface through the contour lines: off by default, experimental."""
 
     enabled: bool = False  # true = the ground rises step_mm at every contour line
     step_mm: float = 4.8  # height of one contour step on the model (0.4 until 6 December 2026)
@@ -549,34 +538,30 @@ class ReliefRules:
     classes: tuple = ("contour",)  # classes whose lines are contours
     min_width_mm: float = 0.2  # thinner lines (dashed form lines) are left out (mm on the page)
     close_gaps_mm: float = 10.0  # contours interrupted by paths are joined across gaps up to this (page mm)
-    shape: str = "smooth"  # "smooth": a surface through the contour lines; "steps": flat terraces (until 6 December 2026)
-    round_mm: float = 4.0  # smooth: the bend where the surface crosses a contour line is rounded over about this (model mm)
-    bank_mm: float = 6.0  # smooth: beside water the ground rises from the water's height over this (model mm); 0 = at once, a cliff
-    accuracy_mm: float = 0.015  # smooth: how near the model follows the surface (smaller = smoother, larger file)
+    round_mm: float = 4.0  # the bend where the surface crosses a contour line is rounded over about this (model mm)
+    bank_mm: float = 6.0  # beside water the ground rises from the water's height over this (model mm); 0 = at once, a cliff
+    accuracy_mm: float = 0.015  # how near the model follows the surface (smaller = smoother, larger file)
     context_mm: tuple = ()  # page mm (x0,y0,x1,y1 or a polygon) where contours are read to tell up from down; () = the window
 
     @property
     def mesh_mm(self) -> float:
-        """Smooth: no triangle smaller than about this where the ground bends, 0.3 mm for the accuracy of 0.015."""
+        """No triangle smaller than about this where the ground bends, 0.3 mm for the accuracy of 0.015."""
         return round(20 * self.accuracy_mm, 4)
 
 
 @dataclass(frozen=True)
 class PositionRules:
-    """The position point (geo.py): the cone on the map, its coordinates and its QR code. One on a plate, at the
+    """The position point (geo.py): the cone on the map and the QR code of its coordinates. One on a plate, at the
     middle by itself or where it is asked (14 December 2026: "userei solo una coordinata/cono/QR nella mappa")."""
 
-    auto: str = "middle"  # with no point asked: "middle", the cone, its coordinates and the QR code at the middle of the
+    auto: str = "middle"  # with no point asked: "middle", the cone and its QR code at the middle of the
     # plate, worked out from the coordinate of the middle of the map (its file name, or typed in the app); "none"
     auto_map_share: float = 0.5  # ...without its QR code where it would leave the map less of a fixed plate's height than this; 0 = always
-    pin_shape: str = "cone"  # the point of the coordinates and the QR code (not "you are here", 6 December 2026): "cone", or "pin" with straight sides
     pin_mm: float = 6.0  # its diameter at the foot: under 4.7 mm a symbol is not read reliably (docs/FONTI.md)
     pin_height_mm: float = 3.6  # above the plate: 1.8 mm above the buildings, the most prominent thing there is
-    coordinates: bool = False  # the point's coordinates on the plate, in Braille (in letters on a plate without it); they are
-    # always in description.txt and in the QR code (off since 14 December 2026)
     decimals: int = 5  # decimals of the degrees (5 = about 1 m)
-    qr: bool = True  # a QR code of the point (where: qr_place), which opens it in a map app on a phone
-    qr_place: str = "auto"  # "beside_north", "under_north", "bottom" (right), or "auto": where the margins take least of the plate
+    qr: bool = True  # a QR code of the point, which opens it in a map app on a phone; its coordinates are in it and in
+    # description.txt, not on the plate (14 December 2026). Where the margins, or the box, take least of the plate
     qr_module_mm: float = 0.7  # side of one QR square: the size of the whole code
     qr_height_mm: float = 0.6  # how high the dark squares stand (print them in a dark colour); the frame and the corners twice
     qr_link: str = "https://maps.google.com/?q={lat},{lon}"  # what the QR code holds; {lat}, {lon} in degrees
@@ -847,10 +832,9 @@ class Config:
         return None
 
     def wants_box(self, width_mm: float) -> bool:
-        """``info.layout``: whether the title, north, scale bar, coordinates and QR code go in a box
+        """``info.box_from_mm``: whether the title, north, scale bar and QR code go in a box
         on a map this wide (``model3d.info_box`` checks that it fits), or in strips."""
-        i = self.info
-        return i.layout == "box" or (i.layout == "auto" and width_mm >= i.box_from_mm - 1e-6)
+        return width_mm >= self.info.box_from_mm - 1e-6
 
     def role(self, cls: str) -> str:
         """Role of a class on the model: ``ignore`` when it is not shown."""
@@ -865,6 +849,13 @@ class Config:
     def rose_low_mm(self) -> float:
         """How high the floor of the hollowed halves of the compass rose is: half the star, in whole layers."""
         return self.printer.whole(self.north_height_mm / 2)
+
+    @property
+    def fountain(self) -> str:
+        """The point symbol small rings of water become (``recognition.fill_rings``): the class "fountain", a little
+        basin; "" where the rules have no such symbol (the rings are then full discs, as when it is switched off)."""
+        tc = self.classes.get(FOUNTAIN)
+        return FOUNTAIN if tc is not None and tc.role == "object" and tc.shape else ""
 
     def shape(self, cls: str) -> str:
         """The standard symbol of an object class ("" = drawn as on the map)."""
@@ -953,7 +944,24 @@ RETIRED = {
     "letters.stem_gap_mm": "letters.gap_mm", "letters.space_mm": "letters.gap_mm", "letters.line_spacing_mm": "letters.height_mm",
     **{f"description.{k}": "description.overview (on or off)" for k in (
         "overview_near", "overview_cover", "overview_max_places", "overview_spread", "overview_only")},
+    # Choices a later decision replaced (17 December 2026: "togli qualsiasi cosa obsoleta")
+    "braille.dot_shape": "nothing: Braille dots are domes", "letters.style": "nothing: the letters have no serifs",
+    "letters.legend_layout": "nothing: in the legend the letters are under the Braille",
+    "position.pin_shape": "nothing: the point is a cone",
+    "position.coordinates": "nothing: the coordinates are in the QR code and in description.txt, not on the plate",
+    "position.qr_place": "nothing: the QR code goes where it takes least of the plate",
+    "relief.shape": "nothing: the slopes are smooth",
+    "info.layout": "info.box_from_mm (0 = always a box; wider than any plate = always strips)",
+    "generalize.blend_frame": "nothing: the frame of meadow and wood follows the thin black lines of the map",
+    "recognition.fill_rings_symbol": "class.fountain (switched off: the rings are full discs)",
 }
+RETIRED_TEXTURES = ("big_dots", "rings", "squares", "stripes")  # textures no class used any more (17 December 2026)
+RETIRED_KINDS = ("rings", "squares")
+STRIPS_MM = 10000.0  # info.box_from_mm for info.layout = "strip" in an older file: always strips
+
+
+def _old_texture(v) -> bool:
+    return v in RETIRED_TEXTURES or isinstance(v, dict) and v.get("kind") in RETIRED_KINDS
 
 
 def without_retired(data: dict) -> dict:
@@ -962,6 +970,17 @@ def without_retired(data: dict) -> dict:
            for s, body in data.items()}
     if isinstance(out.get("pieces"), dict) and out["pieces"].get("joint") == "keys":
         del out["pieces"]["joint"]
+    layout = data["info"].get("layout") if isinstance(data.get("info"), dict) else None
+    if layout in ("box", "strip"):  # info.layout of an older file: the same plate
+        out["info"]["box_from_mm"] = 0.0 if layout == "box" else STRIPS_MM
+    if isinstance(out.get("texture"), dict):
+        out["texture"] = {n: {k: v for k, v in tx.items() if k != "line_mm"} if isinstance(tx, dict) else tx
+                          for n, tx in out["texture"].items() if not (n in RETIRED_TEXTURES or _old_texture(tx))}
+    for c in out.get("class", {}).values() if isinstance(out.get("class"), dict) else ():
+        if isinstance(c, dict) and _old_texture(c.get("texture")):
+            del c["texture"]  # the class's own texture
+        if isinstance(c, dict) and "choices" in c:
+            c["choices"] = [x for x in c["choices"] if x not in RETIRED_TEXTURES]
     return out
 
 
@@ -978,7 +997,7 @@ def load_config(
     sources = [_shown(path)]
     for s in ([heights] if heights else []) + list(settings):
         p = resolve_settings(s)
-        over = tomllib.loads(p.read_text(encoding="utf-8"))
+        over = without_retired(tomllib.loads(p.read_text(encoding="utf-8")))  # an older file: what it asked, where it still can
         _check_overlay(over, data, str(p))
         data = _merge(data, over)
         sources.append(_shown(p))
@@ -1074,8 +1093,6 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
     if not 0 < generalize_rules.narrow_texture_min_scale <= 1:
         raise ValueError("generalize.narrow_texture_min_scale is a share between 0 and 1, "
                          f"not {generalize_rules.narrow_texture_min_scale!r}")
-    if generalize_rules.blend_frame not in BLEND_FRAMES:
-        raise ValueError(f"generalize.blend_frame is \"lines\" or \"outline\", not {generalize_rules.blend_frame!r}")
     if not 0 < generalize_rules.border_height <= 1:
         raise ValueError("generalize.border_height is a share of the texture's height, above 0 and at most 1, "
                          f"not {generalize_rules.border_height!r}")
@@ -1149,7 +1166,6 @@ def fit_to_printer(cfg: Config) -> Config:
             return None
         least = pr.least(t.kind)
         size = round(max(t.size_mm, least), 6)
-        line = round(max(t.line_mm, pr.min_raised_mm), 6) if t.kind == "rings" else t.line_mm
         if t.edge == "dome":  # domes: their flat tops min_raised_mm wide and that far apart, a groove between their feet
             pitch = round(max(t.pitch_mm, size + pr.min_groove_mm, 2 * pr.min_raised_mm), 6)
         else:
@@ -1157,10 +1173,10 @@ def fit_to_printer(cfg: Config) -> Config:
         node = round(max(t.node_mm, pr.min_raised_mm), 6) if t.node_mm > 0 else 0.0  # a node is a dot
         wide = max(t.pitch_wide_mm, pitch) if t.pitch_wide_mm > 0 else 0.0
         saddle = round(max(t.saddle_mm, pr.min_ridge_mm), 6) if t.saddle_mm > 0 else 0.0
-        new = replace(t, size_mm=size, pitch_mm=pitch, line_mm=line, node_mm=node, saddle_mm=saddle, height_mm=pr.whole(t.height_mm), pitch_wide_mm=wide)
+        new = replace(t, size_mm=size, pitch_mm=pitch, node_mm=node, saddle_mm=saddle, height_mm=pr.whole(t.height_mm), pitch_wide_mm=wide)
         if new != t:
             notes.append(f"{what}: " + ", ".join(f"{k} {getattr(t, k):g} -> {getattr(new, k):g} mm"
-                                                 for k in ("size_mm", "pitch_mm", "pitch_wide_mm", "line_mm", "node_mm", "saddle_mm", "height_mm")
+                                                 for k in ("size_mm", "pitch_mm", "pitch_wide_mm", "node_mm", "saddle_mm", "height_mm")
                                                  if getattr(t, k) != getattr(new, k)))
         return new
 
@@ -1227,8 +1243,6 @@ def _pieces(d: dict) -> PieceRules:
 
 def _info(d: dict) -> InfoRules:
     r = _section(InfoRules, d, "info")
-    if r.layout not in INFO_LAYOUTS:
-        raise ValueError(f"info.layout is \"auto\", \"box\" or \"strip\", not {r.layout!r}")
     if r.corner not in CORNERS:
         raise ValueError(f"info.corner is \"top_left\", \"top_right\", \"bottom_left\" or \"bottom_right\", not {r.corner!r}")
     if r.box_from_mm < 0 or r.box_width_mm < 0 or r.gap_mm < 0:
@@ -1242,8 +1256,6 @@ def _relief(d: dict) -> ReliefRules:
     r = _section(ReliefRules, d, "relief")
     if r.step_mm <= 0 or r.max_height_mm < r.step_mm:
         raise ValueError("relief.step_mm must be above 0 and relief.max_height_mm at least as much")
-    if r.shape not in RELIEF_SHAPES:
-        raise ValueError(f"relief.shape is \"steps\" or \"smooth\", not {r.shape!r}")
     if min(r.round_mm, r.bank_mm) < 0 or r.accuracy_mm <= 0:
         raise ValueError("relief.round_mm and relief.bank_mm must be 0 or more, relief.accuracy_mm above 0")
     context = tuple(float(v) for v in r.context_mm)
@@ -1267,10 +1279,6 @@ def _position(d: dict) -> PositionRules:
         raise ValueError(f"position.auto is \"middle\" or \"none\", not {pr.auto!r}")
     if not 0 <= pr.auto_map_share < 1:
         raise ValueError(f"position.auto_map_share is 0 or more and less than 1, not {pr.auto_map_share:g}")
-    if pr.qr_place not in QR_PLACES:
-        raise ValueError(f"position.qr_place is one of {', '.join(QR_PLACES)}, not {pr.qr_place!r}")
-    if pr.pin_shape not in PIN_SHAPES:
-        raise ValueError(f"position.pin_shape is \"cone\" or \"pin\", not {pr.pin_shape!r}")
     if min(pr.pin_mm, pr.pin_height_mm) <= 0:
         raise ValueError("position.pin_mm and pin_height_mm (the cone) are above 0")
     if not 0 < pr.blank_share <= 1:
@@ -1315,24 +1323,17 @@ def _language(code) -> str:
 
 
 def _braille(d: dict) -> BrailleSpec:
-    spec = _section(BrailleSpec, d, "braille")
-    if spec.dot_shape not in DOT_SHAPES:
-        raise ValueError(f"braille.dot_shape must be one of {DOT_SHAPES}, not {spec.dot_shape!r}")
-    return spec
+    return _section(BrailleSpec, d, "braille")
 
 
 def _letters(d: dict) -> LetterSpec:
     spec = _section(LetterSpec, d, "letters")
     if spec.show not in LETTERS_SHOW:
         raise ValueError(f"letters.show must be one of {LETTERS_SHOW}, not {spec.show!r}")
-    if spec.style not in LETTER_STYLES:
-        raise ValueError(f"letters.style must be one of {LETTER_STYLES}, not {spec.style!r}")
     if not 0 < spec.stroke_mm <= spec.height_mm / 4 or spec.relief_mm <= 0:
         raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
     if spec.gap_mm < 0:
         raise ValueError("letters.gap_mm is not negative")
-    if spec.legend_layout not in LEGEND_LAYOUTS:
-        raise ValueError(f"letters.legend_layout is \"stacked\" or \"beside\", not {spec.legend_layout!r}")
     if spec.legend_height_mm <= 0 or spec.edge_layers < 0:
         raise ValueError("letters: legend_height_mm is above 0, edge_layers is not negative")
     return spec
@@ -1356,10 +1357,9 @@ def _recognition(d: dict, classes: dict) -> Recognition:
         raise ValueError("recognition: stairs_min_steps is at least 2, stairs_max_step_mm and stairs_max_gap_mm above 0")
     if rec.cliff_tags_min < 2 or min(rec.cliff_tags_max_mm, rec.cliff_tags_max_gap_mm) <= 0:
         raise ValueError("recognition: cliff_tags_min is at least 2, cliff_tags_max_mm and cliff_tags_max_gap_mm above 0")
-    sym = classes.get(rec.fill_rings_symbol)
-    if rec.fill_rings_symbol and (sym is None or sym.role != "object" or sym.size_mm <= (2 * sym.min_width_mm if sym.feel == "basin" else 0)):
-        raise ValueError("recognition.fill_rings_symbol is \"\" or an object class with a size_mm (with feel = \"basin\", larger than "
-                         f"twice min_width_mm, its rim), not {rec.fill_rings_symbol!r}")
+    sym = classes.get(FOUNTAIN)
+    if sym is not None and sym.role == "object" and sym.shape and sym.size_mm <= (2 * sym.min_width_mm if sym.feel == "basin" else 0):
+        raise ValueError("class.fountain: size_mm is above 0 (with feel = \"basin\", larger than twice min_width_mm, its rim)")
     if rec.stairs_ground and (rec.stairs_ground not in classes or classes[rec.stairs_ground].role != "terrain"):
         raise ValueError(f"recognition.stairs_ground is a ground class or \"\", not {rec.stairs_ground!r}")
     return Recognition(**{**asdict(rec), "fill_rings": tuple(rec.fill_rings), "stairs_from": tuple(rec.stairs_from),
@@ -1392,7 +1392,6 @@ CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "lab
               "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices", "legend_as", "edge_mm"}
 PROFILES = ("flat", "dome")
 FEELS = ("", "steps", "basin", "beads")
-DOT_SHAPES = ("dome", "cone")
 
 
 def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileClass:

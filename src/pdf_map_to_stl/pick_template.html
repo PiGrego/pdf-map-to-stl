@@ -420,7 +420,7 @@ function insideWindow(g) {  // the window chosen; none: the whole page
   return inside;
 }
 function margins(W, H) {  // top and bottom margins (mm) of a plate W mm wide (and H high, if fixed) with the chosen details: none where
-  // they go in a box on the map (info.layout: from PAGE.box_from_mm wide up; model3d.info_box)
+  // they go in a box on the map (info.box_from_mm: from PAGE.box_from_mm wide up; model3d.info_box)
   if (PAGE.box_from_mm != null && W >= PAGE.box_from_mm - 1e-6) return [0, 0];
   const key = `${+$("dTitle").checked}${+$("dNorth").checked}${+$("scalebar").checked}${+(pointWhere() !== "none")}`;
   const plate = (APP ? preset() : "detailed") + (writing() === "braille" ? "" : ` ${writing()}`);

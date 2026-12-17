@@ -161,9 +161,9 @@ def _tile(tmp_path, *settings, overrides=()):
 
 
 @pytest.mark.slow
-def test_heights_only_profile_has_no_textures_and_keeps_drawn_shapes(tmp_path):
-    default = _tile(tmp_path / "a")
-    plain = _tile(tmp_path / "b", "heights_only")
+def test_only_heights_has_no_textures_and_keeps_drawn_shapes(tmp_path):
+    default = _tile(tmp_path / "a")  # the profile heights_only until 17 December 2026
+    plain = _tile(tmp_path / "b", "no_textures", overrides=("features.standard_symbols=false",))
     roles = {lyr["role"] for lyr in plain["layers"]}
     assert "texture" not in roles and "texture" in {lyr["role"] for lyr in default["layers"]}
     area = {r: {lyr["class"]: lyr["area_mm2"] for lyr in rep["layers"]} for r, rep in (("d", default), ("p", plain))}

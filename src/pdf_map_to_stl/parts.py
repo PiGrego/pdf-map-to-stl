@@ -33,7 +33,6 @@ from .model3d import (
     _cross_section,
     braille_dot,
     drape,
-    lift,
     object_solid,
     recess_depth,
     recess_floors,
@@ -161,9 +160,9 @@ def build_parts(tm: TactileModel, top_skin_mm: float = 0.6, colours: dict | None
         for p in parts:
             if p.kind in ("terrain", "object", "north"):
                 p.solid = p.solid - grooves
-    if tm.relief or tm.surface is not None:  # slopes: every part rises with the ground; the plate fills the gap
+    if tm.surface is not None:  # slopes: every part rises with the ground; the plate fills the gap
         for p in parts:
-            p.solid = drape(p.solid, tm.surface) if tm.surface is not None else lift(p.solid, tm.relief, fill=p.kind == "base")
+            p.solid = drape(p.solid, tm.surface)
             if not p.solid.is_empty():
                 p.z_top_mm = p.solid.bounding_box()[5]
     colours = colours or {}

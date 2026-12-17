@@ -23,7 +23,6 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 SHOW = ("braille", "both", "letters")
-STYLES = ("plain", "lve")  # "plain": no serifs (an I is one stroke); "lve": the I with a bar at its foot and top, as in Verdana
 
 
 @dataclass(frozen=True)
@@ -31,15 +30,12 @@ class LetterSpec:
     """Physical size of the raised letters; never scaled with the map (docs/FONTI.md)."""
 
     show: str = "both"  # what the plates are written in: "braille", "both" (since 8 December 2026) or "letters"
-    style: str = "plain"  # "plain": no serifs, an I is one stroke (blind readers, 5 December 2026); "lve": the I of Verdana
     height_mm: float = 10.0  # of a capital
     stroke_mm: float = 1.2
     relief_mm: float = 1.2  # how high they stand
     gap_mm: float = 3.5  # between two letters
     scale: bool = True  # "both": the scale too, after the name ("1:1000") and beside the scale bar ("40 M")
-    legend_max_width_mm: float = 170.0  # "both", legend_layout "beside": on a wider legend the letters go under the Braille
-    legend_layout: str = "stacked"  # "both": "stacked" = the name in Braille, the same in letters under it, beside a sample
-    # as tall as both; "beside" = the letters at the right of the Braille
+    legend_max_width_mm: float = 170.0  # the legend's title in letters wraps at this width
     legend_height_mm: float = 7.0  # the capitals of the legend: smaller than on the plate, so name and sample stay close
     edge_layers: float = 1.0  # the top edge of each letter rounded by this many printed layers; 0 = sharp
 
@@ -102,7 +98,7 @@ STROKES: dict[str, list[list[tuple[float, float]]]] = {
     "F": [[(0.5, 1), (0, 1), (0, 0)], [(0, 0.5), (0.27, 0.5)]],
     "G": [[*_arc(0.42, 0.5, 0.42, 0.5, 48, 335), (0.80, 0.42), (0.48, 0.42)]],
     "H": [[(0, 0), (0, 1)], [(0.6, 0), (0.6, 1)], [(0, 0.5), (0.6, 0.5)]],
-    "I": [[(0.17, 0), (0.17, 1)], [(0, 1), (0.34, 1)], [(0, 0), (0.34, 0)]],
+    "I": [[(0, 0), (0, 1)]],  # one stroke, no serifs ("il serif ... sulla I non è stato apprezzato", 5 December 2026)
     "J": [[(0.08, 1), (0.38, 1), (0.38, 0.25), *_arc(0.16, 0.25, 0.22, 0.25, 0, -130)]],
     "K": [[(0, 0), (0, 1)], [(0.58, 1), (0, 0.42)], [(0.2, 0.62), (0.6, 0)]],
     "L": [[(0, 1), (0, 0), (0.48, 0)]],
@@ -137,7 +133,6 @@ STROKES: dict[str, list[list[tuple[float, float]]]] = {
     "'": [[(0, 1), (0, 0.74)]],
     "/": [[(0, 0), (0.42, 1)]],
 }
-PLAIN = {"I": [[(0, 0), (0, 1)]]}  # letters.style = "plain": the I without its bars ("il serif ... sulla I non è stato apprezzato")
 STEM_LEFT = frozenset("BDEFHKLMNPR")  # letters that begin with a stem: they keep away from an I before them
 STEM_RIGHT = frozenset("HMN")  # ...and those that end with one, from an I after them
 
@@ -154,11 +149,10 @@ def to_letters(text: str) -> str:
 
 
 @cache
-def _glyph(ch: str, height: float, stroke: float, style: str = "plain") -> BaseGeometry:
+def _glyph(ch: str, height: float, stroke: float) -> BaseGeometry:
     """One character, its left edge at x = 0 and its foot at y = 0."""
     h = height - stroke
-    strokes = PLAIN.get(ch, STROKES[ch]) if style == "plain" else STROKES[ch]
-    lines = [LineString([(x * h, y * h) for x, y in s]) for s in strokes]
+    lines = [LineString([(x * h, y * h) for x, y in s]) for s in STROKES[ch]]
     shape = unary_union([ln.buffer(stroke / 2, 8) for ln in lines])
     return affinity.translate(shape, -shape.bounds[0], stroke / 2)
 
@@ -177,7 +171,7 @@ def _placed(text: str, spec: LetterSpec) -> tuple[list[BaseGeometry], float]:
             continue
         if before:
             x += _gap(before, ch, spec)
-        glyph = _glyph(ch, spec.height_mm, spec.stroke_mm, spec.style)
+        glyph = _glyph(ch, spec.height_mm, spec.stroke_mm)
         shapes.append(affinity.translate(glyph, x, 0))
         x, before = x + glyph.bounds[2], ch
     return shapes, x

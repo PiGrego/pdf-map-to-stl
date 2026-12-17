@@ -25,7 +25,6 @@ from pdf_map_to_stl.model3d import (
     object_solid,
     texture_border,
 )
-from pdf_map_to_stl.parts import build_parts
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import load_scene
 
@@ -76,16 +75,6 @@ def test_nothing_is_close_to_it():
 
 
 @pytest.mark.slow
-def test_it_can_be_a_pin_with_straight_sides():
-    t, _ = plate("position.pin_shape=pin")
-    (first,) = [lyr for lyr in t.layers if lyr.role == "pin"]  # one point a plate (14 December 2026)
-    assert first.profile == "flat" and [p["shape"] for p in t.positions] == ["pin"]
-    assert [p.name for p in build_parts(t) if p.kind == "pin"] == ["position"]
-    text = short_text(t, load_config(settings=("simple",), overrides=("position.pin_shape=pin",)))
-    assert "Il perno è il posto che apre il QR code, a sinistra del simbolo del nord." in text and "secondo punto" not in text
-
-
-@pytest.mark.slow
 def test_it_is_the_first_thing_of_the_legend(simple):
     t, cfg = simple
     classes = classes_in_model(t, cfg)
@@ -99,11 +88,10 @@ def test_it_is_the_first_thing_of_the_legend(simple):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("shape, words", [("cone", "un cono alto"), ("pin", "un perno alto")])
-def test_the_full_text_says_what_it_is(tmp_path, shape, words):
+def test_the_full_text_says_what_it_is(tmp_path):
     build(BuildOptions(NAVILE, tmp_path, crop_mm=WINDOW, plate_mm=(170.0, 170.0), scale=1000.0, title="navile", validate=False,
-                       geo=(HERE,), overrides=(f"position.pin_shape={shape}",)))
-    assert words in (tmp_path / "description.txt").read_text(encoding="utf-8")
+                       geo=(HERE,)))
+    assert "un cono alto" in (tmp_path / "description.txt").read_text(encoding="utf-8")
     r = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert r["stl"]["open_edges"] == 0 and r["legend_stl"]["open_edges"] == 0
     assert not any(p.get("open_edges") for p in [*r["parts"], *r["legend_parts"]])
@@ -121,11 +109,12 @@ def test_there_is_no_border_where_the_map_is_cut(simple):
     ribbon = box(x0, y0, x1, y1).difference(box(x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5))
     area = next(lyr.geom for lyr in t.layers if lyr.cls == "open_land" and lyr.role == "terrain")
     cut = area.intersection(ribbon).area
-    outline, _ = plate("generalize.blend_frame=outline", "class.open_land.border_mm=0.8", "class.forest.border_mm=0.8")  # a frame
-    # along the green's outline, not the map's lines (no border by default since 6 December 2026)
-    for one in (t, outline):
+    lines, _ = plate("class.open_land.border_mm=0.8", "class.forest.border_mm=0.8")  # a frame along the map's lines
+    outline, _ = plate("generalize.blend_classes=[]", "class.open_land.border_mm=0.8", "class.forest.border_mm=0.8")  # ...or
+    # along the green's own outline, where it does not blend (no border by default since 6 December 2026)
+    for one in (t, lines, outline):
         assert _green_border(one).intersection(ribbon).area < 0.2 * cut  # what is left are borders that arrive there
-    framed, _ = plate("generalize.blend_frame=outline", "generalize.border_at_map_edge=true", "class.open_land.border_mm=0.8",
+    framed, _ = plate("generalize.blend_classes=[]", "generalize.border_at_map_edge=true", "class.open_land.border_mm=0.8",
                       "class.forest.border_mm=0.8")
     assert cut > 5 and _green_border(framed).intersection(ribbon).area > 0.9 * cut
 
@@ -207,7 +196,7 @@ def test_the_simple_plate_has_trees_that_stand_alone(simple):
     trees = next(lyr for lyr in t.layers if lyr.cls == "tree")
     assert trees.profile == "dome" and trees.height_mm == 1.2 and len(list(polygons(trees.geom))) > 20
     near = trees.geom.buffer(0.99)
-    striped, _ = plate("class.canopy.texture=stripes")  # ridges, as the portici had them before
+    striped, _ = plate("class.canopy.texture=hatching")  # straight ridges, as the portici had them before
     ridges = next(lyr.geom for lyr in striped.layers if lyr.on == "canopy" and lyr.role == "texture")
     smooth = unary_union([p for p in polygons(ridges) if p.area > 30])  # a piece with no pattern, not a ridge
     assert ridges.difference(smooth).intersection(near).area < 1e-6
@@ -232,7 +221,7 @@ def test_the_portici_are_on_the_street_with_ridges_along_the_edge(simple):
 
 @pytest.mark.slow
 def test_water_is_no_deeper_than_its_height():
-    t, cfg = plate("recognition.fill_rings_symbol=", settings=())  # with waves, as in the guidebook: the fountain as a disc
+    t, cfg = plate("class.fountain.enabled=false", settings=())  # with waves, as in the guidebook: the fountain as a disc
     water = next(lyr for lyr in t.layers if lyr.cls == "water")
     waves = next(lyr for lyr in t.layers if lyr.on == "water")
     assert water.height_mm == -0.6 and (waves.z0_mm, waves.height_mm) == (-0.6, pytest.approx(-0.24))  # 3 layers
@@ -251,7 +240,7 @@ def test_what_is_high_is_no_way_through(simple):
 
 
 @pytest.mark.parametrize("setting, match", [
-    ("position.pin_shape=star", "pin_shape"), ("position.pin_mm=0", "the cone"), ("position.pin_top_mm=7", "pin_height_mm"),
+    ("position.pin_shape=pin", "no such setting"), ("position.pin_mm=0", "the cone"), ("position.pin_top_mm=7", "pin_height_mm"),
     ("position.clear_mm=-1", "clear_mm")])
 def test_the_settings_are_checked(setting, match):
     with pytest.raises(ValueError, match=match):

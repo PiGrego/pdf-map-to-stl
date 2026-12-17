@@ -136,8 +136,7 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
         "braille_title": t.title,
     }
     summary["ok"] = all(summary[k]["count"] == 0
-                        for k in ("thin_parts", "narrow_gaps", "narrow_passages", "low_steps", "hidden_objects")
-                        ) and summary["smooth_textures"]["lowered"] == 0
+                        for k in ("thin_parts", "narrow_gaps", "narrow_passages", "low_steps", "hidden_objects"))
     problems = {
         "thin_parts": unary_union([p for ps in thin.values() for p in ps]) if thin else Polygon(),
         "narrow_gaps": unary_union([p for ps in narrow.values() for p in ps] + passages),
@@ -150,12 +149,10 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
 
 def _smooth_textures(t: TactileModel) -> dict:
     """Pieces of textured areas that came out with no texture (too narrow for one, or a
-    flat class with no room for it). Those standing lower than their class
-    (``generalize.narrow_texture = "lowered"``) can feel like another class: a problem."""
+    flat class with no room for it). They stand at the full height of their class."""
     uses = {cls: u for cls, u in sorted(t.textures.items()) if u.smooth}
     return {
         "count": sum(u.smooth for u in uses.values()),
-        "lowered": sum(u.smooth for u in uses.values() if u.smooth_at == "lowered"),
         "by_class": {cls: u.smooth for cls, u in uses.items()},
         "area_mm2": round(sum(u.smooth_area_mm2 for u in uses.values()), 1),
         "fitted": {cls: u.fitted for cls, u in sorted(t.textures.items()) if u.fitted},
@@ -197,8 +194,7 @@ def summary_lines(s: dict) -> list[str]:
     ]
     smooth = s.get("smooth_textures", {})
     if smooth.get("count"):
-        out.append(t("check.smooth_lowered" if smooth["lowered"] else "check.smooth",
-                     n=smooth["count"], area=num(smooth["area_mm2"], ".0f")))
+        out.append(t("check.smooth", n=smooth["count"], area=num(smooth["area_mm2"], ".0f")))
     for p in s["low_steps"]["pairs"]:
         out.append(t("check.pair", a=p["a"], b=p["b"], step=num(p["step_mm"]), edge=num(p["shared_edge_mm"])))
     return out
