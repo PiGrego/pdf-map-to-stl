@@ -32,7 +32,7 @@ Serve un computer con Windows e la connessione a internet.
    browser. Lascia aperta la finestra nera finché usi il programma; per chiudere il
    programma, chiudi la finestra nera.
 2. **Mappa:** scegli la mappa dall'elenco. Ci sono già tre esempi di Bologna: Navile,
-   Santa Viola e Borgo Panigale, mappe del Night-BO (https://nightbo.blogspot.com/). Per
+   Santa Viola e Casteldebole, mappe del Night-BO (https://nightbo.blogspot.com/). Per
    una mappa tua: "Altre opzioni", poi "Aggiungi una mappa
    (PDF)", oppure trascina il PDF sulla pagina. Il PDF deve essere disegnato a linee
    (vettoriale), non un'immagine: altrimenti la pagina lo dice subito.
@@ -51,7 +51,8 @@ Serve un computer con Windows e la connessione a internet.
    Sulla tavoletta c'è un cono, al centro. Se lo vuoi in un altro punto: "Altre opzioni", "Cono", "Dove
    scelgo io", poi fai clic sulla mappa. Il QR code accanto al nord apre quel posto sul telefono.
 5. Premi "Costruisci". Ci vogliono da uno a cinque minuti, secondo il computer e la grandezza della
-   tavoletta; ogni mezzo minuto la pagina dice a che punto è ("Passo 5 di 9…"). Quando è pronta, la
+   tavoletta. Scegli una zona, non tutta la mappa: una mappa intera può richiedere più di dieci
+   minuti. Ogni mezzo minuto la pagina dice a che punto è ("Passo 5 di 9…"). Quando è pronta, la
    pagina dice "Fatta." e al posto della mappa si vede la tavoletta.
 6. Premi "Salva i file" e scegli una cartella. Dentro ci sono:
    - `model.stl`: la tavoletta da stampare. Se è più grande del piatto della stampante,
