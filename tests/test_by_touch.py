@@ -22,7 +22,6 @@ from pdf_map_to_stl.model3d import (
     build_layers,
     build_solid,
     join_small,
-    margins,
     object_solid,
     texture_border,
 )
@@ -147,40 +146,6 @@ def test_a_sharp_notch_makes_no_spike():
 
 
 # ---------------------------------------------------------------- north
-@pytest.mark.parametrize("style, room", [("symbol", 30.0), ("line", 22.3), ("arrow", 22.0)])
-def test_north_takes_little_room(style, room):
-    cfg = load_config(settings=("simple",), overrides=(f"features.north_style={style}", "features.second_north_symbol=false",
-                                                       "letters.show=braille"))  # measured in Braille only (the starting value until 8 December 2026)
-    assert margins(cfg, 170.0, "navile").top == pytest.approx(room, abs=0.15)  # with no QR code beside it
-
-
-@pytest.mark.slow
-def test_the_arrow_points_up_and_has_a_braille_n():
-    t, cfg = plate("features.north_style=arrow", title="")
-    arrow = next(lyr for lyr in t.layers if lyr.role == "north").geom
-    x0, y0, x1, y1 = arrow.bounds
-    upper, lower = arrow.intersection(box(x0, (y0 + y1) / 2, x1, y1)), arrow.intersection(box(x0, y0, x1, (y0 + y1) / 2))
-    assert upper.area > 1.5 * lower.area and y1 == pytest.approx(t.height_mm - 5)
-    n = [d for d in t.braille_dots if d[1] > t.height_mm - 25 and d[0] > x0]  # (the scale bar's are at the left)
-    assert len(n) == 4 and min(d[0] for d in n) > x1 + 2  # dots 1, 3, 4, 5, to its right
-    assert "freccia" in short_text(t, cfg)
-
-
-@pytest.mark.slow
-def test_the_line_is_whole_and_above_the_title():
-    t, cfg = plate("features.north_style=line")  # a choice: the rose since 5 December 2026
-    line = next(lyr for lyr in t.layers if lyr.role == "north")
-    title = [d for d in t.braille_dots if d[1] > t.height_mm - 25]
-    assert len(list(polygons(line.geom))) == 1 and line.height_mm == cfg.north_height_mm
-    assert line.geom.bounds[1] - max(d[1] for d in title) >= 3.0
-
-
-@pytest.mark.slow
-def test_the_detailed_plate_keeps_the_symbol_of_the_guidebook():
-    t, _ = plate("features.north_style=symbol", settings=())  # a choice: the rose since 5 December 2026
-    assert len(list(polygons(next(lyr for lyr in t.layers if lyr.role == "north").geom))) == 6
-
-
 # ---------------------------------------------------------------- small pieces
 def _ground(**geoms):
     heights = {"paved": 0.0, "open_land": 0.6, "canopy": 0.6, "building": 1.2, "forbidden": 1.2, "water": -0.6}
@@ -287,7 +252,7 @@ def test_what_is_high_is_no_way_through(simple):
 
 @pytest.mark.parametrize("setting, match", [
     ("position.pin_shape=star", "pin_shape"), ("position.pin_mm=0", "the cone"), ("position.pin_top_mm=7", "pin_height_mm"),
-    ("position.clear_mm=-1", "clear_mm"), ("features.north_style=star", "north_style")])
+    ("position.clear_mm=-1", "clear_mm")])
 def test_the_settings_are_checked(setting, match):
     with pytest.raises(ValueError, match=match):
         load_config(overrides=(setting,))

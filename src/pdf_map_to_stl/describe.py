@@ -202,7 +202,7 @@ def box_lines(tm: TactileModel, cfg: Config) -> list[str]:
     if tm.title:
         what.append(t("box_what.title"))
     if any(lyr.role == "north" for lyr in tm.layers):
-        what.append(t(f"box_what.{cfg.features.north_style}"))
+        what.append(t("box_what.rose"))
     if tm.scale_bar:
         what.append(t("box_what.bar"))
     if tm.positions and cfg.position.coordinates:
@@ -387,12 +387,7 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
     for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
         hold.append(t("describe.edge" if edge == "edge" else "describe.edge_box" if tm.info_box else "describe.edge_margins"))
     if any(lyr.role == "north" for lyr in tm.layers):
-        style = cfg.features.north_style
-        if tm.info_box:  # one north symbol, in the box (never a line: model3d.info_box)
-            hold.append(t(f"describe.north_{style}_box", script=_script(cfg)))
-        else:
-            hold.append(t(f"describe.north_{style}", script=_script(cfg)) if style != "symbol" else
-                        t("describe.north_symbols" if cfg.features.second_north_symbol else "describe.north_symbol_one"))
+        hold.append(t("describe.north_rose_box" if tm.info_box else "describe.north_rose", script=_script(cfg)))
     if tm.corner_mm:
         hold.append(t("describe.corner"))
     if tm.title:
@@ -469,7 +464,7 @@ def short_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str
         lines.append(t("short.scale", metres=num(tactile_scale(cfg, tm) / 100, ".0f")))
     north = any(lyr.role == "north" for lyr in tm.layers)
     corner = t(f"corner.{tm.info_box['corner']}") if tm.info_box else ""
-    lines.append(t(f"short.hold_{cfg.features.north_style}{_box(tm)}", corner=corner) if north else t("short.hold"))
+    lines.append(t(f"short.hold_rose{_box(tm)}", corner=corner) if north else t("short.hold"))
     if tm.positions:
         p, what = tm.positions[0], t(f"short.{cfg.position.pin_shape}")
         if not p["text"]:

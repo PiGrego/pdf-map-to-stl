@@ -58,9 +58,6 @@ NARROW_TEXTURE = ("smaller", "full_height", "lowered")
 # The few values some settings take: checked here, and offered as a list in the app ("All settings", allsettings.py).
 BLEND_FRAMES = ("lines", "outline")
 RELIEF_SHAPES = ("steps", "smooth")
-ROSE_POINTS = (4, 8)
-NORTH_STYLES = ("rose", "symbol", "line", "arrow")
-ROSE_STYLES = ("hollow", "steps")
 MAP_EDGES = ("margins", "none")
 INFO_LAYOUTS = ("auto", "box", "strip")
 JOINT_LEAST_MM = 3.0  # the shortest tab: its neck is two 0.4 mm lines more than a wall
@@ -326,14 +323,9 @@ class Features:
 
     textures: bool = True  # raised patterns on areas; false = every area smooth
     standard_symbols: bool = True  # trees, boulders, crosses as standard symbols; false = as drawn
-    north_symbol: bool = True  # raised north symbols at the top-right and bottom-left
-    second_north_symbol: bool = True  # false = only the one at the top right
-    north_style: str = "rose"  # "rose" (a compass rose: a star, with a Braille n), "symbol" (dots, ring and stem),
-    # "line" (along the north edge) or "arrow" (with a Braille n)
-    rose_points: int = 8  # the compass rose: 8 points (4 long, 4 short between them) or 4
+    north_symbol: bool = True  # the compass rose at the top right: a star of 8 points, all at one height, one half of each
+    # point hollowed out with a rim round it, as on a bronze city model (the photo of 14 December 2026), and an N
     rose_mm: float = 24.0  # the star, from the tip of one long point to the other
-    rose_style: str = "hollow"  # "hollow": the star stands up all at one height, one half of each point hollowed out with a
-    # rim round it, as on a bronze city model (the photo of 14 December 2026); "steps": that half lower, with no rim
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
     legend_frame_mm: float = 1.2  # ...this high: higher than the ridges of the portici, not to be taken for them
@@ -441,6 +433,8 @@ class InfoRules:
     box_from_mm: float = 250.0  # "auto": a box from this width up, strips on narrower plates
     corner: str = "top_left"  # the corner tried first; if a position point is there, the next free one
     box_width_mm: float = 0.0  # 0 = the box that takes least room, at most half the plate wide
+    pad_mm: float = 5.0  # free round the title, the north, the coordinates and the QR code, and round the legend
+    gap_mm: float = 3.0  # between the things in the margins: the title and the scale bar, the bar and its distance...
     box_title_lines = 2  # box_width_mm = 0: the title on at most this many lines, where some width allows it (not a setting)
 
 
@@ -692,6 +686,7 @@ class PrintRules:
     whole_layers: bool = True  # every height a whole number of layers
     cut_domes: bool = True  # domes (Braille, trees, dots) cut flat where they are min_raised wide
     edge_layers: float = 2.0  # the top edge of buildings, walls, obstacles... rounded by this many layers; 0 = sharp
+    min_floor_mm: float = 0.4  # a recess (water) always leaves at least this much plate under it
 
     @property
     def min_raised_mm(self) -> float:
@@ -853,10 +848,7 @@ class Config:
 
     def wants_box(self, width_mm: float) -> bool:
         """``info.layout``: whether the title, north, scale bar, coordinates and QR code go in a box
-        on a map this wide (``model3d.info_box`` checks that it fits), or in strips. Never with the
-        north as a line: it runs along the whole north edge."""
-        if self.features.north_symbol and self.features.north_style == "line":
-            return False
+        on a map this wide (``model3d.info_box`` checks that it fits), or in strips."""
         i = self.info
         return i.layout == "box" or (i.layout == "auto" and width_mm >= i.box_from_mm - 1e-6)
 
@@ -953,6 +945,8 @@ RETIRED = {
     **{f"position.{k}": _QR for k in ("qr_quiet_modules", "qr_frame_mm", "qr_frame_height_mm", "qr_corner_height_mm")},
     **{f"position.{k}": _FIXED for k in ("qr_label", "qr_letters", "coordinates_full_width")},
     "features.rose_low_mm": "output.north_height_mm (half of it)", "features.rose_letter_mm": "features.rose_mm",
+    **{f"features.{k}": "nothing: the north is the compass rose, of 8 points, hollowed (16 December 2026)" for k in (
+        "north_style", "second_north_symbol", "rose_points", "rose_style")},
     "info.box_title_lines": _FIXED,
     "scale_bar.min_length_mm": _FIXED, "scale_bar.min_tick_spacing_mm": _FIXED, "scale_bar.tick_mm": "scale_bar.width_mm",
     "relief.max_levels": "relief.max_height_mm", "relief.low": _FIXED, "relief.mesh_mm": "relief.accuracy_mm",
@@ -1132,8 +1126,9 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
 
 def _print(d: dict) -> PrintRules:
     pr = _section(PrintRules, d, "print")
-    if min(pr.nozzle_mm, pr.layer_mm, pr.min_raised_nozzles, pr.min_groove_nozzles) <= 0 or pr.edge_layers < 0:
-        raise ValueError("print: nozzle_mm, layer_mm, min_raised_nozzles and min_groove_nozzles are above 0, edge_layers is not negative")
+    if min(pr.nozzle_mm, pr.layer_mm, pr.min_raised_nozzles, pr.min_groove_nozzles, pr.min_floor_mm) <= 0 or pr.edge_layers < 0:
+        raise ValueError("print: nozzle_mm, layer_mm, min_raised_nozzles, min_groove_nozzles and min_floor_mm are above 0, "
+                         "edge_layers is not negative")
     return pr
 
 
@@ -1236,8 +1231,10 @@ def _info(d: dict) -> InfoRules:
         raise ValueError(f"info.layout is \"auto\", \"box\" or \"strip\", not {r.layout!r}")
     if r.corner not in CORNERS:
         raise ValueError(f"info.corner is \"top_left\", \"top_right\", \"bottom_left\" or \"bottom_right\", not {r.corner!r}")
-    if r.box_from_mm < 0 or r.box_width_mm < 0:
-        raise ValueError("info.box_from_mm and info.box_width_mm are 0 or more")
+    if r.box_from_mm < 0 or r.box_width_mm < 0 or r.gap_mm < 0:
+        raise ValueError("info.box_from_mm, box_width_mm and gap_mm are 0 or more")
+    if r.pad_mm <= 0:
+        raise ValueError("info.pad_mm is above 0")
     return r
 
 
@@ -1259,12 +1256,6 @@ def _features(d: dict) -> Features:
     f = _section(Features, d, "features")
     if min(f.rose_mm, f.legend_frame_mm) <= 0:
         raise ValueError("features.rose_mm and legend_frame_mm are above 0")
-    if f.rose_style not in ROSE_STYLES:
-        raise ValueError(f"features.rose_style is \"hollow\" or \"steps\", not {f.rose_style!r}")
-    if f.rose_points not in ROSE_POINTS:
-        raise ValueError(f"features.rose_points is 4 or 8, not {f.rose_points!r}")
-    if f.north_style not in NORTH_STYLES:
-        raise ValueError(f"features.north_style is \"rose\", \"symbol\", \"line\" or \"arrow\", not {f.north_style!r}")
     if f.map_edge not in MAP_EDGES:
         raise ValueError(f"features.map_edge is \"margins\" or \"none\", not {f.map_edge!r}")
     return f

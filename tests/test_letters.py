@@ -28,9 +28,9 @@ SIMPLE = ["punto qr", "acqua", "strada", "portici", "verde", "edificio", "ostaco
 
 
 def plate(show, settings=("simple",), geo=(HERE,), title="navile"):
-    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_style=arrow",
+    cfg = load_config(settings=settings, overrides=(f"letters.show={show}", "features.north_symbol=false",
                                                        "position.coordinates=true"))
-    scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)  # the title alone in letters: no N on a rose, no "QR"
+    scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)  # the title alone in letters: no rose (its N), no "QR"
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     return build_layers(build_map(scene, cfg), cfg, None, title, geo), cfg
 

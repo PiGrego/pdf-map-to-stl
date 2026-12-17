@@ -71,6 +71,8 @@ layout = ["Dove vanno titolo, nord e scala", "In un riquadro: tutto in un angolo
 box_from_mm = ["Riquadro da questa larghezza in su", "Vale solo con la scelta automatica: le tavolette larghe almeno così hanno il riquadro, le altre le strisce."]
 corner = ["Angolo del riquadro", "L'angolo provato per primo. Se lì c'è il cono, il riquadro va nel prossimo angolo libero."]
 box_width_mm = ["Larghezza del riquadro", "0 = la sceglie il programma: il riquadro che copre meno mappa, largo al massimo metà tavoletta. Oppure scrivi tu i millimetri."]
+pad_mm = ["Margine attorno alle scritte", "Spazio lasciato libero attorno a titolo, nord, coordinate e codice QR, e attorno alla legenda."]
+gap_mm = ["Spazio tra le scritte", "Tra il titolo e la barra della scala, e tra la barra e la sua distanza in Braille."]
 
 [position]
 auto = ["Cono al centro", "Sì: se non scegli un punto sulla mappa, il cono sta al centro della tavoletta, con il suo QR code se si conosce la coordinata del centro della mappa (nel nome del file, o scritta nella pagina della mappa). No: nessun cono, finché non scegli tu il punto."]
@@ -124,12 +126,8 @@ context_mm = ["Zona per capire alto e basso", "Per sapere che cosa sale e che co
 [features]
 textures = ["Texture sulle aree", "Sì: puntini, righe e onde che fanno riconoscere le aree al tatto. No: tutte le aree lisce (per esempio per aggiungere tu la texture nello slicer)."]
 standard_symbols = ["Simboli tutti uguali", "Sì: ogni albero, masso o oggetto è un simbolo sempre uguale, facile da riconoscere. No: ognuno come è disegnato sulla mappa."]
-north_symbol = ["Simbolo del nord", "Sì: un simbolo in rilievo che dice dov'è il nord, in alto a destra."]
-second_north_symbol = ["Secondo simbolo del nord", "Sì: con il simbolo a punto e anello, un altro in basso a sinistra, così la linea tra i due dà la direzione. Con la rosa dei venti non serve."]
-north_style = ["Tipo di simbolo del nord", "Rosa dei venti: una stella con la N sulla punta in alto. Punto e anello: il simbolo della guida norvegese. Riga: una riga lungo tutto il bordo nord. Freccia: una freccia che punta a nord."]
-rose_points = ["Punte della rosa dei venti", "8 = quattro punte lunghe e quattro corte; 4 = solo quelle lunghe, più semplice."]
+north_symbol = ["Rosa dei venti", "Sì: in alto a destra una stella in rilievo con la N sulla punta in alto, che dice dov'è il nord."]
 rose_mm = ["Grandezza della rosa dei venti", "Da una punta lunga a quella opposta. La N segue questa misura. Sotto i 18 mm le parti scavate si sentono male."]
-rose_style = ["Rilievo della rosa dei venti", "Scavata: la stella è tutta alta uguale e metà di ogni punta è incavata, con un bordino intorno. A due altezze: quella metà è solo più bassa."]
 scale_bar = ["Barra della scala", "Sì: una barra in rilievo lunga una distanza tonda (per esempio 40 metri), con il numero accanto."]
 legend_frames = ["Cornice ai campioni lisci", "Sì: nella legenda, i campioni piatti (la strada) hanno una cornice in rilievo, perché altrimenti non si troverebbero."]
 legend_frame_mm = ["Altezza di quella cornice", "Quanto sporge la cornice intorno ai campioni lisci. A 1,2 mm non si confonde con le righe dei portici."]
@@ -233,6 +231,7 @@ min_groove_nozzles = ["Solco più sottile", "Un solco scavato è largo almeno ta
 whole_layers = ["Altezze a strati interi", "Sì: ogni altezza si arrotonda a un numero intero di strati, come la stampante la fa davvero."]
 cut_domes = ["Cupole con la cima piatta", "Sì: le cupolette (Braille, alberi) finiscono con una cima appena piatta, perché una punta sotto il dito dà fastidio e si stampa male. No: tonde fino in cima."]
 edge_layers = ["Spigoli addolciti", "I bordi in cima a edifici, muri e ostacoli sono arrotondati di tanti strati. 0 = spigoli vivi; 2 = appena addolciti; 5 = molto tondi."]
+min_floor_mm = ["Fondo sotto l'acqua", "Per quanto l'acqua sia scavata, sotto resta almeno questo spessore di tavoletta."]
 
 [letters]
 show = ["Come sono le scritte", "Braille: solo Braille. Braille e lettere: tutte e due, perché molte persone cieche non leggono il Braille. Lettere: solo lettere in rilievo."]
@@ -317,8 +316,6 @@ style = { full = "Completa", short = "Breve" }
 shape = { smooth = "Liscia", steps = "A gradini" }
 
 [options.features]
-north_style = { rose = "Rosa dei venti", symbol = "Punto e anello", line = "Riga lungo il bordo nord", arrow = "Freccia" }
-rose_style = { hollow = "Scavata", steps = "A due altezze" }
 map_edge = { margins = "Sì", none = "No" }
 
 [options.smoothing]

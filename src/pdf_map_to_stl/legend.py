@@ -28,7 +28,6 @@ from .geo import pin
 from .geometry import polygons
 from .i18n import num, t
 from .model3d import (
-    EDGE_PAD_MM,
     Layer,
     TactileModel,
     border_layer,
@@ -165,9 +164,9 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     dots: list[tuple[float, float]] = []
     raised = []
     for i, line in enumerate(lay.title_lines if let.braille else []):
-        dots += braille.dot_centres(line, spec, EDGE_PAD_MM, h - EDGE_PAD_MM - i * spec.line_spacing_mm)
+        dots += braille.dot_centres(line, spec, cfg.info.pad_mm, h - cfg.info.pad_mm - i * spec.line_spacing_mm)
     for i, line in enumerate(lay.title_letters):
-        raised.append(letters.shape(line, let, lay.title_letters_x, h - EDGE_PAD_MM - lay.title_letters_down - i * let.line_spacing_mm))
+        raised.append(letters.shape(line, let, lay.title_letters_x, h - cfg.info.pad_mm - lay.title_letters_down - i * let.line_spacing_mm))
 
     samples: dict[str, list] = defaultdict(list)
     beads: dict[str, list] = defaultdict(list)  # the domes of a hedge sample
@@ -178,7 +177,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     for i, (cls, label) in enumerate(zip([None, *classes] if you else classes, labels)):
         row, col = divmod(i, lay.cols)  # reading order: left to right, then the next row
         x0 = lay.col_x[col]
-        cy = h - EDGE_PAD_MM - lay.title_h - (row + 0.5) * lay.row_h
+        cy = h - cfg.info.pad_mm - lay.title_h - (row + 0.5) * lay.row_h
         x_label, up = x0 + SWATCH_W_MM + LABEL_GAP_MM, lay.stack_h / 2  # stacked: the Braille, and the letters under it
         if let.braille:
             dots += braille.dot_centres(label, spec, x_label, cy + (up or spec.cell_height_mm / 2))
@@ -249,7 +248,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         layers.append(Layer("position", "pin", pr.pin_height_mm, pin(*here, pr.pin_mm),
                             profile="cone" if pr.pin_shape == "cone" else "flat", tip_mm=pr.pin_tip_mm))
     if cfg.features.legend_column_line:  # a low line between two columns ("al massimo puoi usare una riga per separarle")
-        y0, y1 = EDGE_PAD_MM, h - EDGE_PAD_MM - lay.title_h
+        y0, y1 = cfg.info.pad_mm, h - cfg.info.pad_mm - lay.title_h
         lines = [box(x - FRAME_MM / 2, y0, x + FRAME_MM / 2, y1) for x in (c - COLUMN_GAP_MM / 2 for c in lay.col_x[1:])]
         if lines:
             layers.append(Layer("column line", "frame", COLUMN_LINE_HEIGHT_MM, unary_union(lines)))
@@ -307,7 +306,7 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
     both = let.braille and let.letters
     beside = braille_w + LABEL_GAP_MM + letters_w
     stacked = both and (let.legend_layout == "stacked"
-                        or 2 * EDGE_PAD_MM + SWATCH_W_MM + LABEL_GAP_MM + beside > let.legend_max_width_mm)
+                        or 2 * cfg.info.pad_mm + SWATCH_W_MM + LABEL_GAP_MM + beside > let.legend_max_width_mm)
     stack_h = spec.cell_height_mm + STACK_GAP_MM + let.height_mm if stacked else 0.0
     letters_dx = braille_w + LABEL_GAP_MM if both and not stacked else 0.0
     entry_w = SWATCH_W_MM + LABEL_GAP_MM + (beside if both and not stacked else max(braille_w, letters_w))
@@ -317,19 +316,19 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
     if title_lines and let.braille:
         title_w = max(braille.width_mm(s, spec) for s in title_lines)
         title_h = (len(title_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm
-    title_letters, x, down = [], EDGE_PAD_MM, 0.0
+    title_letters, x, down = [], cfg.info.pad_mm, 0.0
     if title and let.letters:
-        column = EDGE_PAD_MM + SWATCH_W_MM + LABEL_GAP_MM + letters_dx  # where the letters of the entries start
-        if letters_dx and EDGE_PAD_MM + title_w + LABEL_GAP_MM <= column:
+        column = cfg.info.pad_mm + SWATCH_W_MM + LABEL_GAP_MM + letters_dx  # where the letters of the entries start
+        if letters_dx and cfg.info.pad_mm + title_w + LABEL_GAP_MM <= column:
             x = column
         elif title_h:
             down = title_h + STACK_GAP_MM
-        title_letters = letters.wrap(title, let.legend_max_width_mm - EDGE_PAD_MM - x, let)
+        title_letters = letters.wrap(title, let.legend_max_width_mm - cfg.info.pad_mm - x, let)
         title_h = max(title_h, down + let.block_height_mm(len(title_letters)))
-        title_w = max([title_w, *(x - EDGE_PAD_MM + letters.width_mm(s, let) for s in title_letters)])
+        title_w = max([title_w, *(x - cfg.info.pad_mm + letters.width_mm(s, let) for s in title_letters)])
     title_h += 5.0 if title_h else 0.0
 
-    fit_rows = max(1, int((legend_max_height(cfg) - 2 * EDGE_PAD_MM - title_h) // row_h))
+    fit_rows = max(1, int((legend_max_height(cfg) - 2 * cfg.info.pad_mm - title_h) // row_h))
     cols = max(1, math.ceil(len(labels) / fit_rows))
     rows = math.ceil(len(labels) / cols) if labels else 0
     def entry(s: str) -> float:  # one entry: its sample and its name
@@ -338,9 +337,9 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
         return SWATCH_W_MM + LABEL_GAP_MM + max(braille.width_mm(s, spec) if let.braille else 0.0,
                                                  letters.width_mm(s, let) if let.letters else 0.0)
     col_w = [max([entry(s) for s in labels[c::cols]] + [0.0]) for c in range(cols)]
-    col_x = [EDGE_PAD_MM + sum(col_w[:c]) + c * COLUMN_GAP_MM for c in range(cols)]
-    width = 2 * EDGE_PAD_MM + max(sum(col_w) + (cols - 1) * COLUMN_GAP_MM, title_w)
-    height = 2 * EDGE_PAD_MM + title_h + rows * row_h
+    col_x = [cfg.info.pad_mm + sum(col_w[:c]) + c * COLUMN_GAP_MM for c in range(cols)]
+    width = 2 * cfg.info.pad_mm + max(sum(col_w) + (cols - 1) * COLUMN_GAP_MM, title_w)
+    height = 2 * cfg.info.pad_mm + title_h + rows * row_h
     return Layout(title_lines, title_letters, x, down, title_h, cols, rows, row_h, entry_w, letters_dx, stack_h, width, height,
                   col_x)
 
@@ -361,7 +360,7 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
             return t("legend.beads", size=num(tc.size_mm), height=num(tc.height_mm))
         hollow = basin_hollow(cfg, cls)
         if hollow:
-            depth = recess_depth(cfg.classes[hollow].height_mm, cfg.base_mm) if cfg.classes[hollow].height_mm < 0 else 0.0
+            depth = recess_depth(cfg.classes[hollow].height_mm, cfg.base_mm, cfg.printer.min_floor_mm) if cfg.classes[hollow].height_mm < 0 else 0.0
             notched = t("legend.notched", n=tc.notches) if tc.notches else ""
             return t("legend.basin", size=num(tc.size_mm), height=num(tc.height_mm), depth=num(depth)) + notched
         shape = cfg.shape(cls)
@@ -375,7 +374,7 @@ def feel(cfg: Config, cls: str, textures: dict | None = None) -> str:
         if levels:  # the floor is cut deeper than the class height when the height is the pattern's top
             _, floor, top = levels
             return t("legend.recessed_texture", depth=num(-floor), texture=tex, top=num(-top))
-        return t("legend.recessed", depth=num(recess_depth(tc.height_mm, cfg.base_mm)), texture=tex)
+        return t("legend.recessed", depth=num(recess_depth(tc.height_mm, cfg.base_mm, cfg.printer.min_floor_mm)), texture=tex)
     if tc.height_mm == 0:
         framed = t("legend.framed") if cfg.features.legend_frames else ""
         return t("legend.flat", texture=tex, framed=framed)

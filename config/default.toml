@@ -92,8 +92,7 @@ joint_gap_mm = 0.1        # the hole is this much larger than the tab on every s
 # in one corner, the title and the north at its top, the coordinates and the QR code under them, and the map on all
 # the rest of the plate. A low line where the box meets the map (features.map_edge). The guides group the title and
 # the like in one place, usually the top left, and close a legend on the map with a line (docs/FONTI.md). The cuts
-# between pieces and their tabs keep off the whole box. With the north as a line (features.north_style = "line"),
-# always strips: the line runs along the whole north edge.
+# between pieces and their tabs keep off the whole box.
 [info]
 layout = "auto"           # "auto": a box on plates at least box_from_mm wide, strips on narrower ones (on a 170 mm
                           # plate a 14 cm box would leave a sliver of map beside it); "box": always a box, where it
@@ -104,6 +103,8 @@ corner = "top_left"       # the corner tried first, where the guides put the tit
 box_width_mm = 0          # 0 = of the widths up to half the plate's, the box with the same scale bar as the strips
                           # would have, the title on at most two lines and, among those, the least area
                           # (title and coordinates wrapped as they need); or this width in mm
+pad_mm = 5                # free round the title, the north, the coordinates and the QR code, and round the legend
+gap_mm = 3                # between the things in the margins: the title and the scale bar, the bar and its distance in Braille
 
 # ---------------------------------------------------------------- the position point
 # One point of the map, marked by a cone, with its coordinates in a QR code: where the map is on Earth, for the
@@ -202,20 +203,15 @@ context_mm = []           # where to read the contours to tell up from down (pag
 [features]
 textures = true           # raised patterns on areas; false = every area smooth (texture it in the slicer)
 standard_symbols = true   # trees, boulders, crosses as standard tactile symbols; false = as drawn on the map
-north_symbol = true       # raised north symbols at the top-right and bottom-left corners
-second_north_symbol = true # false = only the one at the top right
-north_style = "rose"      # "rose": a compass rose, a star with an N on its north point (blind readers,
-                          # 5 December 2026: "nelle mappe tattili di solito mettono una rosa dei venti"; a cross with an
-                          # arrowhead until 6 December: "non è una rosa dei venti"); "symbol" (dots, ring and stem: the
-                          # guidebook's), "line" (along the north edge), "arrow"
-rose_points = 8           # the star of the rose: 8 points, 4 long and 4 short, as on a tested tactile city model in bronze
-                          # ("facciamola come quella in foto che è testata", 6 December 2026); or 4. Each point has a
-                          # light half and a dark half
+north_symbol = true       # the compass rose at the top right, a star with an N on its north point (blind readers,
+                          # 5 December 2026: "nelle mappe tattili di solito mettono una rosa dei venti"): 8 points, 4 long and
+                          # 4 short, as on a tested tactile city model in bronze ("facciamola come quella in foto che è
+                          # testata", 6 December 2026); all at one height (output.north_height_mm), one half of each point
+                          # hollowed out to half the height, with a rim round it ("la rosa dei venti la voglio così",
+                          # 14 December 2026). The guidebook's dot and ring, a line, an arrow, 4 points and a rose of two
+                          # heights were choices until 16 December 2026
 rose_mm = 24              # the star, from the tip of one long point to the other (20 until 14 December 2026); the N on its north
                           # tip follows it (7 mm with 24)
-rose_style = "hollow"     # "hollow": the star stands up all at one height (output.north_height_mm), and one half of each point is
-                          # hollowed out to half the height, with a rim round it: as in the photo of the bronze model ("la rosa dei venti la voglio
-                          # così", 14 December 2026); "steps": that half lower, with no rim (6 to 14 December 2026)
 scale_bar = true          # a raised scale bar under the Braille title, with its distance in Braille
 legend_frames = true      # raised frame around flat samples (paved) on the legend
 legend_frame_mm = 1.2     # ...this high: twice the ridges of the portici, not to be taken for them (14 December 2026; 0.6 before)
@@ -373,6 +369,7 @@ cut_domes = true          # domes (Braille, trees, the forest's) cut flat where 
                           # would otherwise be a point, and points are "la cosa peggiore" under a finger that slides
 edge_layers = 2.0         # the top edges of buildings, walls, obstacles and of the margins' signs rounded by this many layers
                           # ("basta veramente poco, un paio di volte l'altezza del layer"); 0 = sharp
+min_floor_mm = 0.4        # a recess (the water) always leaves at least this much plate under it
 
 # ---------------------------------------------------------------- raised letters
 # Most blind people do not read Braille. The plates can be written in raised capitals too, or

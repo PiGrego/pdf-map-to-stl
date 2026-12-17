@@ -6,7 +6,6 @@ from shapely.geometry import LineString
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import parse_geo
 from pdf_map_to_stl.model3d import (
-    EDGE_PAD_MM,
     ROSE_LETTER_GAP_MM,
     margins,
     scale_bar,
@@ -39,7 +38,7 @@ def test_the_bar_fits_beside_the_north_symbol_without_a_taller_plate():
     with_bar = margins(cfg, 170.0, "navile 1:1000", metres_per_mm=1.0)
     without = margins(cfg, 170.0, "navile 1:1000")
     assert with_bar.bar is not None and without.bar is None and with_bar.bar_where == "top"
-    assert with_bar.top == without.top == 2 * EDGE_PAD_MM + cfg.features.rose_mm + ROSE_LETTER_GAP_MM + cfg.features.rose_letter_mm
+    assert with_bar.top == without.top == 2 * cfg.info.pad_mm + cfg.features.rose_mm + ROSE_LETTER_GAP_MM + cfg.features.rose_letter_mm
 
 
 def test_under_a_long_title_the_bar_goes_under_it():

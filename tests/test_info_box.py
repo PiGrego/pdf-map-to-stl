@@ -56,14 +56,13 @@ def test_large_plates_get_a_box_and_small_ones_keep_the_strips():
     assert (cfg.info.layout, cfg.info.box_from_mm, cfg.info.corner) == ("auto", 250, "top_left")
     assert cfg.wants_box(340) and cfg.wants_box(250) and not cfg.wants_box(170)  # on 170 mm a sliver of map is left
     assert _cfg('info.layout="box"').wants_box(170) and not _cfg('info.layout="strip"').wants_box(1000)
-    assert not _cfg('features.north_style="line"').wants_box(1000)  # the north line runs along the whole edge
     title, point = "bologna a3 1:1000", (MIDDLE,)
     assert info_box(cfg, 170, 170, title, point, None, 1.0) is None
     strip = margins(cfg, 340, title, point, None, 1.0)
     ib = info_box(cfg, 340, 340, title, point, None, 1.0)
     assert ib.margins.bar.metres == strip.bar.metres == 40  # the same scale bar as on the strip
     assert len(ib.margins.title_lines) <= cfg.info.box_title_lines and ib.margins.qr and ib.margins.bar_letters is not None  # its distance in letters too
-    assert ib.width <= 170 and ib.height <= 170 and not ib.margins.second_north  # one north symbol: one place
+    assert ib.width <= 170 and ib.height <= 170
     assert ib.width * ib.height < 340 * (strip.top + strip.bottom) * 0.6  # much less room than the strips
     assert info_box(_cfg("info.box_width_mm=200"), 340, 340, title, point, None, 1.0).width == 200
     assert info_box(cfg, 340, 340, title, point, (0, 0, 10, 10), 1.0) is None  # a test tile has nothing
