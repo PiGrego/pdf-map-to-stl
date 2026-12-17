@@ -154,7 +154,7 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     at the tactile scale ``o.scale``. It is centred where the picked window (--crop) is,
     or on the page, and moved inside the page if it would stick out. Its height leaves
     room for the margins (Braille title, north symbols, coordinates) on the plate, unless
-    they go in a box in a corner of the map (``info.layout``): then the map fills the plate."""
+    they go in a box in a corner of the map (``info.box_from_mm``): then the map fills the plate."""
     w, h = o.plate_mm
     if not o.scale:
         raise ValueError("--plate needs --scale, the scale of the tactile map (for example --scale 1000)")
@@ -216,7 +216,7 @@ def located(o: BuildOptions, cfg: Config) -> BuildOptions:
         page_w, page_h = page_size_mm(o.pdf, o.page)
         there = on_earth(centre, p.x_mm - page_w / 2, p.y_mm - page_h / 2, cfg.map_scale, cfg.position.north_deg)
         return replace(o, geo=(GeoPoint(p.x_mm, p.y_mm, *there),))
-    cfg.position = replace(cfg.position, qr=False, coordinates=False)
+    cfg.position = replace(cfg.position, qr=False)
     return o
 
 
@@ -491,7 +491,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
     auto = wants_auto_point(o, cfg)  # position.auto: a point at the middle
     centre = map_centre(o, cfg) if auto and cfg.map_scale else None
     if auto and not centre:
-        cfg.position = replace(cfg.position, qr=False, coordinates=False)
+        cfg.position = replace(cfg.position, qr=False)
     coded = not (centre and o.plate_mm) or auto_code_fits(o, cfg, centre)
     if not coded:
         cfg.position = replace(cfg.position, qr=False)
@@ -606,7 +606,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
         "qr": t.qr,
         "relief": None if relief is None else {
             "levels": relief.levels, "lines": relief.lines, "ticks": relief.ticks, "note": relief.note,
-            "lift_mm": [round(dz, 3) for _, dz in t.relief], "shape": cfg.relief.shape,
+            "lift_mm": [round(dz, 3) for _, dz in t.relief],
             "top_mm": round(t.surface.top if t.surface is not None else max((dz for _, dz in t.relief), default=0.0), 3)},
         "layers": layer_summary(t),
         "textures": {cls: asdict(use) for cls, use in sorted(t.textures.items())},

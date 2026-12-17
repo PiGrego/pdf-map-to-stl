@@ -53,7 +53,7 @@ def test_a_rounded_dot_is_a_dome_and_a_flat_dot_a_cylinder():
     assert "cupola" in feel(_cfg(), "tree") and "piatto" in feel(_cfg("class.tree.profile=flat"), "tree")
 
 
-@pytest.mark.parametrize("texture", ["dots", "stripes", "maze"])
+@pytest.mark.parametrize("texture", ["dots", "hatching", "maze"])
 def test_the_street_can_have_a_texture(scene, texture):
     cfg = _cfg(f"class.paved.texture={texture}")  # flat ground: the pattern stands on the plate (or is cut into it)
     t, solid = _plate(scene, cfg)

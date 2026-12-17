@@ -1,8 +1,7 @@
 """The position point: where the map is on Earth, for the reader's navigation app.
 
 One point of the map, at its middle or where it is asked, is marked by a cone, higher than anything else so it is
-easy to find. Its latitude and longitude are in the QR code and in description.txt (and on the plate in Braille with
-``position.coordinates``), in decimal degrees ("44.51234, 11.34567"), the form navigation apps accept (WGS 84, as GPS
+easy to find. Its latitude and longitude are in the QR code and in description.txt, in decimal degrees ("44.51234, 11.34567"), the form navigation apps accept (WGS 84, as GPS
 and web maps use). Where they are not given they are worked out from the coordinate of the middle of the map; where
 that is not known either there is only the cone.
 

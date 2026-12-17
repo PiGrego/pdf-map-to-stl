@@ -194,5 +194,3 @@ def test_meadow_and_wood_blend_with_no_border_between_them():
     t, _ = _plate([prims[0], _outline(3, [(10, 10), (50, 10)])], *BORDERS, settings=())  # a meadow alone: only where the line is
     assert _border(t).intersection(_on_plate(box(20, 10, 40, 11))).area > 10
     assert _border(t).intersection(_on_plate(box(10, 20, 11, 80))).area < 0.5
-    t, _ = _plate(prims[:2], *BORDERS, "generalize.blend_frame=outline")  # along their outline instead
-    assert _border(t).intersection(street).area > 30 and _border(t).intersection(shared).area < 0.5

@@ -31,26 +31,19 @@ from importlib import resources
 from . import i18n
 from .config import (
     AUTO_POINTS,
-    BLEND_FRAMES,
     CAPS,
     CLASS_GROUPS,
     CORNERS,
     DEFAULT_CONFIG,
     DESCRIPTION_STYLES,
-    DOT_SHAPES,
     EDGES,
     FEELS,
-    INFO_LAYOUTS,
     JOINS,
     JOINTS,
-    LEGEND_LAYOUTS,
     MAP_EDGES,
     NARROW_TEXTURE,
     NOT_SHOWN,
-    PIN_SHAPES,
     PROFILES,
-    QR_PLACES,
-    RELIEF_SHAPES,
     ROLES,
     SETTINGS_LEVELS,
     SHAPES,
@@ -69,7 +62,6 @@ from .config import (
     without_retired,
 )
 from .letters import SHOW as LETTERS_SHOW
-from .letters import STYLES as LETTER_STYLES
 
 # The groups of the window, in this order; a section added to the config comes after them.
 ORDER = ("output", "size", "pieces", "info", "print", "braille", "letters", "features", "scale_bar", "relief", "position",
@@ -89,13 +81,9 @@ CLASS_ORDER = ("enabled", "role", "height_mm", "texture", "border_mm", "edge_mm"
                "merge_into", "same_as", "legend_as", "group", "choices", "label", "colour")
 FIXED_CHOICES = {
     "smoothing.line_join": JOINS, "smoothing.line_cap": CAPS, "generalize.narrow_texture": NARROW_TEXTURE,
-    "generalize.blend_frame": BLEND_FRAMES, "relief.shape": RELIEF_SHAPES,
-    "features.map_edge": MAP_EDGES,
-    "pieces.joint": JOINTS, "info.layout": INFO_LAYOUTS, "info.corner": CORNERS,
-    "position.auto": AUTO_POINTS, "position.qr_place": QR_PLACES,
-    "position.pin_shape": PIN_SHAPES, "description.style": DESCRIPTION_STYLES, "app.start_shape": START_SHAPES,
-    "app.start_preset": START_PRESETS, "app.settings_level": SETTINGS_LEVELS, "braille.dot_shape": DOT_SHAPES, "letters.show": LETTERS_SHOW,
-    "letters.style": LETTER_STYLES, "letters.legend_layout": LEGEND_LAYOUTS,
+    "features.map_edge": MAP_EDGES, "pieces.joint": JOINTS, "info.corner": CORNERS, "position.auto": AUTO_POINTS,
+    "description.style": DESCRIPTION_STYLES, "app.start_shape": START_SHAPES,
+    "app.start_preset": START_PRESETS, "app.settings_level": SETTINGS_LEVELS, "letters.show": LETTERS_SHOW,
     "class.*.role": ROLES, "class.*.shape": ("as_drawn", *SHAPES), "class.*.profile": PROFILES, "class.*.feel": FEELS,
     "class.*.group": ("", *CLASS_GROUPS), "texture.*.kind": TEXTURE_KINDS, "texture.*.edge": EDGES,
 }
@@ -107,11 +95,11 @@ LISTS_OF_CLASSES = ("generalize.blend_classes", "generalize.no_texture_on_lines"
 BASIC = {
     "output.base_mm", "output.title_scale", "output.window_edge_height_mm", "output.max_triangles", "output.split_over_max",
     "pieces.enabled", "pieces.joint", "pieces.joints_per_cut", "pieces.joint_mm", "pieces.joint_gap_mm", "pieces.label",
-    "info.layout", "info.corner", "print.nozzle_mm", "print.layer_mm", "print.edge_layers",
-    "letters.height_mm", "letters.relief_mm", "letters.gap_mm", "letters.scale", "letters.legend_layout",
+    "info.box_from_mm", "info.corner", "print.nozzle_mm", "print.layer_mm", "print.edge_layers",
+    "letters.height_mm", "letters.relief_mm", "letters.gap_mm", "letters.scale",
     "features.textures", "features.standard_symbols", "features.rose_mm", "features.map_edge",
-    "relief.max_height_mm", "relief.shape", "position.pin_mm", "position.pin_height_mm", "position.coordinates",
-    "position.qr_place", "position.qr_module_mm", "description.style", "description.overview",
+    "relief.max_height_mm", "position.pin_mm", "position.pin_height_mm",
+    "position.qr_module_mm", "description.style", "description.overview",
     "generalize.join_small_mm", "generalize.trees_in_forest", "generalize.blend_classes",
     "tactile.min_feature_mm", "tactile.min_gap_mm",
     "class.enabled", "class.height_mm", "class.texture", "class.border_mm", "class.shape", "class.profile", "class.size_mm", "class.label",
@@ -220,8 +208,6 @@ def choices(key: str, cfg: Config) -> list | None:
         return [n for n in cfg.classes if n != NOT_SHOWN]
     if key == "recognition.stairs_ground":
         return ["", *(n for n, c in cfg.classes.items() if c.role == "terrain")]
-    if key == "recognition.fill_rings_symbol":
-        return ["", *(n for n, c in cfg.classes.items() if c.role == "object" and c.shape)]
     return list(FIXED_CHOICES[key]) if key in FIXED_CHOICES else None
 
 

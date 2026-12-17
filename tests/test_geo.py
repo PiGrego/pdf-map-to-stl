@@ -58,7 +58,7 @@ def test_a_point_chosen_on_the_map_gets_its_coordinates_from_the_middle_of_the_m
 def test_a_point_whose_place_on_earth_is_not_known_is_a_cone_alone():
     cfg = load_config()  # no scale of the map: nothing to work it out from
     o = BuildOptions(NAVILE, None, geo=(GeoPoint(80, 200),))
-    assert located(o, cfg) is o and not cfg.position.qr and not cfg.position.coordinates
+    assert located(o, cfg) is o and not cfg.position.qr
     assert "44." not in rebuild_command(BuildOptions(NAVILE, Path("out"), geo=(GeoPoint(80, 200),))).split("--geo 80,200")[1]
     with pytest.raises(ValueError, match="one position point"):
         located(BuildOptions(NAVILE, None, geo=(GeoPoint(80, 200), GeoPoint(90, 200))), cfg)

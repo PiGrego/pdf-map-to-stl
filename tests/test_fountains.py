@@ -70,20 +70,20 @@ def test_a_larger_ring_keeps_its_size():
 
 
 @pytest.mark.slow
-def test_the_fountain_can_still_be_a_hollow_disc_and_the_symbol_is_checked():
-    t = _layers(_around(), "recognition.fill_rings_symbol=")  # as before 5 December 2026
+def test_the_fountain_switched_off_is_a_hollow_disc_and_its_size_is_checked():
+    t = _layers(_around(), "class.fountain.enabled=false")  # as before 5 December 2026
     assert not any(lyr.cls == "fountain" for lyr in t.layers)
     (disc,) = polygons(_water(t))
     assert disc.area == pytest.approx(3.14159 * 3.0**2, rel=0.02)
-    # any symbol with a size will do (14 December 2026); a basin needs room for its hollow
-    for wrong in ("recognition.fill_rings_symbol=paved", "recognition.fill_rings_symbol=barrier", "recognition.fill_rings_symbol=nothing", "class.fountain.size_mm=2"):
-        with pytest.raises(ValueError, match="fill_rings_symbol"):
-            load_config(overrides=(wrong,))
+    with pytest.raises(ValueError, match="fountain"):  # a basin needs room for its hollow
+        load_config(overrides=("class.fountain.size_mm=2",))
+    with pytest.raises(ValueError, match="no such setting"):  # the fountain is its class (17 December 2026)
+        load_config(overrides=("recognition.fill_rings_symbol=tree",))
 
 
 @pytest.mark.slow
 def test_the_fountain_of_the_navile_was_one_clean_disc():
-    t = _layers(_around(), "recognition.fill_rings_symbol=")
+    t = _layers(_around(), "class.fountain.enabled=false")
     (disc,) = polygons(_water(t))
     assert not disc.interiors and disc.area == pytest.approx(3.14159 * 3.0**2, rel=0.02)  # 1.2 mm on the page, 1:1000
     assert disc.area > 0.97 * disc.convex_hull.area

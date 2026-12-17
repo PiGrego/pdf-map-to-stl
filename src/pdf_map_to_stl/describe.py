@@ -76,7 +76,7 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
         lines.append(t("describe.not_walls", n=edges))
     rings = sum(1 for c in items if c.isom.endswith(RING_NOTE))
     if rings:
-        sym = cfg.recognition.fill_rings_symbol
+        sym = cfg.fountain
         how = "rings" if not any(lyr.cls == sym for lyr in tm.layers) else "basins" if cfg.classes[sym].feel == "basin" else "ring_symbols"
         lines.append(t(f"describe.{how}", n=rings, mm=num(cfg.recognition.fill_rings_max_mm)))
     lines.append(t("describe.grouped"))
@@ -161,7 +161,7 @@ def narrow_texture_lines(cfg: Config, tm: TactileModel) -> list[str]:
         elif u.fitted:
             parts.append(t("describe.narrow_moved", n=u.fitted))
         if u.smooth:
-            parts.append(t("describe.narrow_smooth", n=u.smooth, where=t(f"describe.smooth_{u.smooth_at or 'full'}"),
+            parts.append(t("describe.narrow_smooth", n=u.smooth, where=t("describe.smooth_full"),
                            area=num(u.smooth_area_mm2, ".0f"), points=_points(u.smooth_where[:3])))
         items.append(t("describe.narrow_item", name=_name(cfg, cls), n=u.pieces, parts=", ".join(parts)))
     if items:
@@ -178,8 +178,7 @@ def narrow_note(cfg: Config, tm: TactileModel, cls: str) -> str:
     if u.fitted and u.normal and u.smallest_scale < 1:  # a moved pattern feels the same: nothing to say
         out += t("describe.note_fitted", n=u.fitted)
     if u.smooth:
-        out += t("describe.note_smooth_lowered" if u.smooth_at == "lowered" else "describe.note_smooth_full",
-                 n=u.smooth, mm=num(u.pattern.height_mm))
+        out += t("describe.note_smooth_full", n=u.smooth, mm=num(u.pattern.height_mm))
     return out
 
 
@@ -189,12 +188,12 @@ def _script(cfg: Config) -> str:
 
 
 def _box(tm: TactileModel) -> str:
-    """"_box" where the information is in a box (``info.layout``): the variant of a sentence that says so."""
+    """"_box" where the information is in a box (``info.box_from_mm``): the variant of a sentence that says so."""
     return "_box" if tm.info_box else ""
 
 
 def box_lines(tm: TactileModel, cfg: Config) -> list[str]:
-    """The box of the information (``info.layout``): where it is and what it holds; nothing on a plate
+    """The box of the information (``info.box_from_mm``): where it is and what it holds; nothing on a plate
     with the information in strips."""
     if not tm.info_box:
         return []
@@ -205,8 +204,6 @@ def box_lines(tm: TactileModel, cfg: Config) -> list[str]:
         what.append(t("box_what.rose"))
     if tm.scale_bar:
         what.append(t("box_what.bar"))
-    if tm.positions and cfg.position.coordinates:
-        what.append(t("box_what.coordinates"))
     if tm.qr:
         what.append(t("box_what.qr"))
     listed = ", ".join(what[:-1]) + t("describe.list_and") + what[-1] if len(what) > 1 else "".join(what)
@@ -214,7 +211,7 @@ def box_lines(tm: TactileModel, cfg: Config) -> list[str]:
 
 
 def qr_where(tm: TactileModel) -> str:
-    """Where the QR code is (``position.qr_place``), in words; "" without one."""
+    """Where the QR code is, in words; "" without one."""
     if not tm.qr:
         return ""
     north = any(lyr.role == "north" for lyr in tm.layers)
@@ -231,8 +228,6 @@ def position_lines(tm: TactileModel, cfg: Config) -> list[str]:
     if not p["text"]:
         return [t("describe.point_alone", **what)]
     lines = [t("describe.point", **what, text=p["text"]), t("describe.coordinates")]
-    if cfg.position.coordinates:  # on the plate too
-        lines.append(t(("describe.coordinates_in_letters" if not cfg.letters.braille else "describe.coordinates_in_braille") + _box(tm)))
     if tm.qr:
         lines += [t("describe.qr", where=qr_where(tm)), t("describe.qr_corners")]
     return lines
@@ -306,12 +301,11 @@ def relief_lines(relief, cfg: Config, tm: TactileModel, notes: bool = False) -> 
     if not tm.relief:
         return [t("relief.not_shown", note=relief.note or t("relief.flat"))]
     top = tm.surface.top if tm.surface is not None else max(dz for _, dz in tm.relief)
-    kind = "smooth" if tm.surface is not None else "steps"
     if not notes:
-        return [t(f"relief.{kind}", levels=relief.levels, top=num(top, ".1f")), t("relief.direction")]
+        return [t("relief.smooth", levels=relief.levels, top=num(top, ".1f")), t("relief.direction")]
     lower = [t("relief.notes_lower", asked=num(relief.asked_mm), step=num(cfg.relief.step_mm), most=num(cfg.relief.max_height_mm))] \
         if relief.asked_mm else []
-    return [t(f"relief.notes_{kind}", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(round(top, 2))), *lower,
+    return [t("relief.notes_smooth", step=num(cfg.relief.step_mm), levels=relief.levels, top=num(round(top, 2))), *lower,
             t("relief.notes_direction", ticks=relief.ticks)]
 
 
@@ -398,7 +392,7 @@ def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
             hold.append(t("describe.title_letters_scale" if any(re.search(r"\b1:\d+$", s) for s in tm.letters) else "describe.title_letters"))
     if tm.scale_bar:
         b = tm.scale_bar
-        where = t(f"bar.box_{b['where']}" if tm.info_box and b["where"] in ("under_coordinates", "beside_qr", "top_left")
+        where = t(f"bar.box_{b['where']}" if tm.info_box and b["where"] in ("beside_qr", "top_left")
                   else f"bar.{b['where']}")
         ticks = t("describe.bar_ticks", metres=num(b["metres"] / b["divisions"])) if b["divisions"] > 1 else ""
         hold.append(t("describe.bar", where=where[0].upper() + where[1:], label=b["label"], ticks=ticks,
@@ -466,11 +460,9 @@ def short_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str
     corner = t(f"corner.{tm.info_box['corner']}") if tm.info_box else ""
     lines.append(t(f"short.hold_rose{_box(tm)}", corner=corner) if north else t("short.hold"))
     if tm.positions:
-        p, what = tm.positions[0], t(f"short.{cfg.position.pin_shape}")
+        p, what = tm.positions[0], t("short.cone")
         if not p["text"]:
             lines.append(t("short.you_there", what=what))
-        elif cfg.position.coordinates:  # the coordinates on the plate too
-            lines += [t("short.you", what=what), t(("short.coordinates_qr" if tm.qr else "short.coordinates") + _box(tm))]
         else:  # only here, under the sentence of the cone
             lines += [t("short.you_qr" if tm.qr else "short.you_alone", where=qr_where(tm), what=what), t("short.point", text=p["text"])]
     for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):

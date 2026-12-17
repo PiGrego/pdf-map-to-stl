@@ -81,7 +81,7 @@ def legend_classes(classes, cfg: Config) -> list[str]:
 def classes_in_model(t: TactileModel, cfg: Config) -> list[str]:
     """The classes on a plate. Water that is only the hollows of fountains is not water of its own."""
     layers = t.tactile_layers()
-    sym = cfg.recognition.fill_rings_symbol
+    sym = cfg.fountain
     hollow_cls = basin_hollow(cfg, sym) if sym in cfg.classes else ""
     if hollow_cls:
         rims = [p for lyr in layers if lyr.cls == sym and lyr.role == "object" for p in polygons(lyr.geom)]
@@ -182,7 +182,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         if let.braille:
             dots += braille.dot_centres(label, spec, x_label, cy + (up or spec.cell_height_mm / 2))
         if let.letters:
-            raised.append(letters.shape(label, let, x_label + lay.letters_dx, cy + let.height_mm / (1 if up else 2) - up))
+            raised.append(letters.shape(label, let, x_label, cy + let.height_mm / (1 if up else 2) - up))
         if cls is None:
             here = (x0 + SWATCH_W_MM / 2, cy)
             continue
@@ -245,8 +245,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             mine.geom = unary_union([mine.geom, *gs])
     if you:
         pr = cfg.position
-        layers.append(Layer("position", "pin", pr.pin_height_mm, pin(*here, pr.pin_mm),
-                            profile="cone" if pr.pin_shape == "cone" else "flat", tip_mm=pr.pin_tip_mm))
+        layers.append(Layer("position", "pin", pr.pin_height_mm, pin(*here, pr.pin_mm), profile="cone", tip_mm=pr.pin_tip_mm))
     if cfg.features.legend_column_line:  # a low line between two columns ("al massimo puoi usare una riga per separarle")
         y0, y1 = cfg.info.pad_mm, h - cfg.info.pad_mm - lay.title_h
         lines = [box(x - FRAME_MM / 2, y0, x + FRAME_MM / 2, y1) for x in (c - COLUMN_GAP_MM / 2 for c in lay.col_x[1:])]
@@ -279,8 +278,7 @@ class Layout:
     rows: int
     row_h: float
     entry_w: float  # of the widest entry
-    letters_dx: float  # the letters of an entry, right of where its name starts
-    stack_h: float  # Braille and letters one under the other; 0 = side by side
+    stack_h: float  # Braille and letters one under the other; 0 = only one of them
     width: float
     height: float
     col_x: list[float] = field(default_factory=list)  # the left edge of each column: each as wide as its widest entry
@@ -296,20 +294,15 @@ def legend_max_height(cfg: Config) -> float:
 
 
 def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
-    """The legend of these names. In Braille and in letters, a name's letters are under its Braille
-    (``letters.legend_layout = "stacked"``), or at its right, and under it where the plate would be wider
-    than ``letters.legend_max_width_mm``."""
+    """The legend of these names. In Braille and in letters, a name's letters are under its Braille, beside a
+    sample as tall as both (blind readers, 6 December 2026)."""
     spec, let = cfg.braille, cfg.letters.for_legend(cfg.printer.min_raised_mm)
     title_lines = braille.wrap(title, 40) if title else []
     braille_w = max([braille.width_mm(s, spec) for s in labels] + [0.0]) if let.braille else 0.0
     letters_w = max([letters.width_mm(s, let) for s in labels] + [0.0]) if let.letters else 0.0
-    both = let.braille and let.letters
-    beside = braille_w + LABEL_GAP_MM + letters_w
-    stacked = both and (let.legend_layout == "stacked"
-                        or 2 * cfg.info.pad_mm + SWATCH_W_MM + LABEL_GAP_MM + beside > let.legend_max_width_mm)
+    stacked = let.braille and let.letters
     stack_h = spec.cell_height_mm + STACK_GAP_MM + let.height_mm if stacked else 0.0
-    letters_dx = braille_w + LABEL_GAP_MM if both and not stacked else 0.0
-    entry_w = SWATCH_W_MM + LABEL_GAP_MM + (beside if both and not stacked else max(braille_w, letters_w))
+    entry_w = SWATCH_W_MM + LABEL_GAP_MM + max(braille_w, letters_w)
     row_h = max(SWATCH_H_MM, spec.cell_height_mm, let.height_mm if let.letters else 0.0, stack_h) + 5.0
 
     title_w = title_h = 0.0
@@ -318,10 +311,7 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
         title_h = (len(title_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm
     title_letters, x, down = [], cfg.info.pad_mm, 0.0
     if title and let.letters:
-        column = cfg.info.pad_mm + SWATCH_W_MM + LABEL_GAP_MM + letters_dx  # where the letters of the entries start
-        if letters_dx and cfg.info.pad_mm + title_w + LABEL_GAP_MM <= column:
-            x = column
-        elif title_h:
+        if title_h:
             down = title_h + STACK_GAP_MM
         title_letters = letters.wrap(title, let.legend_max_width_mm - cfg.info.pad_mm - x, let)
         title_h = max(title_h, down + let.block_height_mm(len(title_letters)))
@@ -332,15 +322,13 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
     cols = max(1, math.ceil(len(labels) / fit_rows))
     rows = math.ceil(len(labels) / cols) if labels else 0
     def entry(s: str) -> float:  # one entry: its sample and its name
-        if both and not stacked:
-            return SWATCH_W_MM + LABEL_GAP_MM + letters_dx + letters.width_mm(s, let)
         return SWATCH_W_MM + LABEL_GAP_MM + max(braille.width_mm(s, spec) if let.braille else 0.0,
                                                  letters.width_mm(s, let) if let.letters else 0.0)
     col_w = [max([entry(s) for s in labels[c::cols]] + [0.0]) for c in range(cols)]
     col_x = [cfg.info.pad_mm + sum(col_w[:c]) + c * COLUMN_GAP_MM for c in range(cols)]
     width = 2 * cfg.info.pad_mm + max(sum(col_w) + (cols - 1) * COLUMN_GAP_MM, title_w)
     height = 2 * cfg.info.pad_mm + title_h + rows * row_h
-    return Layout(title_lines, title_letters, x, down, title_h, cols, rows, row_h, entry_w, letters_dx, stack_h, width, height,
+    return Layout(title_lines, title_letters, x, down, title_h, cols, rows, row_h, entry_w, stack_h, width, height,
                   col_x)
 
 

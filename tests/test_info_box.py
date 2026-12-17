@@ -53,9 +53,9 @@ def boxed():
 
 def test_large_plates_get_a_box_and_small_ones_keep_the_strips():
     cfg = _cfg()
-    assert (cfg.info.layout, cfg.info.box_from_mm, cfg.info.corner) == ("auto", 250, "top_left")
+    assert (cfg.info.box_from_mm, cfg.info.corner) == (250, "top_left")
     assert cfg.wants_box(340) and cfg.wants_box(250) and not cfg.wants_box(170)  # on 170 mm a sliver of map is left
-    assert _cfg('info.layout="box"').wants_box(170) and not _cfg('info.layout="strip"').wants_box(1000)
+    assert _cfg("info.box_from_mm=0").wants_box(170) and not _cfg("info.box_from_mm=10000").wants_box(1000)
     title, point = "bologna a3 1:1000", (MIDDLE,)
     assert info_box(cfg, 170, 170, title, point, None, 1.0) is None
     strip = margins(cfg, 340, title, point, None, 1.0)
@@ -106,7 +106,7 @@ def test_the_map_wraps_round_the_box_and_the_plate_has_no_strips(boxed):
 
 
 def test_strips_as_before_where_asked(boxed):
-    t, _ = _plate('info.layout="strip"')
+    t, _ = _plate("info.box_from_mm=10000")
     assert not t.info_box and t.height_mm > 200 and t.map_box[3] < t.height_mm  # a margin above the map (and none below: 14 December 2026)
     assert not any(lyr.geom.intersection(box(0, t.map_box[1], 300, t.map_box[3])).area > 1
                    for lyr in t.layers if lyr.role in INFO_ROLES)
@@ -135,8 +135,6 @@ def test_the_reader_is_told_where_the_box_is_and_what_is_in_it(boxed, monkeypatc
     assert any(s.startswith("Il titolo in Braille è in alto a sinistra nel riquadro, su 2 righe") for s in hold)
     assert not any("margine" in s or s.startswith("In alto a destra c'è") for s in hold)
     where = position_lines(t, cfg)
-    asked = replace(cfg, position=replace(cfg.position, coordinates=True))  # on the plate only where asked (14 December 2026)
-    assert any("nella parte bassa del riquadro" in s for s in position_lines(t, asked))
     assert not any("parte bassa" in s for s in where) and any(s.endswith("E.") and "44," in s for s in where) and any(s.startswith("Un QR code a sinistra del simbolo del nord") for s in where)
     short = short_text(t, replace(cfg, description=replace(cfg.description, style="short")))
     assert "Tienila con il riquadro della stella in alto a sinistra: la punta in alto della stella indica il nord." in short
@@ -144,7 +142,7 @@ def test_the_reader_is_told_where_the_box_is_and_what_is_in_it(boxed, monkeypatc
     monkeypatch.setattr(describe, "summary_lines", lambda check: [])  # the tactile check is not what is tried here
     notes = notes_text(t, cfg, {"total_height_mm": 3.6, "ok": True}, "piazza.pdf", [], None, [])
     b = t.info_box
-    assert f"Il riquadro delle informazioni è di {b['w_mm']:.0f} per {b['h_mm']:.0f} mm, nell'angolo in alto a sinistra (info.layout)" in notes
+    assert f"Il riquadro delle informazioni è di {b['w_mm']:.0f} per {b['h_mm']:.0f} mm, nell'angolo in alto a sinistra (info.box_from_mm)" in notes
     i18n.set_language("en")
     try:
         assert "A raised line parts the box from the map." in _hold_lines(cfg, t)
@@ -154,7 +152,7 @@ def test_the_reader_is_told_where_the_box_is_and_what_is_in_it(boxed, monkeypatc
 
 
 def test_on_a_plate_with_strips_the_reader_hears_what_he_heard_before():
-    t, cfg = _plate('info.layout="strip"')
+    t, cfg = _plate("info.box_from_mm=10000")
     hold = _hold_lines(cfg, t)
     assert not any("riquadro" in s for s in hold)
     assert "Una linea in rilievo segna dove finisce la mappa." in hold
@@ -171,7 +169,7 @@ def test_a_fixed_plate_with_a_box_shows_the_map_on_all_of_it():
 
 
 def test_the_settings_are_checked():
-    for bad in ('info.layout="corner"', 'info.corner="middle"', "info.box_from_mm=-1"):
+    for bad in ('info.corner="middle"', "info.box_from_mm=-1"):
         with pytest.raises(ValueError, match="info"):
             _cfg(bad)
 

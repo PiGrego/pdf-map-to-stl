@@ -84,7 +84,7 @@ def test_the_scale_can_come_in_the_name_too():
 
 def test_the_samples_come_with_their_scale_middle_and_source():
     samples = sorted((ROOT / "samples").glob("*.pdf"))
-    assert [name_parts(p.stem)[0] for p in samples] == ["Borgo Panigale", "Navile", "Santa Viola"]
+    assert [name_parts(p.stem)[0] for p in samples] == ["Casteldebole", "Navile", "Santa Viola"]
     assert all(name_parts(p.stem)[1] and name_parts(p.stem)[2] for p in samples)
     readme = (ROOT / "samples" / "README.md").read_text(encoding="utf-8")
     assert "Night-BO" in readme and "https://nightbo.blogspot.com/" in readme
@@ -97,7 +97,7 @@ def test_the_app_lists_the_samples_without_their_coordinates(tmp_path):
     server, state = make_server("it", root=ROOT, rules=rules)
     try:
         names = [m["name"] for m in state.maps() if m["id"].startswith("samples/")]
-        assert names == ["Borgo Panigale (samples)", "Navile (samples)", "Santa Viola (samples)"]
+        assert names == ["Casteldebole (samples)", "Navile (samples)", "Santa Viola (samples)"]
     finally:
         server.server_close()
         load_config()

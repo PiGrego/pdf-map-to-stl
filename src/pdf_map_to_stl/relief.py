@@ -21,10 +21,7 @@ How the bands are found, on the map as drawn:
    says so. This fits ground that slopes one way, with hills inside closed contours; it
    can be wrong for a valley between two hills without ticks, so check the result.
 
-Two shapes (``relief.shape``):
-
-* ``"steps"``: every band is flat, one step above the band below it (terraces).
-* ``"smooth"``: a surface that passes through the contour lines. Each contour line has the
+The shape: a smooth surface that passes through the contour lines (flat terraces until 6 December 2026). Each contour line has the
   height of the step it stands for (the higher band's level x ``relief.step_mm``); water
   is flat at its band's level; between two lines the ground rises evenly, like a soap
   film stretched between them (the Laplace equation on a grid, ``smooth_surface``). The
@@ -153,7 +150,7 @@ PULL = 1e-4  # a free patch with no fixed edge stays at its band's height (keeps
 def smooth_surface(bands: list[tuple[BaseGeometry, float]], area: BaseGeometry, water: BaseGeometry,
                    round_mm: float, mesh_mm: float = 0.3, show: BaseGeometry | None = None, bank_mm: float = 0.0,
                    accuracy_mm: float = 0.015) -> Surface | None:
-    """The smooth ground through the contour lines (``relief.shape = "smooth"``), on the model.
+    """The smooth ground through the contour lines, on the model.
 
     ``bands`` are the bands with the height of their level (mm), ``area`` the map, ``water``
     the lakes and canals, all in model mm. Where a band meets a lower band (a contour line)

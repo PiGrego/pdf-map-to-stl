@@ -67,26 +67,22 @@ joint_mm = ["Length of the tabs", "How far a tab goes into the next piece. The o
 joint_gap_mm = ["Play of the joint", "How much larger than the tab its hole is, on every side. 0.05 = very tight; 0.1 = tight, you press; 0.15 or 0.2 = goes in easily. Raise it if the pieces do not go in, lower it if they are loose."]
 
 [info]
-layout = ["Where title, north and scale go", "In a box: all in one corner, and the map takes the rest. In strips: above and below the map, as wide as the plate. Automatic: a box on wide plates, strips on narrow ones (the limit is the setting below)."]
-box_from_mm = ["Box from this width up", "Only with the automatic choice: plates at least this wide have the box, the others the strips."]
+box_from_mm = ["Box from this width up", "Plates at least this wide have the title, north, scale and QR code in a box in one corner; the others in strips above and below the map. 0 = always the box; 10000 = always the strips."]
 corner = ["Corner of the box", "The corner tried first. If the cone is there, the box goes to the next free corner."]
 box_width_mm = ["Width of the box", "0 = the program chooses: the box that covers least of the map, at most half the plate wide. Or type the millimetres yourself."]
-pad_mm = ["Margin round the texts", "Space left free round the title, the north, the coordinates and the QR code, and round the legend."]
+pad_mm = ["Margin round the texts", "Space left free round the title, the north and the QR code, and round the legend."]
 gap_mm = ["Space between texts", "Between the title and the scale bar, and between the bar and its distance in Braille."]
 
 [position]
 auto = ["Cone in the middle", "Yes: if you choose no point on the map, the cone is in the middle of the plate, with its QR code if the coordinate of the middle of the map is known (in the file's name, or typed on the map's page). No: no cone, until you choose the point yourself."]
 auto_map_share = ["Least map beside the QR code", "On a small plate the QR code takes room from the map. If less than this share of the height would be left for the map, the cone in the middle has no QR code. 0.5 = half; 0 = the QR code is always there. A point you choose always has its own."]
-pin_shape = ["Shape of the mark", "Cone: with a rounded tip, found at once and unlike anything else. Pin: a cylinder with straight sides."]
 pin_mm = ["Width of the cone", "Its width at the foot. 6 mm is recognised well, 3 is not. Its tip is a third of this, and a ring half as wide stays free round it."]
 pin_height_mm = ["Height of the cone", "How far it stands out of the plate. It must be the highest thing there: at least twice the buildings."]
-coordinates = ["Coordinates written on the plate", "Yes: the latitude and longitude of the cone are on the plate too, in Braille and letters (some twenty signs). No: they are only in the QR code and in the description."]
 decimals = ["Precision of the coordinates", "How many decimals. 5 = about one metre; 4 = about ten metres."]
 qr = ["QR code", "Yes: a raised QR code that a phone opens on the place of the cone."]
 qr_link = ["Address in the QR code", "What opens on the phone. {lat} and {lon} become the latitude and the longitude. As it is, it opens Google Maps; change the address for other apps. The longer it is, the larger the code."]
 qr_module_mm = ["Size of the small squares", "The side of one small square of the QR code: the whole code is about 25 squares wide. Larger: it reads from further away, but takes more room. Not below 0.6 with a 0.4 nozzle."]
 qr_height_mm = ["Height of the small squares", "How far the dark squares stand out. The frame and the three squares at the corners are twice as high, so touch tells that it is a QR code."]
-qr_place = ["Place of the QR code", "Beside the north: at its left. Under the north. At the bottom: in the right corner. Automatic: where the map stays largest."]
 blank_share = ["When you are off the map", "In the app, with \"Where I am\": if this share of the plate would be blank paper, the program says you are off the map. 1 = it never says so."]
 north_deg = ["Map north and true north", "By how many degrees the north of the map is turned east of true north. Used to find places from their coordinates. With a minus sign, to the west."]
 
@@ -117,7 +113,6 @@ max_height_mm = ["Largest height of the slopes", "The slopes are never higher th
 classes = ["Lines that are contour lines", "The layers whose lines are contour lines. Change it only if the map has them under another name."]
 min_width_mm = ["Too thin lines to ignore", "Lines thinner than this on the PDF page (dashed form lines) do not count."]
 close_gaps_mm = ["Gaps to close", "A contour line broken by a path or by a number is joined again if the gap is at most this, on the PDF page. Higher: it joins more, but may join the wrong lines."]
-shape = ["Shape of the slopes", "Smooth: the ground rises evenly, like a real hill. Steps: flat terraces, one for each contour line."]
 round_mm = ["Rounding of the bends", "Only with the smooth shape: the change of slope at each contour line is softened over about this distance. 0 = sharp bends."]
 bank_mm = ["Gentle bank beside water", "Only with the smooth shape: beside a canal or a lake the ground starts at the height of the water and rises over this distance. 0 = it rises at once, like a cliff."]
 accuracy_mm = ["Precision of the surface", "Only with the smooth shape: how far the plate may be from the computed surface. Smaller: smoother, a heavier file. Larger: facets show."]
@@ -162,11 +157,10 @@ border_at_map_edge = ["Borders also where the map ends", "Yes: an area has its r
 join_small_mm = ["Join the small bits of green", "Pieces of soft ground smaller than a square with this side go to the area around them: fewer details, an easier map. 0 = all stay. Try 3 to 6 mm."]
 object_clear_mm = ["Free space round the symbols", "How far the texture keeps from a tree or another symbol, so the symbol is not lost among the dots."]
 blend_classes = ["Areas with no border between them", "Between these areas there is no raised border: one goes into the other, like meadow and forest. Separate them with a semicolon; empty = every area has its border."]
-blend_frame = ["Where their common border runs", "Along the thin black line the map draws round the green, or along the outline of the areas themselves. It matters only if those areas have a raised border."]
 no_texture_on_lines = ["No texture where it is a line", "Where the map draws these areas as a line (a stream, a low wall), they stay smooth: the line is too thin for a pattern. Empty = they always have the texture."]
 join_small_classes = ["Soft areas to join", "The kinds of ground \"Join the small bits of green\" holds for. Never buildings, obstacles or water."]
 min_area_mm2 = ["Bits to throw away", "Pieces smaller than this cannot be felt or printed: they are left out."]
-narrow_texture = ["Where the texture does not fit", "What happens in a piece too narrow for its pattern. Smaller pattern: it is moved or made smaller until it fits. Smooth and high: no pattern, at the full height. Smooth and low: no pattern, at the height of the ground under it."]
+narrow_texture = ["Where the texture does not fit", "What happens in a piece too narrow for its pattern. Smaller pattern: it is moved or made smaller until it fits. Smooth and high: no pattern, at the full height."]
 narrow_texture_min_scale = ["How small the pattern may get", "The smallest pattern compared with the usual one. 0.6 = down to 60 %. 1 = it never gets smaller."]
 min_texture_elements = ["Fewest dots or ridges", "A piece with fewer dots or ridges than this stays smooth: a lone ridge confuses."]
 join_gap_mm = ["Cracks to fill", "When two areas become one, the lower crack between them is filled too, if it is at most this wide."]
@@ -198,7 +192,6 @@ max_unknown_share = ["How much may be unknown", "If more than this share of the 
 symbol_disc_mm = ["Small disc under trees", "A small disc of colour with a tree in its middle, up to this wide on the page, is part of the symbol: there is no step under the tree. 0 = it stays as drawn."]
 fill_rings = ["Rings that are fountains", "Small closed rings of these layers (usually water) are fountains or wells. Empty = they stay rings."]
 fill_rings_max_mm = ["Largest fountain", "A ring wider than this on the page is not a fountain but, for example, a moat: it stays as drawn."]
-fill_rings_symbol = ["Symbol of the fountains", "Which layer they are shown as: its shape is chosen there (basin, dot, cross…). Empty = a full disc of water."]
 stairs_min_steps = ["Stairs: fewest steps", "How many short black lines side by side it takes to call them stairs."]
 stairs_max_step_mm = ["Stairs: length of the steps", "A step is at most this long, on the page."]
 stairs_max_gap_mm = ["Stairs: distance between steps", "Two steps are at most this far apart, on the page."]
@@ -220,7 +213,6 @@ dot_height_mm = ["Height of a dot", "From 0.5 to 0.8 mm: lower is hard to read."
 dot_spacing_mm = ["Distance between dots", "Between two dots of the same letter. The usual measure is 2.5 mm: change it only if you know why."]
 cell_spacing_mm = ["Distance between letters", "From one Braille letter to the next. The usual measure is 6 mm."]
 line_spacing_mm = ["Distance between lines", "From one Braille line to the next. The usual measure is 10 mm."]
-dot_shape = ["Shape of the dots", "Dome: round, with the top just flat, so they do not prick. Cut cone: the older shape, crisper."]
 
 [print]
 nozzle_mm = ["Nozzle", "The width of the hole the plastic comes out of: 0.4 on most printers. How thin dots and ridges may be follows from it."]
@@ -235,14 +227,12 @@ min_floor_mm = ["Plate under the water", "However deep the water is cut, at leas
 
 [letters]
 show = ["How things are written", "Braille: only Braille. Braille and letters: both, because many blind people do not read Braille. Letters: only raised letters."]
-style = ["Typeface", "Plain: no serifs, an I is a single stroke. Verdana: the I has two short bars, at its top and foot, as the Italian guidelines ask."]
 height_mm = ["Height of the letters", "Of a capital. The Italian guidelines ask for at least 10 mm, the international ones 15. Lines and spaces follow it."]
 stroke_mm = ["Thickness of the strokes", "How wide the lines of each letter are. From 1 to 2 mm."]
 relief_mm = ["Relief of the letters", "How far they stand out. From 0.8 to 1.5 mm."]
 gap_mm = ["Space between letters", "Wider: they are told apart better, but the writing is longer. At 3 mm they were \"too close together\". The space between words follows it too."]
 scale = ["Scale in letters too", "Yes: with Braille and letters, the scale (1:1000) and the distance of the bar (40 M) are written in letters too."]
 legend_max_width_mm = ["Largest width of the legend", "With the letters at the right of the Braille: if the legend gets wider than this, the letters go under it."]
-legend_layout = ["Letters in the legend", "Under the Braille: the sample is as high as both. At the right of the Braille: a single line, wider."]
 legend_height_mm = ["Height of the legend's letters", "Smaller than on the plate, so the legend fits the bed. From 6 to 10 mm."]
 edge_layers = ["Softened edge of the letters", "The top edge of each letter is rounded by this many layers. 0 = sharp."]
 
@@ -274,13 +264,12 @@ choices = ["Textures suggested", "The ones at the top of the list on the page \"
 legend_as = ["In the legend it goes with", "That other layer stands for it in the legend. Empty = an entry of its own."]
 
 [texture]
-kind = ["Kind of pattern", "Dots, rings or squares; ridges straight, crossed or wavy; ridges along the edge, one inside the other; a groove that winds like a labyrinth."]
+kind = ["Kind of pattern", "Dots; ridges straight, crossed or wavy; ridges along the edge, one inside the other; a groove that winds like a labyrinth."]
 pitch_mm = ["Distance", "From one dot or ridge to the next. Smaller: the pattern is felt as a surface. Larger: each dot is felt. Touch tells two patterns apart if their distances differ by at least 4 mm, or if their shape is different."]
 size_mm = ["Width of dots and ridges", "How wide each dot or ridge is. There must be room between one and the next: less than the distance."]
 height_mm = ["Height of the pattern", "How far it stands out of the area. For a groove, how deep it is. From 0.36 (just felt) to 0.6."]
 edge = ["Edge", "Sharp: straight sides, for what is built. Rounded: softer, for nature. Dome: only for dots, each a small dome."]
 angle_deg = ["Direction of the ridges", "0 = left to right; 45 = slanted; 90 = bottom to top."]
-line_mm = ["Thickness of the rings", "Rings only: how wide their rim is."]
 saddle_mm = ["Saddles between the humps", "Dots only: a thin ridge, this wide and half as high, joins each dot to the ones beside it: a net with no way through. 0 = none."]
 node_mm = ["Nodes where ridges cross", "Crossed ridges only: a disc this wide at every crossing, which makes them stronger. 0 = none."]
 pitch_wide_mm = ["Distance on large areas", "On a large area a close pattern cannot be told apart: there the distance becomes this one. 0 = the same everywhere."]
@@ -295,13 +284,10 @@ language = { it = "Italian", en = "English" }
 joint = { dovetail = "Dovetail", puzzle = "Puzzle (round head)", none = "None, only side by side" }
 
 [options.info]
-layout = { auto = "Automatic", box = "In a box", strip = "In strips above and below" }
 corner = { top_left = "Top left", top_right = "Top right", bottom_left = "Bottom left", bottom_right = "Bottom right" }
 
 [options.position]
 auto = { middle = "Yes, in the middle of the plate", none = "No" }
-pin_shape = { cone = "Cone", pin = "Pin" }
-qr_place = { auto = "Automatic", beside_north = "Beside the north", under_north = "Under the north", bottom = "Bottom right" }
 
 [options.app]
 start_shape = { fixed = "Plate of a fixed size", rect = "Rectangle", poly = "Polygon" }
@@ -312,9 +298,6 @@ interface_language = { it = "Italian", en = "English", "" = "The one it starts i
 [options.description]
 style = { full = "Full", short = "Short" }
 
-[options.relief]
-shape = { smooth = "Smooth", steps = "Steps" }
-
 [options.features]
 map_edge = { margins = "Yes", none = "No" }
 
@@ -323,16 +306,10 @@ line_join = { round = "Rounded", mitre = "Pointed", bevel = "Bevelled" }
 line_cap = { round = "Rounded", flat = "Cut straight", square = "Square" }
 
 [options.generalize]
-narrow_texture = { smaller = "Smaller pattern", full_height = "Smooth and high", lowered = "Smooth and low" }
-blend_frame = { lines = "Along the map's black line", outline = "Along the outline of the areas" }
-
-[options.braille]
-dot_shape = { dome = "Dome", cone = "Cut cone" }
+narrow_texture = { smaller = "Smaller pattern", full_height = "Smooth and high" }
 
 [options.letters]
 show = { braille = "Braille", both = "Braille and letters", letters = "Letters" }
-style = { plain = "Plain", lve = "Verdana" }
-legend_layout = { stacked = "Under the Braille", beside = "At the right of the Braille" }
 
 [options.class]
 role = { terrain = "Area", object = "Object", ignore = "Ignored" }
@@ -343,5 +320,5 @@ feel = { steps = "Steps", basin = "Basin", beads = "Row of domes", "" = "Normal"
 texture = { none = "Smooth" }
 
 [options.texture]
-kind = { dots = "Dots", rings = "Rings", squares = "Squares", lines = "Straight ridges", crosshatch = "Crossed ridges", waves = "Waves", concentric = "Ridges along the edge", maze = "Winding groove" }
+kind = { dots = "Dots", lines = "Straight ridges", crosshatch = "Crossed ridges", waves = "Waves", concentric = "Ridges along the edge", maze = "Winding groove" }
 edge = { sharp = "Sharp", round = "Rounded", dome = "Dome" }

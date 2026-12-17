@@ -659,9 +659,9 @@ def test_every_texture_for_every_area_and_every_shape_for_every_object(context, 
     assert 'profile = "flat"\nsize_mm = 2.5' in q.evaluate("() => toml()").split("[class.tree]")[1]
     tree.select_option("square")  # as wide as a finger needs to know it
     assert 'shape = "square"\nfeel = ""\nprofile = "flat"\nsize_mm = 5' in q.evaluate("() => toml()")
-    q.get_by_label("strada, texture").select_option("stripes")  # the street, flat, can have one too
+    q.get_by_label("strada, texture").select_option("hatching")  # the street, flat, can have one too
     q.get_by_label("muro, forma").select_option("beads")
-    assert "strada texture: righe fini" in q.locator("#rebuild").text_content() and "albero forma: quadrato" in q.locator("#rebuild").text_content()
+    assert "strada texture: righe oblique" in q.locator("#rebuild").text_content() and "albero forma: quadrato" in q.locator("#rebuild").text_content()
     first = q.evaluate("() => APP.job")
     q.get_by_role("button", name="Aggiorna").click()
     q.wait_for_function("j => APP.job !== j", arg=first, timeout=180_000)

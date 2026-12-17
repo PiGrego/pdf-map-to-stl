@@ -174,7 +174,6 @@ def test_a_compass_rose_for_north_the_name_only_and_the_code():
     assert t.title == "navile" and t.qr and len(t.positions) == 1
     assert t.scale_bar["length_mm"] == 40.0 and t.scale_bar["divisions"] == 4  # 4 cm in four parts (5 December 2026)
     assert t.map_box[3] - t.map_box[1] == pytest.approx(110.0, abs=0.5)  # the map loses nothing for it
-    assert t.positions[0]["braille_lines"] == 0  # its coordinates are in the code and in the text (14 December 2026)
     assert any(lyr.role == "pin" for lyr in t.layers)
 
 
