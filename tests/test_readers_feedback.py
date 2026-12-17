@@ -245,13 +245,11 @@ def test_the_legend_has_only_what_can_be_found_on_the_plate():
 
 
 def test_the_letter_i_is_one_stroke_with_no_bars():
-    cfg = load_config()
-    assert cfg.letters.style == "plain"
-    plain = letters._glyph("I", 10, 1.2, "plain")
+    plain = letters._glyph("I", 10, 1.2)
     x0, _, x1, _ = plain.bounds
     assert x1 - x0 == pytest.approx(1.2, abs=0.05) and len(list(polygons(plain))) == 1
-    lve = letters._glyph("I", 10, 1.2, "lve")
-    assert lve.bounds[2] - lve.bounds[0] > 3  # the bars of Verdana
+    with pytest.raises(ValueError, match="no such setting"):  # the I of Verdana, with its bars, until 17 December 2026
+        load_config(overrides=("letters.style=lve",))
 
 
 # ----------------------------------------------------------------------------- a build: notes and the Adjust page

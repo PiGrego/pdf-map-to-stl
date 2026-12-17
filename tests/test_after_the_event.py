@@ -22,6 +22,7 @@ from pdf_map_to_stl.model3d import (
     Layer,
     TactileModel,
     _bodies,
+    _margins,
     build_layers,
     build_solid,
     drape,
@@ -293,9 +294,9 @@ def test_the_coordinates_are_in_the_code_and_in_the_text_not_on_the_plate():
     here = (GeoPoint(0.0, 0.0, 44.48395, 11.35268),)
     cfg = load_config()  # "Sì, toglile": twenty signs to read for a place the code gives already
     m = margins(cfg, 170.0, "giardini margherita 1:1000", here, metres_per_mm=1.0)
-    assert m.qr and not m.geo_lines and not m.geo_letters
-    on = margins(load_config(overrides=("position.coordinates=true",)), 170.0, "giardini margherita 1:1000", here, metres_per_mm=1.0)
-    assert on.geo_lines and m.top + m.bottom < on.top + on.bottom - 10
+    assert m.qr and not any("44" in s for s in [*m.title_lines, *m.letter_lines])
+    with pytest.raises(ValueError, match="no such setting"):  # no longer a choice (17 December 2026)
+        load_config(overrides=("position.coordinates=true",))
 
 
 def test_the_qr_code_goes_where_the_plate_loses_least_and_has_no_name():
@@ -308,7 +309,7 @@ def test_the_qr_code_goes_where_the_plate_loses_least_and_has_no_name():
     assert m.bar.metres == 40 and m.bar_letters is not None  # the scale bar is as long, with its distance in letters
     places = {}
     for place in ("beside_north", "under_north", "bottom"):
-        one = margins(load_config(overrides=(f"position.qr_place={place}",)), 170.0, "navile", here, metres_per_mm=1.0)
+        one = _margins(cfg, 170.0, "navile", here, None, 1.0, place)
         assert one.qr["place"] == place
         places[place] = one.top + one.bottom
     assert m.top + m.bottom == min(places.values()) < places["bottom"] - 30  # 3 cm more of map
@@ -316,8 +317,8 @@ def test_the_qr_code_goes_where_the_plate_loses_least_and_has_no_name():
     assert not narrow.cut_words
     pos = cfg.position  # known by its three corner squares: twice as high as the others
     assert pos.qr_corner_height_mm - pos.qr_height_mm >= cfg.tactile.min_height_step_mm
-    with pytest.raises(ValueError, match="qr_place"):
-        load_config(overrides=("position.qr_place=left",))
+    with pytest.raises(ValueError, match="no such setting"):  # the place is not a choice (17 December 2026)
+        load_config(overrides=("position.qr_place=bottom",))
 
 
 def test_a_joint_goes_elsewhere_along_the_edge_where_its_share_is_taken():
@@ -367,8 +368,8 @@ def test_paper_sizes_are_no_part_of_a_name():
 NAMES = ("Po", "Navile", "Giardini Margherita", "Parco regionale dei Gessi Bolognesi e Calanchi dell'Abbadessa", "Montesolemassimoalpino")
 PLATES = {  # what a plate can have at its head: the layout works itself out ("deve funzionare automaticamente")
     "detailed": (), "simple": ("simple",), "braille": ("letters.show=braille",), "letters": ("letters.show=letters",),
-    "no north": ("features.north_symbol=false",), "coordinates": ("position.coordinates=true",),
-    "no code": ("position.qr=false",), "no bar": ("features.scale_bar=false",), "box": ("info.layout=box",), "corner": ("output.orientation_corner_mm=12",)}
+    "no north": ("features.north_symbol=false",),
+    "no code": ("position.qr=false",), "no bar": ("features.scale_bar=false",), "box": ("info.box_from_mm=0",), "corner": ("output.orientation_corner_mm=12",)}
 
 
 def _head(cfg, width, name):

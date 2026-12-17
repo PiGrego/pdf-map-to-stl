@@ -101,8 +101,6 @@ def test_what_a_symbol_can_be():
     options = {o["class"]: o["label"] for o in class_options(cfg)}
     assert options["forest"] == "bosco" and options["contour"] == "curva di livello (spento)"
     assert options[NOT_SHOWN] == "da non mostrare" and "north_line" not in options
-    detailed = load_config(ROOT / "config" / "isom_detailed.toml")
-    assert NOT_SHOWN in {o["class"] for o in class_options(detailed)}
 
 
 @pytest.mark.parametrize("rgb, name", [((255, 219, 0), "giallo"), ((255, 255, 255), "bianco"), ((0, 115, 189), "blu"),

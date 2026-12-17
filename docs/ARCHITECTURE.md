@@ -161,7 +161,7 @@ guidebook on converting ISOM / ISSprOM maps into tactile orienteering maps (Norw
 Orienteering Federation): a few broad categories (paved, open land, forest, forbidden,
 building, water, barrier, tree, man-made object, boulder), standard point symbols
 (`shape = "dot" | "ring" | "cross"`), north symbols at the top-right and bottom-left
-corners, title and scale at the top left. `config/isom_detailed.toml` keeps a richer set.
+corners, title and scale at the top left.
 
 **One part per layer.** 3D printing can do more than a thermoform sheet: each layer can
 get its own filament, colour or surface treatment. `parts.py` cuts the model into

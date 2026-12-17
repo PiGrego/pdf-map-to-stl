@@ -58,8 +58,7 @@ obstacles, portici, green, trees and water, the compass rose, and a text of abou
 
 Footpaths, contours and the tags of cliffs are switched off (they can be switched on; a cliff
 stays a wall, without its tags), and the course and other symbols with no tactile use are
-left out. For a richer set with more classes,
-build with `-c config/isom_detailed.toml`.
+left out.
 
 Every model also has:
 
@@ -103,7 +102,6 @@ each generalisation step, and which classes are shown (canopy, footpaths, contou
 
 ```
 pdf-map-to-stl build MAP.pdf --settings no_textures           all areas smooth: texture them in the slicer
-pdf-map-to-stl build MAP.pdf --settings heights_only          only heights; shapes as drawn on the map
 pdf-map-to-stl build MAP.pdf --set class.canopy.enabled=true  show canopy (portici, galleries)
 ```
 
@@ -124,7 +122,7 @@ pdf-map-to-stl build MAP.pdf --crop ... --geo 80,200,44.51500,11.34000
 `X,Y` is the place on the PDF page in mm from its top-left corner. Its latitude and longitude
 are worked out from those of the middle of the map and its scale, or given after it: decimal, as a
 web map copies them, or degrees, minutes and seconds. The cone is higher than anything else;
-its coordinates are in `description.txt` (and in Braille on the plate with `position.coordinates = true`), in
+its coordinates are in `description.txt`, not on the plate, in
 decimal degrees, the form navigation apps accept, and in the QR code. `build_notes.txt` gives a web-map link.
 
 ## Slopes (experimental)
@@ -133,8 +131,7 @@ Off unless you ask for it: tick **Show slopes** in `pick.html`, or add
 `--set relief.enabled=true` to the command. The ground then rises smoothly, 4.8 mm at
 every contour line, so a hill can be felt; the page asks for that height once slopes are
 ticked (`relief.step_mm`). The lowest ground is where the water is; check
-`relief_levels.png` (darker = higher). With `--set relief.shape=steps` the bands between
-contours are flat terraces instead. Details in [docs/SETTINGS.md](docs/SETTINGS.md) (`[relief]`).
+`relief_levels.png` (darker = higher). Details in [docs/SETTINGS.md](docs/SETTINGS.md) (`[relief]`).
 
 ## Size and scale
 
@@ -374,7 +371,7 @@ pdf-map-to-stl legend MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [-c CONFIG.t
   window is made to fill it, centred where `--crop` is (`pick.html`, Fixed size).
 - `--region`: part of the *map* on the model, in mm from its bottom-left corner (test tiles).
 - `--title`: Braille title (default: the file name; `--title ""` for none).
-- `--settings`: a settings file or a profile (`no_textures`, `as_drawn`, `heights_only`);
+- `--settings`: a settings file or a profile (`simple`, `no_textures`);
   repeatable, applied in order. `--heights` still works for old tuner files.
 - `--set`: change one setting, e.g. `--set smoothing.line_join=mitre`; repeatable, applied last.
 - `--no-textures`: every area smooth.

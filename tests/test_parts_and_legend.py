@@ -67,10 +67,10 @@ def test_standard_symbols_have_their_size(shape):
         assert not g.contains(g.centroid)
 
 
-@pytest.mark.parametrize("kind", ["rings", "waves"])
+@pytest.mark.parametrize("kind", ["dots", "waves"])
 def test_new_textures_stay_inside(kind):
     area = box(0, 0, 20, 12)
-    tex = texture_geometry(area, Texture(kind, pitch_mm=3.0, size_mm=2.4 if kind == "rings" else 0.8))
+    tex = texture_geometry(area, Texture(kind, pitch_mm=3.0, size_mm=2.4 if kind == "dots" else 0.8))
     assert not tex.is_empty and area.contains(tex)
 
 
@@ -113,8 +113,3 @@ def test_navile_legend_has_the_guidebook_symbols_of_that_map(tmp_path):
     assert r["size_mm"][1] <= load_config().legend_max_height_mm
 
 
-@pytest.mark.slow
-def test_detailed_config_still_builds(tmp_path):
-    r = build(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=tmp_path, config=ROOT / "config" / "isom_detailed.toml",
-                           region_mm=(20, 20, 60, 50), validate=False))
-    assert r["stl"]["genus"] == 0

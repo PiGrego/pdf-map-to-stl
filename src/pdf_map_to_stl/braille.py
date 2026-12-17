@@ -68,7 +68,6 @@ class BrailleSpec:
     dot_spacing_mm: float = 2.5
     cell_spacing_mm: float = 6.0
     line_spacing_mm: float = 10.0
-    dot_shape: str = "dome"  # "dome": rounded, no sharp tip when printed; "cone": a cut cone
 
     @property
     def cell_height_mm(self) -> float:

@@ -126,7 +126,6 @@ def test_braille_dots_and_trees_are_rounded():
         return len({round(float(z), 3) for z in m.to_mesh().vert_properties[:, 2]})
 
     assert levels(braille_dot(0, 0, 2.0, BrailleSpec())) > 4  # a dome: many layers, no flat tip
-    assert levels(braille_dot(0, 0, 2.0, BrailleSpec(dot_shape="cone"))) <= 3
     tree = Point(0, 0).buffer(1.25, 32)
     flat, dome = object_solid(tree, 0, 1.8), object_solid(tree, 0, 1.8, "dome")
     assert dome.volume() == pytest.approx(2 / 3 * flat.volume(), rel=0.1)  # half an ellipsoid on the same base

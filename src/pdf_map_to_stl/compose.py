@@ -49,9 +49,9 @@ class MapModel:
     background_class: str
     discs: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # filled rings: (class, shape in PDF points)
     outlines: dict = field(default_factory=dict)  # thin lines that are not walls (outlines.py)
-    fountains: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # rings shown as recognition.fill_rings_symbol
+    fountains: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # rings shown as fountains (Config.fountain)
     lines: list[tuple[str, BaseGeometry]] = field(default_factory=list)  # ground drawn as a line (generalize.no_texture_on_lines)
-    outline_lines: list = field(default_factory=list)  # centrelines of the thin black outlines, PDF points (generalize.blend_frame)
+    outline_lines: list = field(default_factory=list)  # centrelines of the thin black outlines, PDF points: the frame of meadow and wood
 
 
 def _luminance(rgb: tuple[int, int, int]) -> float:
@@ -566,7 +566,7 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
     items, outlines = not_walls(items, terrain, scene, cfg, classify)
     items = _cliff_tags(items, cfg)
     rings = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items if c.isom.endswith(RING_NOTE)]
-    symbol = cfg.recognition.fill_rings_symbol
+    symbol = cfg.fountain
     basins = bool(symbol) and cfg.classes[symbol].enabled and bool(cfg.shape(symbol))
     discs = ([] if basins else rings) + _stairs_ground(items, cfg, scene.area)
     lines = [(c.cls, c.prim.geom.intersection(terrain.get(c.cls, Polygon()))) for c in items

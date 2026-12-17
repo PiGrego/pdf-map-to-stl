@@ -16,7 +16,7 @@ from itertools import takewhile
 from types import SimpleNamespace
 
 import pytest
-from sample_map import CROP_MM, NAVILE, ROOT, TEST_WIDTH_MM
+from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
 from shapely.geometry import box
 
 from pdf_map_to_stl import i18n
@@ -24,7 +24,6 @@ from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.describe import _share, where_on_map
 from pdf_map_to_stl.geo import GeoPoint
 from pdf_map_to_stl.legend import feel
-from pdf_map_to_stl.model3d import margins
 from pdf_map_to_stl.pipeline import BuildOptions, build
 
 POINTS = (GeoPoint(92, 206, 44.515, 11.34),)  # one point a plate (14 December 2026)
@@ -36,7 +35,7 @@ def plate(request, tmp_path_factory):
     """A 170 x 170 mm plate at 1:1000 with its position point and the QR code."""
     out = tmp_path_factory.mktemp(f"plate_{request.param}")
     r = build(BuildOptions(NAVILE, out, crop_mm=CROP_MM, plate_mm=(170, 170), scale=1000, geo=POINTS, title="orienteering map sample Navile", validate=False,
-                           overrides=(f"output.language={request.param}", "position.coordinates=true")))
+                           overrides=(f"output.language={request.param}",)))
     yield request.param, out, r
     load_config()  # back to the default language for the other tests
 
@@ -98,21 +97,11 @@ def test_the_reader_hears_the_legend_an_overview_and_where_it_is(plate):
 
 
 @pytest.mark.slow
-def test_the_point_is_on_one_braille_line(plate):
+def test_the_point_has_its_coordinates_in_the_text_and_no_number(plate):
     lang, out, r = plate
     text = (out / "description.txt").read_text(encoding="utf-8")
-    # "44,51500 N 11,34000 E" fits on one line once the QR code moves below it: no north symbol at the
-    # bottom left since 5 December 2026, the coordinates have the whole margin
-    assert [p["braille_lines"] for p in r["positions"]] == [1] and r["qr"]["place"] == "under_north"
+    assert {"it": "44,51500", "en": "44.51500"}[lang] in text and r["qr"]  # in the text and in the QR code, not on the plate (14 December 2026)
     assert {"it": "numero del punto", "en": "point number"}[lang] not in text  # one point: no number (14 December 2026)
-
-
-def test_coordinates_are_on_one_line_where_they_fit_else_on_two():
-    cfg = load_config(overrides=("position.coordinates=true", "position.qr_place=bottom"))  # on the plate too: a choice since 14 December 2026
-    narrow = margins(cfg, 140, "a title", POINTS)
-    assert narrow.geo_point_lines == [2] and narrow.geo_lines[0].startswith("44,51500")  # no number: one point on a plate
-    wide = margins(cfg, 170, "a title", POINTS)
-    assert wide.geo_point_lines == [1] and wide.qr["down"] >= 0
 
 
 def test_water_has_one_depth_and_small_shares_say_so():
@@ -143,12 +132,11 @@ def test_counts_agree_with_their_noun():
         i18n.set_language("it")
 
 
-@pytest.mark.parametrize("rules", ["default.toml", "isom_detailed.toml"])
-def test_every_class_has_an_italian_and_an_english_label(rules):
-    cfg = load_config(ROOT / "config" / rules)
+def test_every_class_has_an_italian_and_an_english_label():
+    cfg = load_config()
     for name, tc in cfg.classes.items():
         labels = dict(tc.labels)
-        assert labels.get("it") and labels.get("en"), (rules, name)
+        assert labels.get("it") and labels.get("en"), name
     assert cfg.classes["forest"].legend_label == "bosco"
 
 
