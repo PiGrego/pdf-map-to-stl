@@ -1,0 +1,22 @@
+{
+  "title": "pdf-map-to-stl: tactile orienteering maps for 3D printing",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Pisaneschi, Gregorio",
+      "orcid": "0000-0001-6221-4811",
+      "affiliation": "University of Bologna"
+    }
+  ],
+  "description": "<p>pdf-map-to-stl turns a vector orienteering map (a PDF exported from OCAD or similar software) into a tactile map for blind and visually impaired readers. It produces a 3D-printable model (STL), a tactile legend and a text description for screen-reader users.</p><p>Made by Gregorio Pisaneschi with the contribution of BrailleFly and Corifea. The sample maps in samples/ belong to their authors (Night-BO) and are not under the program's licence. The IOF map specifications in docs/specifications/ are © International Orienteering Federation, CC BY-ND 4.0.</p>",
+  "license": "agpl-3.0-or-later",
+  "keywords": [
+    "tactile maps",
+    "orienteering",
+    "3D printing",
+    "Braille",
+    "blind",
+    "visual impairment",
+    "accessibility"
+  ]
+}
