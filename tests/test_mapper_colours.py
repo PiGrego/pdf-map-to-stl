@@ -66,12 +66,27 @@ def test_mapper_colours_on_a_mapper_map(tmp_path):
 
 
 def test_mapper_rules_do_not_exist_for_other_programs(tmp_path):
-    """The same sheet said to come from OCAD: Mapper's colours are unknown, and its black wall is
-    not a wall (on OCAD maps such black lines are other small symbols)."""
+    """The same sheet said to come from OCAD: Mapper's colours are unknown. Its black wall is one there too: four club maps
+    have their walls in pure black (missing from the plate until 27 December 2026)."""
     got = classes(town(tmp_path / "o.pdf", "OCAD 2018"))
     assert got[("fill", BUILDING, 0)] == "unclassified"
     assert got[("fill", FORBIDDEN, 0)] == "unclassified"
-    assert got[("stroke", BLACK, 0.4)] != "barrier"
+    assert got[("stroke", BLACK, 0.4)] == "barrier"
+
+
+def test_walls_in_pure_black_are_walls_and_the_frame_of_the_page_is_not(tmp_path):
+    doc = pymupdf.open()
+    page = doc.new_page(width=297 * MM, height=210 * MM)
+    page.draw_rect(pymupdf.Rect(5 * MM, 5 * MM, 292 * MM, 205 * MM), color=(0, 0, 0), width=0.4 * MM)
+    for y, w in ((40, 0.14), (60, 0.32), (80, 0.5), (100, 0.7)):
+        page.draw_line(pymupdf.Point(40 * MM, y * MM), pymupdf.Point(90 * MM, y * MM), color=(0, 0, 0), width=w * MM)
+    doc.set_metadata({"creator": "OCAD 2018"})
+    doc.save(tmp_path / "a.pdf")
+    cfg = load_config()
+    items = classify(load_scene(tmp_path / "a.pdf", 0, None, cfg.smoothing.curve_step_mm), cfg)
+    got = {(round(c.prim.width_mm, 2), c.prim.extent_mm > 200): c.source for c in items}
+    assert got == {(0.4, True): "outline", (0.14, False): "outline", (0.32, False): "barrier", (0.5, False): "barrier",
+                   (0.7, False): "outline"}
 
 
 def test_not_even_as_a_nearest_colour(tmp_path):

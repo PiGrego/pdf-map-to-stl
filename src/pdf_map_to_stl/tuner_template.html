@@ -14,13 +14,13 @@
 <style>
   :root {
     --bg: #f4f4f2; --panel: #ffffff; --text: #1d1d1b; --muted: #55554f; --line: #d6d6cf;
-    --accent: #1a5fb4; --accent-text: #ffffff; --warn: #8a4b00; --ok: #26662b; --field: #ffffff;
+    --accent: #1a5fb4; --accent-text: #ffffff; --warn: #8a4b00; --bad: #b3261e; --ok: #26662b; --field: #ffffff;
     --view-bg: #eeeeea;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #161615; --panel: #1f1f1e; --text: #f0f0ec; --muted: #c2c2bb; --line: #3d3d3a;
-      --accent: #8ab4f8; --accent-text: #10131a; --warn: #f2b45c; --ok: #8fd694; --field: #2a2a28;
+      --accent: #8ab4f8; --accent-text: #10131a; --warn: #f2b45c; --bad: #ff8a80; --ok: #8fd694; --field: #2a2a28;
       --view-bg: #2a2a28;
     }
   }
@@ -58,8 +58,8 @@
     border: 1px solid var(--muted); border-radius: 4px; }
   select { font: inherit; font-size: 14px; padding: 2px 4px; background: var(--field); color: var(--text);
     border: 1px solid var(--muted); border-radius: 4px; max-width: 100%; }
-  [aria-invalid=true] { border-color: #b3261e; box-shadow: 0 0 0 2px #b3261e; }
-  .alert { border-left: 4px solid #b3261e; padding: 4px 0 4px 10px; font-weight: 600; }
+  [aria-invalid=true] { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); }
+  .alert { border-left: 4px solid var(--bad); padding: 4px 0 4px 10px; font-weight: 600; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
   input[type=checkbox] { accent-color: var(--accent); }
   .switches { display: grid; gap: 4px; }
@@ -95,8 +95,9 @@
   .quick .head { color: var(--muted); font-size: 14px; } .quick select { grid-column: auto; width: 100%; }
   .app #view { order: -1; } #other { margin-top: 16px; } #other > summary { cursor: pointer; padding: 4px 0; }
   /* "Update" is last and always in view, as "Build" on the first page, with what it answers over the buttons: under them, on a
-     screen not very tall, an error or the step it is at was never seen. --bar: its height, kept free of the focus. */
-  html { scroll-padding-bottom: var(--bar, 0px); }
+     screen not very tall, an error or the step it is at was never seen. --bar: its height, kept free of the focus. The room at
+     the top is for the name of a field, over it. */
+  html { scroll-padding: 56px 0 var(--bar, 0px); }
   .app main { display: flex; flex-direction: column; padding-bottom: 0; } .app main > * { flex: none; }
   .app #helpBtn { align-self: flex-start; } .app #allBox { margin-bottom: 16px; }
   #appSave { position: sticky; bottom: 0; z-index: 1; margin: auto -20px 0; padding: 10px 20px 14px; background: var(--panel);
@@ -308,7 +309,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const CLASSES = MODEL.classes;
 const BY_NAME = Object.fromEntries(CLASSES.map(c => [c.class, c]));
 const TEXTURES = MODEL.layers.filter(l => l.role === "texture");
-const FIXED_ROLES = ["braille", "letters", "north", "frame", "edge", "pin", "scale_bar", "qr", "qr_frame"];  // fixed size: not tuned here
+const FIXED_ROLES = ["braille", "letters", "north", "frame", "edge", "pin", "scale_bar", "qr", "qr_frame", "domes"];  // fixed size: not tuned here
 const FIXED = MODEL.layers.filter(l => FIXED_ROLES.includes(l.role));
 const TEXTURE_TEXT = Object.fromEntries(MODEL.texture_library.map(t => [t.name, t.text]));
 // A kind of symbol, written the same way wherever its numbers come from.
@@ -361,8 +362,8 @@ function viewState() {
     heights[c.class] = h;
     if (visible[c.class] === false) hidden[c.class] = true;
   }
-  for (const t of TEXTURES) {
-    if (hidden[t.on] || textureOf(t.on) === "none") hidden[t.class] = true;
+  for (const l of MODEL.layers) if (BY_NAME[l.on]) {  // what is on a layer goes with it: its texture, the maze cut into it, the domes of a forest
+    if (hidden[l.on] || l.class === l.on + " texture" && textureOf(l.on) === "none" || l.role === "domes" && !state.features.textures) hidden[l.class] = true;
   }
   return { base: state.base, heights, hidden };
 }
@@ -382,6 +383,20 @@ function areaHeight(cls, v) {
   const h = v.heights[cls], th = TEX_THICK[cls];
   if (!MODEL.heights_include_texture || !th || v.hidden[cls + " texture"]) return h;
   return h >= 0 ? Math.max(h - Math.min(th, h), 0) : h;
+}
+
+// Where a layer is in the 3D view: how high its bottom is over the bed, and how thick it is, in mm.
+function placeOf(l, v) {
+  const base = v.base, sunk = h => Math.min(-h, base - MIN_FLOOR);
+  if (FIXED_ROLES.includes(l.role)) return [base, l.height_mm];
+  if (l.role === "groove")  // cut into the top of what it is on (the maze of the buildings, the compass rose): there, a thin dark sheet
+    return [base + (l.on in v.heights ? areaHeight(l.on, v) : l.height_mm), 0.05];
+  if (l.role === "texture") {  // on top of its class; on the floor of a recessed class (water waves)
+    const a = areaHeight(l.on, v), thick = l.height_mm - l.z0_mm;
+    return [base + (a >= 0 ? a : -sunk(a)), Math.max(MODEL.heights_include_texture && v.heights[l.on] > 0 ? Math.min(thick, v.heights[l.on]) : thick, 0.001)];
+  }
+  const h = areaHeight(l.class, v);
+  return h >= 0 ? [base, Math.max(h, 0.02)] : [0, base - sunk(h)];
 }
 
 // ---------------------------------------------------------------- one labelled group per layer
@@ -1207,23 +1222,10 @@ function apply(v) {                        // v = { base, heights: {class: mm}, 
   const base = v.base;
   plate.scale.z = base * exag;
   for (const l of MODEL.layers) {
-    const m = meshes[l.class];
+    const m = meshes[l.class], [z, thick] = placeOf(l, v);
     m.visible = !v.hidden[l.class];
-    if (FIXED_ROLES.includes(l.role)) {
-      m.position.z = base * exag; m.scale.z = l.height_mm * exag; continue;
-    }
-    if (l.role === "texture") {
-      // On top of its class; on the floor of a recessed class (water waves).
-      const a = areaHeight(l.on, v);
-      const z = a >= 0 ? a : -Math.min(-a, base - MIN_FLOOR);
-      const thick = MODEL.heights_include_texture && v.heights[l.on] > 0
-        ? Math.min(l.height_mm - l.z0_mm, v.heights[l.on]) : l.height_mm - l.z0_mm;
-      m.position.z = (base + z) * exag; m.scale.z = Math.max(thick, 0.001) * exag;
-      continue;
-    }
-    const h = areaHeight(l.class, v);
-    if (h >= 0) { m.position.z = base * exag; m.scale.z = Math.max(h, 0.02) * exag; }
-    else { const d = Math.min(-h, base - MIN_FLOOR); m.position.z = 0; m.scale.z = (base - d) * exag; }
+    m.position.z = z * exag;
+    m.scale.z = thick * exag;
   }
   tileBox.position.z = (base + 6) * exag;
   redraw();

@@ -248,7 +248,12 @@ round_corners_mm = 0.0    # round sharp corners of areas and objects with this r
 trees_in_forest = false   # false: no tree symbol inside a forest with domes like trees (class.forest.domes_mm): it would feel like one of them
 clean_slivers = true      # strips narrower than sliver_mm are drawing artefacts: give them to the neighbour
 sliver_mm = 0.4
-open_passages = true      # widen passages between raised areas to tactile.min_gap_mm
+open_passages = true      # widen passages between raised areas, and the ways between walls, to tactile.min_gap_mm
+way_through_mm = 0.25     # two walls this far apart on the map (page mm) leave a way through: a gate, a stairway, an alley. The
+                          # standard asks for 0.4 mm ("passages between symbols representing uncrossable features should be 0.4 mm",
+                          # ISSprOM 2019-2, 3.3), but on five maps stairways and ramps go down to 0.26; below that are the gaps
+                          # between the pieces of one line. Nearer walls are joined (merge_close_objects). 0 = off: every gap up to
+                          # merge_gap_mm is closed, also a way through
 widen_thin = true         # widen raised areas narrower than tactile.min_feature_mm
 merge_close_objects = true # merge objects closer than merge_gap_mm (double walls); not classes with merge_gaps = false
 merge_gap_mm = 3.0
@@ -1101,6 +1106,14 @@ class = "grey_line"
 isom = "grey line?"
 kind = "any"
 rgb = [147, 149, 152]
+[[symbol]]                # four club maps made with OCAD have these walls in pure black, and all the rest in the black above: they
+class = "barrier"         # were taken for the frame of the page, and were missing from the plate (27 December 2026)
+isom = "515 / 518 impassable wall or fence, in pure black"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.25
+max_width_mm = 0.6
+max_extent_mm = 200.0     # longer: the frame of the page
 [[symbol]]
 class = "outline"
 isom = "black frame"

@@ -368,7 +368,7 @@ def test_the_area_drawn_follows_a_long_name(context, app_url):
     _type(p, plateName="Parco")
     short = p.evaluate(drawn)
     middle = p.evaluate("() => centre")
-    _type(p, plateName="Giardini Margherita sud")
+    _type(p, plateName="Giardini della Stazione")
     w, h = p.evaluate(drawn)
     assert w == pytest.approx(short[0]) == pytest.approx(170) and h < short[1] - 20 and p.evaluate("() => centre") == middle
     assert h == pytest.approx(170 - sum(p.evaluate("() => ahead.strips")))
@@ -440,6 +440,8 @@ def test_build_goes_to_what_is_wrong(context, app_url):
         where, wrong, reason = _focused(p)
         assert (where, wrong) == (field, "true") and reason.startswith(words) and p.locator(f"#{field}").is_visible()
         assert reason == p.locator("#buildStatus").text_content() and p.evaluate("() => spoken") == [] and not asked  # not said twice
+        assert p.evaluate("""() => document.activeElement.closest('label').getBoundingClientRect().top
+            >= document.querySelector('main').getBoundingClientRect().top"""), field  # its name too, also where that is over it
         p.wait_for_function("() => document.getElementById('buildStatus').getAttribute('aria-live') === 'polite'")
     _type(p, plateName="Parco")
     assert p.locator("#buildStatus").text_content() == ""
@@ -679,6 +681,11 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     # Opening the window changes nothing: it used to round to 0.1, 1.45 to 1.5 and 1.65 to 1.7.
     toml = q.evaluate("() => toml()")
     assert "base_mm = 1.8" in toml and "height_mm = 1.2" in toml
+    # The 3D view shows everything the plate has: the maze cut into the buildings, the compass rose and the domes of a forest had no place.
+    placed = q.evaluate("() => { const v = viewState(); return MODEL.layers.map(l => [l.class, l.role, placeOf(l, v), v.base + (v.heights[l.on] ?? l.height_mm)]); }")
+    assert {"groove", "domes"} <= {role for _, role, *_ in placed}
+    for name, role, (z, thick), top in placed:
+        assert z >= 0 and thick > 0 and (role != "groove" or z == top), name
     # A number out of its limits became the nearest one without a word: it is said, and "Update" goes back to it.
     height, said = q.get_by_label("edificio, altezza in millimetri"), "edificio, altezza in millimetri: scrivi un numero da -2 a 6."
     window, update = q.viewport_size, q.locator("#appRebuild")
@@ -992,19 +999,24 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     gap.press("Enter")
     assert gap.get_attribute("aria-invalid") == "true"
     assert w.locator(".setting .warn:not(:empty)").inner_text() == "Scrivi un numero, per esempio 0,1."  # its starting value
+    status, send = w.locator("#status"), w.locator("#send").bounding_box()  # and over the buttons, that stay where they are
+    assert status.text_content() == "Gioco dell'incastro. Scrivi un numero, per esempio 0,1." and status.get_attribute("class") == "alert"
+    assert status.bounding_box()["y"] < send["y"] and abs(send["y"] - where["y"]) < 2
     assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_gap_mm').now") == 0.1
     # A number, but one that the program does not take: said at its field, that gets the focus, whatever is searched for.
     gap.fill("5")
     gap.press("Tab")
+    assert not status.text_content() and not status.get_attribute("class")
     w.fill("#search", "scritte")
     assert gap.is_hidden()
     w.get_by_role("button", name="Salva per questa mappa").click()
     w.wait_for_function("id => document.activeElement.id === id", arg=gap.get_attribute("id"))
-    assert w.locator("#status").text_content() == "Prima correggi: Gioco dell'incastro." and gap.get_attribute("aria-invalid") == "true"
+    assert status.text_content() == "Prima correggi: Gioco dell'incastro." and status.get_attribute("class") == "alert"
+    assert gap.get_attribute("aria-invalid") == "true"
     assert w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')").startswith("Questo valore non va bene: pieces.joint_gap_mm")
     gap.fill("0,1")
     gap.press("Enter")
-    assert gap.get_attribute("aria-invalid") is None and not w.locator(".setting .warn:not(:empty)").count()
+    assert gap.get_attribute("aria-invalid") is None and not w.locator(".setting .warn:not(:empty)").count() and not status.text_content()
     w.uncheck("#onlyChanged")
     language = w.locator("[data-key='output.language'] select, [data-key='output.language'] input").first  # page 1 chooses it: shown, not changed here
     assert language.is_disabled() and "Si sceglie nella pagina della mappa" in w.evaluate(f"() => ({describe})('{language.get_attribute('id')}')")

@@ -46,7 +46,7 @@ from shapely.ops import unary_union
 from . import braille, i18n, letters
 from .compose import MapModel
 from .config import CORNERS, GROOVES, Config, PrintRules, Texture
-from .generalize import generalize
+from .generalize import BLOCKS, generalize
 from .geo import GeoPoint, pin, qr_link, qr_matrix
 from .geometry import areal, polygons
 from .relief import Relief, Surface, smooth_surface
@@ -619,7 +619,8 @@ def build_layers(
             frame = frame.difference(affinity.translate(box(*box_rect), x0, y0))
 
     layers = _map_layers(m, cfg, rect, scale, frame)
-    layers, report = _generalize(layers, cfg)
+    drawn = {cls: unary_union([_to_model(p.geom, rect, scale) for p in m.objects[cls]]) for cls in BLOCKS if m.objects.get(cls)}
+    layers, report = _generalize(layers, cfg, drawn, cfg.generalize.way_through_mm * cfg.size_scale_used * scale / PT_TO_MM)
     layers += _bead_layers(m, cfg, rect, scale, frame)  # hedges: rows of domes, not generalised
     discs = [(cls, _to_model(g, rect, scale).intersection(frame)) for cls, g in m.discs]
     layers = _keep_discs(layers, [(cls, g) for cls, g in discs if not g.is_empty], cfg)
@@ -1282,11 +1283,11 @@ def notches(g: BaseGeometry, tc) -> BaseGeometry:
                         for k in range(tc.notches)])
 
 
-def _generalize(layers: list[Layer], cfg: Config):
+def _generalize(layers: list[Layer], cfg: Config, drawn: dict[str, BaseGeometry], way_mm: float):
     terrain = {lyr.cls: lyr.geom for lyr in layers if lyr.role == "terrain"}
     heights = {lyr.cls: lyr.height_mm for lyr in layers}
     objects = {lyr.cls: lyr.geom for lyr in layers if lyr.role == "object"}
-    terrain, objects, report = generalize(terrain, heights, objects, cfg)
+    terrain, objects, report = generalize(terrain, heights, objects, cfg, drawn, way_mm)
     # Generalising can leave hairline pieces; nothing that small can be printed or felt.
     out = [Layer(c, "terrain", heights[c], _drop_small(g, cfg.generalize.min_area_mm2)) for c, g in sorted(terrain.items())]
     out += [Layer(c, "object", heights[c], _drop_small(g, cfg.generalize.min_area_mm2), profile=cfg.classes[c].profile)

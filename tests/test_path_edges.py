@@ -89,8 +89,10 @@ def test_a_dashed_path_is_not_a_row_of_walls(tmp_path):
 
 
 @pytest.mark.parametrize("lines", [
-    [(10, 20, 10.9, 20, 0.3), (11.1, 20, 12.0, 20, 0.3)],  # two only
+    [(10, 20, 10.9, 20, 0.3), (11.1, 20, 11.7, 20, 0.3)],  # two only, one longer than the other
+    [(10, 20, 10.9, 20, 0.3), (11.6, 20, 12.5, 20, 0.3)],  # two only, farther apart than the standards draw them
     [(x, 20, x + 2.2, 20, 0.6) for x in (10, 12.5, 15, 17.5)],  # too wide for a path
+    [(x, 20, x + 1.8, 20, 0.4) for x in (10, 12.4, 14.8)],  # as wide as a wall: its pieces between the gates
     [(x, 20, x + 3.8, 20, 0.3) for x in (10, 14.3, 18.6)],  # too long for dashes: pieces of wall
     [(10, 20 + i * 1.0, 11, 20 + i * 1.0, 0.3) for i in range(6)],  # side by side: steps or ticks, not a row
     [(10, 20, 12, 20, 0.3), (12.5, 20.5, 12.5, 22.5, 0.3), (12, 23, 10, 23, 0.3), (9.5, 22.5, 9.5, 20.5, 0.3)],  # a square
@@ -98,6 +100,41 @@ def test_a_dashed_path_is_not_a_row_of_walls(tmp_path):
 def test_what_is_not_a_dashed_path_stays_a_wall(tmp_path, lines):
     m = _map(sheet(tmp_path / "a.pdf", outline=0.14, edge=0.14, lines=lines))
     assert len(_walls(m)) == len(lines) and m.outlines["rows"] == 0
+
+
+@pytest.mark.parametrize("lines", [
+    [(10, 20, 10.9, 20, 0.3), (11.1, 20, 12.0, 20, 0.3)],  # two dashes: the shortest path of the standards
+    [(10, 20, 10.45, 20, 0.2), (10.65, 20, 11.55, 20, 0.2), (11.75, 20, 12.2, 20, 0.2)],  # one, and half a dash at each end
+])
+def test_the_shortest_path_of_the_standards_is_a_path(tmp_path, lines):
+    m = _map(sheet(tmp_path / "a.pdf", outline=0.14, edge=0.14, lines=lines))
+    assert not _walls(m) and m.outlines["rows"] >= 1
+
+
+def test_a_path_that_the_pdf_holds_as_one_line_is_a_path(tmp_path):
+    # OpenOrienteering Mapper writes a dashed path so (a park, 27 December 2026); a wall in one piece stays a wall.
+    pdf = sheet(tmp_path / "a.pdf", outline=0.14, edge=0.14, lines=[(10, 30, 14, 30, 0.27)])
+    doc = pymupdf.open(pdf)
+    shape = doc[0].new_shape()
+    for x in range(4):
+        shape.draw_line(pymupdf.Point((20 + 1.8 * x) * MM, 20 * MM), pymupdf.Point((21.5 + 1.8 * x) * MM, 20 * MM))
+    shape.finish(color=_c(BLACK), width=0.27 * MM, closePath=False)
+    shape.commit()
+    doc.save(tmp_path / "b.pdf")
+    m = _map(tmp_path / "b.pdf")
+    assert m.outlines["rows"] == 1 and [round(c.prim.extent_mm) for c in _walls(m)] == [4]
+
+
+def test_a_low_wall_in_pieces_is_not_a_path(tmp_path):
+    # The parapet of a portico: a line with a black dot in the middle (513.1), then a gap, then another.
+    row = [(x, 20, x + 1.8, 20, 0.21) for x in (10, 12.3, 14.6, 16.9)]
+    pdf = sheet(tmp_path / "a.pdf", outline=0.14, edge=0.14, lines=row)
+    assert not _walls(_map(pdf))  # with no dots: a path
+    doc = pymupdf.open(pdf)
+    for x, *_ in row:
+        doc[0].draw_circle(pymupdf.Point((x + 0.9) * MM, 20 * MM), 0.3 * MM, color=None, fill=_c(BLACK))
+    doc.save(tmp_path / "b.pdf")
+    assert len(_walls(_map(tmp_path / "b.pdf"))) == len(row)
 
 
 def test_a_window_without_buildings_asks_the_whole_page(tmp_path):

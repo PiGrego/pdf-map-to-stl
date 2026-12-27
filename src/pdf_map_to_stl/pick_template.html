@@ -75,8 +75,9 @@
   .pair { white-space: nowrap; } .pair input[type=number], .app main #slopeStep { width: 64px; } main #width { width: 108px; }
   /* In the app "Build" is last and always in view: at the bottom of the panel, whatever is open above it. What it answers is over
      the buttons, so a line that comes or goes never moves the button under the pointer. --bar: its height, kept free of the focus.
-     The scroll bar has its place even when there is none: "More options" would move away as it opens. */
-  .app main { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: var(--bar, 0px); scrollbar-gutter: stable; }
+     The room at the top is for the name of a field, over it: "Build" goes to what is wrong. The scroll bar has its place even
+     when there is none: "More options" would move away as it opens. */
+  .app main { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding: 56px 0 var(--bar, 0px); scrollbar-gutter: stable; }
   .app main > * { flex: none; } .app #more { margin-bottom: 16px; }
   .app #buildSection { position: sticky; bottom: 0; z-index: 1; margin: auto -16px 0; padding: 10px 16px 14px; background: var(--panel);
     border-top: 2px solid var(--line); }
@@ -84,7 +85,7 @@
   #buildRow { flex-wrap: wrap-reverse; margin: 0; } #resultBox { margin: 0; }
   @media (max-width: 760px) {
     .app #app { grid-template-rows: auto 80vh; height: auto; }
-    .app main { overflow: visible; min-width: 0; } html { scroll-padding-bottom: var(--bar, 0px); }
+    .app main { overflow: visible; min-width: 0; } html { scroll-padding: 56px 0 var(--bar, 0px); }
   }
   .app .row label { flex-wrap: wrap; }
   @media (max-height: 300px) { .app #buildSection { position: relative; } }  /* a very short window, as at 400 % zoom: it would cover too much */

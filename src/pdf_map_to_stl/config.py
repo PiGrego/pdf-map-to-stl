@@ -352,7 +352,8 @@ class Generalize:
 
     clean_slivers: bool = True  # give strips narrower than sliver_mm to their neighbour
     sliver_mm: float = 0.4
-    open_passages: bool = True  # widen passages between raised areas to tactile.min_gap_mm
+    open_passages: bool = True  # widen passages between raised areas, and the ways between walls, to tactile.min_gap_mm
+    way_through_mm: float = 0.25  # two walls this far apart on the map (page mm) leave a way through; nearer ones join; 0 = off
     widen_thin: bool = True  # widen raised areas narrower than tactile.min_feature_mm
     merge_close_objects: bool = True  # merge objects closer than merge_gap_mm (double walls)
     merge_gap_mm: float = 3.0
@@ -854,6 +855,12 @@ class Config:
     def rose_low_mm(self) -> float:
         """How high the floor of the hollowed halves of the compass rose is: half the star, in whole layers."""
         return self.printer.whole(self.north_height_mm / 2)
+
+    @property
+    def walked_on(self) -> set[str]:
+        """The ground made to walk on: street, and what becomes street when it is off (portici)."""
+        street = self.recognition.stairs_ground or "paved"
+        return {street} | {name for name, tc in self.classes.items() if tc.merge_into == street}
 
     @property
     def fountain(self) -> str:

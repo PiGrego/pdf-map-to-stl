@@ -32,7 +32,7 @@ def test_every_setting_of_the_file_is_in_the_window(preset):
     assert not missing
     assert not any(k.startswith(("symbol", "recognition.known")) for k in start)  # lists of their own
     keys = {e["key"] for e in _every(allsettings.page_data("it", preset, ""))}
-    assert keys == set(start) and len(keys) > 600  # 196 of the sections, the others of each class and texture
+    assert keys == set(start) and len(keys) > 600  # 176 of the sections, the others of each class and texture
     if preset == "simple":  # the simple plate starts from its profile
         assert start["description.style"] == "short" and start["class.barrier.same_as"] == "forbidden"
 

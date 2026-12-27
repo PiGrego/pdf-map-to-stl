@@ -46,7 +46,7 @@ def app(tmp_path_factory):
 def _stopped(call, options) -> str:
     """The message of a build that cannot be made: its first step says so, nothing is computed."""
     job = call("/api/build", {"map": NAVILE_ID, "options": options})["job"]
-    for _ in range(100):
+    for _ in range(600):  # one or two seconds; a busy computer takes ten to start the process
         j = call(f"/api/job?id={job}")
         if j["state"] != "running":
             assert j["state"] == "error"
@@ -56,7 +56,7 @@ def _stopped(call, options) -> str:
 
 
 # ---------------------------------------------------------------- the part of the map on the plate
-@pytest.mark.parametrize("name", ["", "Parco", "Giardini Margherita sud", "Dalla stazione al parco della Montagnola"])
+@pytest.mark.parametrize("name", ["", "Parco", "Giardini della Stazione", "Dalla stazione al parco della Montagnola"])
 def test_the_page_knows_the_part_of_the_map_that_will_be_built(app, name):
     """With a long name the page drew more map than the plate had: it guessed the strips with a short one."""
     call, state = app

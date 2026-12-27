@@ -222,12 +222,6 @@ def _unfolded(ln: LineString) -> list[LineString]:
     return [*out, LineString(xy[start:])]
 
 
-def _walked_on(cfg: Config) -> set[str]:
-    """The ground a stairway is on: street, and what becomes street when it is off (portici)."""
-    street = cfg.recognition.stairs_ground or "paved"
-    return {street} | {name for name, tc in cfg.classes.items() if tc.merge_into == street}
-
-
 def _painted_over(items: list[Classified], which: list[int]) -> set[int]:
     """Of these lines, those that cannot be seen on the map: an area, or the wide line of a path, painted after them
     covers most of them."""
@@ -561,7 +555,7 @@ def build_map(scene: Scene, cfg: Config, background_class: str = "forest") -> Ma
     items = [replace(c, prim=replace(c.prim, geom=c.prim.geom.intersection(scene.area)))
              if c.isom.endswith(RING_NOTE) else c for c in items]
     terrain = visible_terrain(items, scene.area, background_class)
-    street = unary_union([terrain[c] for c in _walked_on(cfg) if c in terrain])
+    street = unary_union([terrain[c] for c in cfg.walked_on if c in terrain])  # the ground a stairway is on
     items = _bent_steps(_stairs(items, cfg, street), street, cfg)  # lines do not change the terrain
     items, outlines = not_walls(items, terrain, scene, cfg, classify)
     items = _cliff_tags(items, cfg)

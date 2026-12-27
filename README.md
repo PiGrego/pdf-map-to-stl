@@ -85,7 +85,8 @@ Every model also has:
   written in Braille, in Braille and raised capitals, or in capitals only ("Writing" in the app,
   `[letters]` in docs/SETTINGS.md).
 - **Tactile generalisation:** drawing artefacts removed, passages narrower than 3 mm
-  widened, areas narrower than 1 mm widened, walls closer than 3 mm merged. Walls are
+  widened, areas narrower than 1 mm widened, walls closer than 3 mm merged, but a gate, a
+  stairway or an alley between two walls stays open. Walls are
   redrawn along their centre line at least 1 mm wide, with round ends and corners.
 - **A tactile check** of what is still too thin, too close or too similar to feel,
   with locations (`build_notes.txt`, `tactile_check.png`).

@@ -22,17 +22,17 @@
 <style>
   :root {
     --bg: #f4f4f2; --panel: #ffffff; --text: #1d1d1b; --muted: #55554f; --line: #d6d6cf;
-    --accent: #1a5fb4; --accent-text: #ffffff; --warn: #8a4b00; --field: #ffffff; --changed: #e8f0fb;
+    --accent: #1a5fb4; --accent-text: #ffffff; --bad: #b3261e; --field: #ffffff; --changed: #e8f0fb;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #161615; --panel: #1f1f1e; --text: #f0f0ec; --muted: #c2c2bb; --line: #3d3d3a;
-      --accent: #8ab4f8; --accent-text: #10131a; --warn: #f2b45c; --field: #2a2a28; --changed: #26303d;
+      --accent: #8ab4f8; --accent-text: #10131a; --bad: #ff8a80; --field: #2a2a28; --changed: #26303d;
     }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 980px; min-height: calc(100vh - 92px); margin: 0 auto; padding: 16px 20px 24px; background: var(--panel); }
+  main { max-width: 980px; min-height: calc(100vh - var(--bar, 60px)); margin: 0 auto; padding: 16px 20px 24px; background: var(--panel); }
   .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
@@ -46,7 +46,8 @@
   input[type=text] { width: 14em; }
   input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
   input:disabled, select:disabled { border-style: dashed; color: var(--muted); }
-  input[aria-invalid=true] { border: 2px solid var(--warn); }
+  input[aria-invalid=true] { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); }
+  .alert { border-left: 4px solid var(--bad); padding: 4px 0 4px 10px; font-weight: 600; }
   button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--muted); background: var(--field);
     color: var(--text); cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
@@ -68,7 +69,7 @@
     background: var(--field); } .many label { display: block; padding: 2px 6px; }
   .many > div { max-height: 16em; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 2px; }
   .setting .help { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
-  .setting .warn { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--warn); font-weight: 600; }
+  .setting .warn { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--bad); font-weight: 600; }
   /* What a setting does, with the pointer or the focus on it. */
   #tip { position: fixed; z-index: 5; width: min(34rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
     border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; overflow: auto; }
@@ -78,15 +79,15 @@
   .setting .warn:empty { display: none; }
   .setting.changed { background: var(--changed); box-shadow: inset 4px 0 0 var(--accent); }
   .reset { font-size: 14px; padding: 2px 10px; }
-  footer { position: sticky; bottom: 0; max-width: 980px; margin: 0 auto; padding: 8px 20px 12px; background: var(--panel);
+  footer { position: sticky; bottom: 0; max-width: 980px; margin: 0 auto; padding: 10px 20px 14px; background: var(--panel);
     border-top: 2px solid var(--line); }
-  html { scroll-padding-bottom: var(--bar, 0px); }  /* the footer's height, kept free of the focus: it hid one field in four */
+  html { scroll-padding: 56px 0 var(--bar, 0px); }  /* the footer's height, kept free of the focus: it hid one field in four; at the top, room for a name */
   @media (max-height: 300px) { footer { position: relative; } }  /* a very short window, as at 400 % zoom: it would cover too much */
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  footer p { margin: 4px 0 0; font-size: 14px; }
-  /* Nothing under the buttons moves them: a value typed and then "Rebuild" clicked at once changes "To save" and the
-     message line while the mouse button is down, and a click that moved would be lost. */
-  #pending { margin: 0 0 0 8px; } #status { min-height: 1.5em; }
+  /* The messages are over the buttons, as on the other pages, and the bar grows upwards: a value typed and then "Rebuild"
+     clicked at once changes them while the mouse button is down, and a click on a button that moved would be lost. */
+  footer p { margin: 0; } footer p:not(:empty) { margin-bottom: 8px; }
+  #pending { margin: 0 0 0 8px; }
   #progress { color: var(--muted); }
   /* "Interface language", at the top: the one in use is the coloured button. */
   .uilang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; margin: 4px 0 8px; }
@@ -120,15 +121,15 @@
 <div id="tip" aria-hidden="true" hidden></div>
 <footer>
   <h2 id="actionsTitle" class="visually-hidden"></h2>
+  <p id="status" role="status" aria-live="polite"></p>
+  <p id="progress" aria-hidden="true"></p>
+  <p id="heard" class="visually-hidden" role="status" aria-live="polite"></p>
   <div class="buttons">
     <button type="button" class="primary" id="send"></button>
     <button type="button" id="saveFile"></button>
     <button type="button" id="close"></button>
     <span id="pending" class="hint"></span>
   </div>
-  <p id="status" role="status" aria-live="polite"></p>
-  <p id="progress" aria-hidden="true"></p>
-  <p id="heard" class="visually-hidden" role="status" aria-live="polite"></p>
 </footer>
 <script>
 const DATA = /*__DATA__*/null;  // allsettings.page_data, and the app's token, job, map and plate (app.py)
@@ -262,6 +263,7 @@ function settingRow(e) {
     if (!e.bad) e.now = v;
     for (const x of ENTRIES) if (x.refused) { x.refused = ""; changed(x); }
     changed(e);
+    if (e.bad) say(`${e.title}. ${e.error}`, true); else if ($("status").classList.contains("alert")) say("");  // said on leaving the field, as on the other pages
   };
   if (e.kind === "auto") {
     e.field.addEventListener("change", () => {
@@ -443,7 +445,7 @@ const gone = () => Object.assign(new Error(DATA.ui.closed), { gone: true, all: t
 function failed(e) {  // a value that the program does not take: the reason names the settings as the files do, and is said at the field
   const words = new Set(e.message.match(/\w+/g)), named = ENTRIES.filter(x => !x.fixed && x.key.split(".").every(w => words.has(w)));
   const bad = named.find(isPending) || named[0];  // of two that do not go together, the one just changed
-  if (!bad) { say(e.all ? e.message : T("failed", { text: e.message })); return; }  // all: the message says it all
+  if (!bad) { say(e.all ? e.message : T("failed", { text: e.message }), !e.all || !!e.gone); return; }  // all: the message says it all
   bad.refused = e.message;
   changed(bad);
   goTo([bad]);
@@ -454,7 +456,7 @@ function goTo(bad) {  // to the first field to put right, whatever is searched f
   if (e.row.hidden) $("advanced").click();
   for (let g = GROUPS.find(x => x.entries.includes(e)); g; g = g.parent) { g.open = true; show(g, true); }
   (e.num && !e.num.hidden ? e.num : e.field).focus();
-  say(T("fix_first", { list: bad.map(x => x.title).join(", ") }));
+  say(T("fix_first", { list: bad.map(x => x.title).join(", ") }), true);
 }
 async function follow(job, still) {  // until it is done; null: no longer to be followed (still()). The step it is at: to see, and to
   // hear at most every app.announce_every_s seconds (0 = never)
@@ -476,7 +478,10 @@ async function follow(job, still) {  // until it is done; null: no longer to be 
     return null;
   } finally { if (still()) seen.textContent = heard.textContent = ""; }
 }
-const say = t => { $("status").textContent = t; };
+function say(text, bad = false) {  // the line over the buttons; bad: something to put right, marked as on the other pages
+  $("status").textContent = text;
+  $("status").classList.toggle("alert", bad);
+}
 function collect() {  // the settings changed in this window: new values, and those back to the start
   const bad = ENTRIES.filter(e => e.bad);
   if (bad.length) { goTo(bad); return null; }

@@ -4,4 +4,4 @@
 # here. The app shows them at the foot of its first page and build_notes.txt writes them, so whoever
 # reports a problem can say which version they tried (i18n.version_text).
 __version__ = "0.9.0"
-__date__ = "2026-12-26"
+__date__ = "2026-12-27"

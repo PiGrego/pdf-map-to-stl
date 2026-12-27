@@ -41,7 +41,8 @@ and a tactile legend, and checks what is still too fine. Pixels are used only to
    │  model3d.py    scale to print size, redraw lines along their centre (min width,
    │                caps and joins from [smoothing])
    │  generalize.py (simplify), remove artefact slivers, open narrow passages, widen thin
-   │                areas, merge walls that are too close, (round corners)
+   │                areas, merge walls that are too close but keep the ways between them
+   │                open, (round corners)
    │  model3d.py    standard point symbols, textures, Braille title, north symbols,
    │                scale bar, the cone of the position point (geo.py);
    │                extrude and merge

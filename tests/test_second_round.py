@@ -59,7 +59,7 @@ def test_in_the_legend_the_two_writings_are_one_above_the_other_beside_a_tall_sa
 @pytest.mark.parametrize("first", ["letters", "braille"])
 def test_the_legends_title_follows_the_same_order(first):
     cfg = load_config(overrides=(f"letters.legend_first={first}",))
-    t = build_legend(["paved", "building"], cfg, title="legenda della mappa di Borgo Panigale")  # two lines of letters
+    t = build_legend(["paved", "building"], cfg, title="legenda della mappa di Casteldebole sud")  # two lines of letters
     top = max(lyr.geom.bounds[3] for lyr in t.layers if lyr.cls not in ("letters", "braille"))  # the first sample
     letters_y = [p.bounds for lyr in t.layers if lyr.role == "letters" for p in polygons(lyr.geom) if p.bounds[1] > top]
     dots_y = [y for _, y in t.braille_dots if y > top]
