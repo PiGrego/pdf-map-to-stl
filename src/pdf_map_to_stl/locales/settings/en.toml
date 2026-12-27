@@ -232,8 +232,9 @@ stroke_mm = ["Thickness of the strokes", "How wide the lines of each letter are.
 relief_mm = ["Relief of the letters", "How far they stand out. From 0.8 to 1.5 mm."]
 gap_mm = ["Space between letters", "Wider: they are told apart better, but the writing is longer. At 3 mm they were \"too close together\". The space between words follows it too."]
 scale = ["Scale in letters too", "Yes: with Braille and letters, the scale (1:1000) and the distance of the bar (40 M) are written in letters too."]
-legend_max_width_mm = ["Largest width of the legend", "With the letters at the right of the Braille: if the legend gets wider than this, the letters go under it."]
+legend_max_width_mm = ["Largest width of the legend", "The title in letters wraps at this width."]
 legend_height_mm = ["Height of the legend's letters", "Smaller than on the plate, so the legend fits the bed. From 6 to 10 mm."]
+legend_first = ["In the legend, above", "With Braille and raised letters: which of the two is above, for the title and for every name; the other goes under it. Nothing changes on the plate."]
 edge_layers = ["Softened edge of the letters", "The top edge of each letter is rounded by this many layers. 0 = sharp."]
 
 [class]
@@ -251,6 +252,7 @@ colour = ["Colour", "In the pictures, and as a hint for the filament: red; green
 profile = ["Top", "Objects only. Flat: straight sides and a flat top, like a cylinder. Dome: round on top, like the trees."]
 same_as = ["Same as another layer", "It is shown as that other layer: same height, same texture, a single entry in the legend. Empty = a layer of its own."]
 group = ["Group on the page \"Adjust\"", "Under which heading it is. Empty = the program decides."]
+texture_gap_mm = ["Space around the texture", "Areas only: this much stays free between the pattern and the edge of the area, or a wall that stands on it. Where the area is too narrow the space is halved, then gone: the pattern stays. 0 = the pattern reaches the edge."]
 border_mm = ["Raised border", "Areas only: a raised line inside the outline, this wide. 0 = no border, the finger goes straight onto the texture."]
 edge_mm = ["Rounded edge", "Areas only: the top edge is rounded with this radius, for soft things like bushes. 0 = like all the others."]
 feel = ["Special make", "Objects only. Steps: low ridges side by side (stairs). Basin: a ring with a hollow middle (fountains). Row of domes: a \"grainy\" line (hedges). Empty = normal."]
@@ -310,6 +312,7 @@ narrow_texture = { smaller = "Smaller pattern", full_height = "Smooth and high" 
 
 [options.letters]
 show = { braille = "Braille", both = "Braille and letters", letters = "Letters" }
+legend_first = { letters = "The letters", braille = "The Braille" }
 
 [options.class]
 role = { terrain = "Area", object = "Object", ignore = "Ignored" }

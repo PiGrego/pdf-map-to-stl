@@ -38,6 +38,7 @@ def detailed():
 
 
 @pytest.mark.slow
+@pytest.mark.filterwarnings("error::RuntimeWarning")  # it would be a line of English in the program's window
 def test_the_simple_plate_has_eight_things_and_three_textures(tmp_path):  # stairs since 3 December 2026
     r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False, settings=("simple",)))
     shown = {lyr["class"] for lyr in r["layers"] if lyr["role"] in ("terrain", "object")}

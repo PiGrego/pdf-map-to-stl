@@ -30,8 +30,8 @@ from shapely.geometry import LineString, Point
 
 from . import i18n
 from .braille import BrailleSpec
+from .letters import LEGEND_FIRST, LetterSpec
 from .letters import SHOW as LETTERS_SHOW
-from .letters import LetterSpec
 from .scene import PT_TO_MM, Primitive
 
 DOT_TOLERANCE = 0.15
@@ -301,6 +301,7 @@ class TactileClass:
     choices: tuple = ()  # the textures recommended for it: first in the menu of the Adjust page, which has all of them
     edge_mm: float = 0.0  # ground: its top edge rounded with this radius, under its pattern too (thickets: soft); 0 = [print] edge_layers
     legend_as: str = ""  # in the tactile legend this class is that other class's entry (the forest: its trees); "" = its own
+    texture_gap_mm: float = 0.0  # ground: free space between its edge (or a wall on it) and its pattern; 0 = the pattern reaches the edge
 
     @property
     def legend_label(self) -> str:
@@ -946,7 +947,7 @@ RETIRED = {
         "overview_near", "overview_cover", "overview_max_places", "overview_spread", "overview_only")},
     # Choices a later decision replaced (17 December 2026: "togli qualsiasi cosa obsoleta")
     "braille.dot_shape": "nothing: Braille dots are domes", "letters.style": "nothing: the letters have no serifs",
-    "letters.legend_layout": "nothing: in the legend the letters are under the Braille",
+    "letters.legend_layout": "letters.legend_first: in the legend the two writings are one above the other",
     "position.pin_shape": "nothing: the point is a cone",
     "position.coordinates": "nothing: the coordinates are in the QR code and in description.txt, not on the plate",
     "position.qr_place": "nothing: the QR code goes where it takes least of the plate",
@@ -1330,6 +1331,8 @@ def _letters(d: dict) -> LetterSpec:
     spec = _section(LetterSpec, d, "letters")
     if spec.show not in LETTERS_SHOW:
         raise ValueError(f"letters.show must be one of {LETTERS_SHOW}, not {spec.show!r}")
+    if spec.legend_first not in LEGEND_FIRST:
+        raise ValueError(f"letters.legend_first must be one of {LEGEND_FIRST}, not {spec.legend_first!r}")
     if not 0 < spec.stroke_mm <= spec.height_mm / 4 or spec.relief_mm <= 0:
         raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
     if spec.gap_mm < 0:
@@ -1389,7 +1392,7 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
               "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm", "feel", "pitch_mm", "notches",
-              "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices", "legend_as", "edge_mm"}
+              "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices", "legend_as", "edge_mm", "texture_gap_mm"}
 PROFILES = ("flat", "dome")
 FEELS = ("", "steps", "basin", "beads")
 
@@ -1428,8 +1431,9 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
     border = float(c.get("border_mm", 0.0))
     if border < 0:
         raise ValueError(f"class {name}: border_mm must be 0 (no border) or more, not {border:g}")
-    if float(c.get("edge_mm", 0.0)) < 0:
-        raise ValueError(f"class {name}: edge_mm is 0 or more, not {float(c['edge_mm']):g}")
+    for key in ("edge_mm", "texture_gap_mm"):
+        if float(c.get(key, 0.0)) < 0:
+            raise ValueError(f"class {name}: {key} is 0 or more, not {float(c[key]):g}")
     if feel == "beads" and not 0 < float(c.get("pitch_mm", 0.0)) <= float(c.get("size_mm", 0.0)):
         raise ValueError(f"class {name}: feel = \"beads\" needs size_mm (each dome) and pitch_mm above 0 and at most size_mm, "
                          "so that the domes touch")
@@ -1469,6 +1473,7 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         choices,
         float(c.get("edge_mm", 0.0)),
         str(c.get("legend_as", "")),
+        float(c.get("texture_gap_mm", 0.0)),
     )
 
 
@@ -1501,6 +1506,8 @@ def settings_dict(cfg: Config) -> dict:
             d["border_mm"] = tc.border_mm
         if tc.edge_mm:
             d["edge_mm"] = tc.edge_mm
+        if tc.role == "terrain":  # 0 too: a file is read over config/default.toml, where it may be more
+            d["texture_gap_mm"] = tc.texture_gap_mm
         if tc.role == "terrain" or tc.texture:
             d["texture"] = (tc.texture.name or _texture_dict(tc.texture)) if tc.texture else "none"
         if tc.role == "object":

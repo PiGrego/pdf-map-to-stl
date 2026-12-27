@@ -232,8 +232,9 @@ stroke_mm = ["Spessore dei tratti", "Quanto sono larghe le linee di ogni lettera
 relief_mm = ["Rilievo delle lettere", "Quanto sporgono. Da 0,8 a 1,5 mm."]
 gap_mm = ["Spazio tra le lettere", "Più largo: si distinguono meglio, ma la scritta è più lunga. A 3 mm erano «troppo attaccate». Anche lo spazio tra le parole segue questa misura."]
 scale = ["Scala anche in lettere", "Sì: con Braille e lettere, anche la scala (1:1000) e la distanza della barra (40 M) sono scritte in lettere."]
-legend_max_width_mm = ["Larghezza massima della legenda", "Con le lettere a destra del Braille: se la legenda diventa più larga di così, le lettere vanno sotto."]
+legend_max_width_mm = ["Larghezza massima della legenda", "Il titolo in lettere va a capo a questa larghezza."]
 legend_height_mm = ["Altezza delle lettere in legenda", "Più piccole che sulla tavoletta, così la legenda sta nel piatto. Da 6 a 10 mm."]
+legend_first = ["In legenda, sopra", "Con Braille e testo in nero: quale dei due sta sopra, per il titolo e per ogni nome; l'altro va sotto. Sulla tavoletta non cambia niente."]
 edge_layers = ["Bordo delle lettere addolcito", "Il bordo in cima a ogni lettera è arrotondato di tanti strati. 0 = vivo."]
 
 [class]
@@ -251,6 +252,7 @@ colour = ["Colore", "Nelle immagini, e come consiglio per il filamento: rosso; v
 profile = ["Cima", "Solo oggetti. Piatta: lati dritti e cima piatta, come un cilindro. A cupola: tonda in cima, come gli alberi."]
 same_as = ["Uguale a un altro strato", "Si mostra come quell'altro strato: stessa altezza, stessa texture, una voce sola nella legenda. Vuoto = uno strato suo."]
 group = ["Gruppo nella pagina «Regola»", "Sotto quale titolo appare. Vuoto = lo decide il programma."]
+texture_gap_mm = ["Spazio intorno alla texture", "Solo aree: tra il motivo e il bordo dell'area, o un muro che ci sta sopra, resta libero così. Dove l'area è troppo stretta lo spazio si dimezza, poi sparisce: il motivo resta. 0 = il motivo arriva fino al bordo."]
 border_mm = ["Bordo in rilievo", "Solo aree: una riga in rilievo dentro il contorno, larga così. 0 = nessun bordo, si passa direttamente sulla texture."]
 edge_mm = ["Spigolo arrotondato", "Solo aree: il bordo in alto è arrotondato con questo raggio, per le cose morbide come i cespugli. 0 = come tutti gli altri."]
 feel = ["Costruzione speciale", "Solo oggetti. Gradini: righe basse affiancate (le scale). Vaschetta: un anello con il centro incavato (le fontane). Fila di cupolette: una linea «granulosa» (le siepi). Vuoto = normale."]
@@ -310,6 +312,7 @@ narrow_texture = { smaller = "Motivo più piccolo", full_height = "Liscio e alto
 
 [options.letters]
 show = { braille = "Braille", both = "Braille e lettere", letters = "Lettere" }
+legend_first = { letters = "Il testo in nero", braille = "Il Braille" }
 
 [options.class]
 role = { terrain = "Area", object = "Oggetto", ignore = "Ignorato" }

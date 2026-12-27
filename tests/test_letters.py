@@ -148,7 +148,7 @@ def test_the_legend_in_braille_and_letters():
     assert t.letters == ["LEGENDA", *(s.upper() for s in SIMPLE)]
     assert t.width_mm <= 170
     lyr = raised(t)
-    assert min(p.bounds[0] for p in polygons(lyr.geom)) < max(x for x, _ in t.braille_dots)  # each name's letters under its
+    assert min(p.bounds[0] for p in polygons(lyr.geom)) < max(x for x, _ in t.braille_dots)  # each name's letters over its
     # Braille, beside a sample as tall as both (blind readers, 6 December 2026); at its right until 17 December 2026
     with pytest.raises(ValueError, match="no such setting"):
         load_config(overrides=("letters.legend_layout=beside",))

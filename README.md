@@ -32,7 +32,7 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | open land | raised 0.6 mm, small close domes (1.2 mm at the foot, 0.8 on top, every 2), no border | 401, 402, 403, 412, 415 |
 | forest | the open-land domes, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); in the legend it is the tree | 405, 406, 408 |
 | impassable vegetation ("cespugli") | soft: a base 0.6 mm high with a round edge, humps 0.6 high on it (2.2 mm wide, every 2.8, up to 3.6 on wide areas), joined by thin saddles half as high: no way through | 410 |
-| forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross | 520 out of bounds |
+| forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross; 1 mm free between them and the edge | 520 out of bounds |
 | building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
 | wall | smooth ridge 1.2 mm high | walls, fences |
@@ -45,7 +45,8 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | where I am | cone with a round tip, 6 mm across, 3.6 mm high | the point you choose |
 
 Heights are multiples of 0.6 mm: streets are 0, what can be walked on is low (0.6), what cannot is
-high (1.2), water is a hollow. Patterns run up to the edge of their area. The plate is made for the
+high (1.2), water is a hollow. Patterns run up to the edge of their area; only the ridges of the forbidden areas
+stop 1 mm before it, so that a finger feels where they end. The plate is made for the
 nozzle and the layer height in `[print]` (0.4 and 0.12 mm by default; "Nozzle" and "Layer" in "Adjust"):
 nothing raised and no gap is narrower than two nozzles (0.8 mm), no ridge narrower than one printed
 line (0.45 mm), no groove narrower than one nozzle, every height is a whole number of
@@ -74,8 +75,8 @@ Every model also has:
 - A **raised line where the map ends**, between the map and the margins with the title and the
   QR code, so that a margin is not taken for a street (`features.map_edge`).
 - **A tactile legend** (`legend.stl`) with one sample of every symbol on the plate, and
-  nothing else, each with its name in Braille (and in letters under it, beside a sample as tall as
-  both). Flat symbols get a raised frame so they can be found; a low line parts two columns.
+  nothing else, each with its name in raised letters and in Braille under them, beside a sample as
+  tall as both. Flat symbols get a raised frame so they can be found; a low line parts two columns.
 - A **cone** and its **QR code**, which opens the place in a map app: at the middle of the plate, or at the point you
   choose on the map; one on a plate. The code needs the coordinates of the middle of the map, from its file name or
   from you; without them the cone is there alone. The code is left of

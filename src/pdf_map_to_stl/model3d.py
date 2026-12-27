@@ -711,18 +711,23 @@ def build_layers(
             continue
         if pattern.kind in GROOVES:  # cut into the top of the area (buildings), clear of walls and symbols on it
             clear = unary_union([keep_clear, objects_area.buffer(cfg.printer.min_raised_mm)])
-            groove, use = place_groove(layer.geom, pattern, cfg, origin, clear)
+            groove, use = place_groove(layer.geom, pattern, cfg, origin, clear, cfg.classes[layer.cls].texture_gap_mm)
             textures[layer.cls] = use
             if not groove.is_empty:
                 layers.append(Layer(f"{layer.cls} texture", "groove", layer.height_mm, groove,
                                     z0_mm=round(layer.height_mm - pattern.height_mm, 6), on=layer.cls))
             continue
         levels, raised = texture_levels(layer.height_mm, pattern, cfg), layer.height_mm > 0
-        border_mm = cfg.classes[layer.cls].border_mm
+        border_mm, gap_mm = cfg.classes[layer.cls].border_mm, cfg.classes[layer.cls].texture_gap_mm
         clear = unary_union([keep_clear, *lined[layer.cls]]) if lined.get(layer.cls) else keep_clear
+        edge = None if cfg.generalize.border_at_map_edge else affinity.translate(frame, -x0, -y0 + bottom)
+        free = None
+        if gap_mm > 0:
+            walls = [o.geom for o in layers if o.role == "object" and not cfg.shape(o.cls) and o.height_mm > levels[1]]
+            free = FreeSpace(max(gap_mm, cfg.generalize.border_gap_mm if border_mm > 0 else 0.0), pattern.pitch_mm, border_mm, edge,
+                             unary_union([*walls, *lined.get(layer.cls, ())]))
         rim, together = None, None
         if border_mm > 0:
-            edge = None if cfg.generalize.border_at_map_edge else affinity.translate(frame, -x0, -y0 + bottom)
             # Ground that blends (meadow and wood): one frame round all of it, none where they meet.
             group = [o.geom for o in layers if o.role == "terrain" and layer.cls in cfg.generalize.blend_classes
                      and o.cls in cfg.generalize.blend_classes]
@@ -736,7 +741,7 @@ def build_layers(
             else:
                 rim = texture_border(layer.geom, border_mm, edge)
         tex, smooth, use = place_texture(layer.geom, pattern, cfg, origin, border_mm, clear,
-                                         rim if together is not None else None, together)
+                                         rim if together is not None else None, together, free)
         if (together is not None and pattern.kind in POINT_PATTERNS and not tex.is_empty
                 and not cfg.generalize.texture_to_edge):  # meadow and forest: no gap
             tex = unary_union([tex, seam_dots(layer.geom, together, pattern, cfg, origin, clear, rim, tex)])
@@ -1516,12 +1521,12 @@ def maze_geometry(area: BaseGeometry, tex: Texture, origin: tuple[float, float] 
 
 
 def place_groove(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tuple[float, float],
-                 keep_clear: BaseGeometry | None = None) -> tuple[BaseGeometry, TextureUse]:
+                 keep_clear: BaseGeometry | None = None, gap_mm: float = 0.0) -> tuple[BaseGeometry, TextureUse]:
     """The groove of a ``maze`` texture on one class (buildings): cut into its top, clear of
-    ``keep_clear``, at least the smallest raised part ([print]) from its edge. The pieces with no
-    room for it stay smooth."""
+    ``keep_clear``, at least the smallest raised part ([print]), or ``gap_mm`` (``class.NAME.texture_gap_mm``),
+    from its edge. The pieces with no room for it stay smooth."""
     room = area if keep_clear is None or keep_clear.is_empty else area.difference(keep_clear)
-    groove = maze_geometry(room, pattern, origin, cfg.printer.min_raised_mm)
+    groove = maze_geometry(room, pattern, origin, max(cfg.printer.min_raised_mm, gap_mm))
     pieces = list(polygons(area))
     has = [not groove.is_empty and p.intersects(groove) for p in pieces]
     smooth = [p for p, h in zip(pieces, has) if not h]
@@ -1598,11 +1603,78 @@ def texture_border(area: BaseGeometry, width_mm: float, edge: BaseGeometry | Non
     cuts the area there is no border, which would feel like a frame around the map."""
     if width_mm <= 0:
         return Polygon()
-    whole = area
-    if edge is not None:  # as if the area went on outside the map
-        beyond = edge.buffer(3 * width_mm, join_style="mitre").difference(edge)
-        whole = unary_union([whole, area.buffer(2 * width_mm, join_style="mitre", cap_style="flat").intersection(beyond).buffer(1e-6)])
-    return area.difference(whole.buffer(-width_mm, join_style="mitre", mitre_limit=1.5))  # no spikes at sharp notches
+    return area.difference(_inside(_past_the_map(area, width_mm, edge), width_mm))
+
+
+def _past_the_map(area: BaseGeometry, reach_mm: float, edge: BaseGeometry | None) -> BaseGeometry:
+    """``area`` as if it went on outside the map (``edge``), for what is measured up to ``reach_mm`` from its edge."""
+    if edge is None:
+        return area
+    beyond = edge.buffer(3 * reach_mm, join_style="mitre").difference(edge)
+    return unary_union([area, area.buffer(2 * reach_mm, 4).intersection(beyond).buffer(1e-6)])
+
+
+def _inside(area: BaseGeometry, by_mm: float) -> BaseGeometry:
+    return area.buffer(-by_mm, join_style="mitre", mitre_limit=1.5)  # no spikes at sharp notches
+
+
+def _opened(area: BaseGeometry, r: float) -> BaseGeometry:
+    """What of ``area`` a disc of radius ``r`` covers without leaving it: no tails or strips narrower than it."""
+    return area.buffer(-r, 8).buffer(r, 8)
+
+
+NET_CELLS = 3  # cells of a pattern that a finger takes for a surface: with less, one cross or two, it is a sign of its own
+
+
+@dataclass(frozen=True)
+class FreeSpace:
+    """The space a pattern leaves along the edge of its area (``class.NAME.texture_gap_mm``), after the raised border
+    if there is one, and along the ``walls`` on the area, which a finger takes for its edge ("un minimo di padding tra
+    le strisce e il bordo", blind readers, 6 December 2026). None where the map (``edge``) cuts the area."""
+
+    mm: float
+    close_mm: float  # the pattern's distance on narrow pieces (texture.NAME.pitch_mm)
+    border_mm: float = 0.0
+    edge: BaseGeometry | None = None
+    walls: BaseGeometry | None = None
+
+    def rooms(self, piece: BaseGeometry, pitch_mm: float) -> list[tuple[BaseGeometry, float]]:
+        """Where the pattern can be in ``piece``, each part with its distance: ``pitch_mm``, and ``close_mm`` in the
+        strips and tails too narrow for that and the space on both sides. The pattern comes first: where not even that
+        fits, or with less than ``NET_CELLS`` of it (a cross on its own is the sign of an object), the space is half as
+        wide; smaller still, there is none."""
+        b, r = self.border_mm, self.close_mm / 2
+        ground = piece if self.walls is None else piece.difference(self.walls)
+        whole = _past_the_map(ground, b + self.mm, self.edge)
+
+        def fits(space: float, pitch: float) -> BaseGeometry:  # with the space round it
+            g = _opened(_inside(whole, b + space).intersection(piece), pitch / 2)
+            return (g if space == 0 else _drop_small(g, NET_CELLS * pitch**2)).buffer(b + space, 8)
+
+        wide, strips = fits(self.mm, pitch_mm), []
+        for space in (self.mm, self.mm / 2, 0.0):
+            here = fits(space, self.close_mm)
+            narrow = _opened(here.difference(wide), 0.9 * r)  # not the tips of the corners
+            strips.append(narrow.intersection(_inside(whole, b + space)))
+            wide = here
+        close = unary_union(strips).intersection(piece)
+        return [(_inside(whole, b + self.mm).intersection(piece).difference(close), pitch_mm), (close, self.close_mm)]
+
+    def bare(self, piece: BaseGeometry, tex: BaseGeometry, pitch_mm: float) -> BaseGeometry:
+        """What of ``piece`` its pattern ``tex`` leaves bare: the tails narrower than the pattern at its closest, up to
+        the space from it, and what is farther than the space and a step (``pitch_mm``). Not a corner: nothing smaller
+        than a cell."""
+        ground, far = piece if self.walls is None else piece.difference(self.walls), self.mm + pitch_mm
+        # The net without its cells: they are nearer than ``far`` to a ridge, and there are thousands of them.
+        net = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > math.pi * far**2])
+                           for p in polygons(tex.intersection(piece))])
+        tails = ground.difference(unary_union([_opened(ground, self.close_mm / 2), net.buffer(self.mm, 4)]))
+        return unary_union([_drop_small(g, self.close_mm**2) for g in (tails, ground.difference(net.buffer(far, 4)))])
+
+
+def no_stubs(tex: BaseGeometry, pattern: Texture) -> BaseGeometry:
+    """Ridges in a free space, without the bits shorter than two steps of the pattern: alone there, each is a sign."""
+    return tex if pattern.kind in POINT_PATTERNS else _drop_small(tex, 2 * pattern.size_mm * pattern.pitch_mm)
 
 
 def _element_array(tex: Texture, pts: np.ndarray) -> np.ndarray:
@@ -1845,34 +1917,40 @@ def _where(pieces: list) -> list[list[float]]:
 
 def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tuple[float, float] = (0.0, 0.0),
                   border_mm: float = 0.0, keep_clear: BaseGeometry | None = None,
-                  rim: BaseGeometry | None = None, blend_with: BaseGeometry | None = None) -> tuple[BaseGeometry, BaseGeometry, TextureUse]:
+                  rim: BaseGeometry | None = None, blend_with: BaseGeometry | None = None,
+                  free: FreeSpace | None = None) -> tuple[BaseGeometry, BaseGeometry, TextureUse]:
     """The texture of one class, piece by piece: the pattern on the map's grid; on pieces
     it misses, a fitted pattern (``generalize.narrow_texture = "smaller"``). Returns the
     pattern, the pieces left smooth, and what was done (``TextureUse``). Inside a raised
     border the pattern keeps ``generalize.border_gap_mm`` clear of it: of ``rim``, the border
     itself, where it is not all round the area (meadow and wood, one frame round both).
     No pattern on ``keep_clear``. ``blend_with``: the ground this class blends with (itself
-    included), across which the pattern runs on (``generalize.texture_to_edge``)."""
+    included), across which the pattern runs on (``generalize.texture_to_edge``). ``free``: the
+    space left along the edge."""
     inset = border_mm + cfg.generalize.border_gap_mm if border_mm > 0 else 0.0
     off_rim = None if rim is None else rim.buffer(cfg.generalize.border_gap_mm, join_style="mitre")
 
-    def room(g: BaseGeometry) -> BaseGeometry:
-        g = g.difference(off_rim) if off_rim is not None else g.buffer(-inset) if inset else g
+    def room(g: BaseGeometry, off_edge: bool = False) -> BaseGeometry:  # off_edge: the border is out of it already
+        g = g.difference(off_rim) if off_rim is not None else g.buffer(-inset) if inset and not off_edge else g
         return g if keep_clear is None or keep_clear.is_empty else g.difference(keep_clear)
 
     pieces = list(polygons(area))
     use = TextureUse(pattern, pieces=len(pieces), border_mm=border_mm)
     gen = cfg.generalize
-    clip = room(blend_with) if blend_with is not None and gen.texture_to_edge else None
+    clip = room(blend_with) if blend_with is not None and gen.texture_to_edge and free is None else None
     # Each piece with the distance for its width (texture.NAME.pitch_wide_mm); ground that blends has one grid.
     own = [pattern.on(_width(p)) if clip is None and pattern.pitch_wide_mm > pattern.pitch_mm else pattern for p in pieces]
+    parts = [[(p, mine.pitch_mm)] if free is None else free.rooms(p, mine.pitch_mm) for p, mine in zip(pieces, own)]
+    inside = [p if free is None else unary_union([g for g, _ in mine]) for p, mine in zip(pieces, parts)]
     groups: dict[float, list] = defaultdict(list)
-    for p, mine in zip(pieces, own):
-        groups[mine.pitch_mm].append(p)
-    tex = unary_union([own_grid(room(p), mine, cfg) for p, mine in zip(pieces, own)]) if pattern.saddle_mm > 0 else unary_union([
-        texture_geometry(room(unary_union(ps) if len(groups) > 1 else area), replace(pattern, pitch_mm=pitch), origin,
+    for g, pitch in (part for mine in parts for part in mine):
+        groups[pitch].append(g)
+    tex = unary_union([own_grid(room(g, free is not None), mine, cfg) for g, mine in zip(inside, own)]) if pattern.saddle_mm > 0 else unary_union([
+        texture_geometry(room(area) if free is None and len(groups) == 1 else room(unary_union(gs), free is not None), replace(pattern, pitch_mm=pitch), origin,
                          gen.texture_margin_mm, to_edge=gen.texture_to_edge, clip=clip, min_mm=cfg.printer.least(pattern.kind),
-                         min_share=gen.cut_dot_share) for pitch, ps in groups.items()])
+                         min_share=gen.cut_dot_share if free is None else 1.0) for pitch, gs in groups.items()])  # whole dots, off the edge
+    if free is not None:
+        tex = no_stubs(tex, pattern)
     if tex.is_empty or not pieces:
         has = np.zeros(len(pieces), dtype=bool)
     else:
@@ -1892,13 +1970,13 @@ def place_texture(area: BaseGeometry, pattern: Texture, cfg: Config, origin: tup
         # Where a disc as wide as the pitch does not fit (a tail, a strip, a corner) no ridge
         # or dot lands: smooth, at the height the smooth pieces get, not a hole at the floor.
         for piece, mine in ((p, m) for p, m, h in zip(pieces, own, has) if h):
-            r, inner = mine.pitch_mm / 2, room(piece)
-            part = inner.difference(inner.buffer(-r, 8).buffer(r, 8))
+            inner = room(piece)
+            part = inner.difference(_opened(inner, mine.pitch_mm / 2)) if free is None else free.bare(inner, tex, mine.pitch_mm)
             if part.area > 1e-3:
                 narrow.append(part)
     extra, smooth = [], []
-    for piece in (p for p, h in zip(pieces, has) if not h):
-        g, s = (fit_texture(room(piece), pattern, cfg, origin) if cfg.generalize.narrow_texture == "smaller"
+    for piece, mine in ((p, g) for p, g, h in zip(pieces, inside, has) if not h):
+        g, s = (fit_texture(room(mine, free is not None), pattern, cfg, origin) if cfg.generalize.narrow_texture == "smaller"
                 else (Polygon(), 1.0))
         if g.is_empty:
             smooth.append(piece)

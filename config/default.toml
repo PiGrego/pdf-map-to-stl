@@ -276,7 +276,8 @@ border_height = 0.5       # a raised border stands this share of its texture's h
 texture_margin_mm = 0.0   # a pattern keeps this clear of the edge of its area (0.15 until 5 December 2026)
 texture_to_edge = true    # the pattern goes on up to the edge of its area, cut by it, with or without a raised border ("le
                           # texture devono arrivare fino al bordo di default", 5 December 2026); bits narrower than two
-                          # nozzles ([print]) are left out. false = only whole dots and ridges, inside the area
+                          # nozzles ([print]) are left out. false = only whole dots and ridges, inside the area. The forbidden
+                          # areas leave a free space there (class.forbidden.texture_gap_mm)
 cut_dot_share = 0.0       # a dot the edge cuts to less than this share of itself is left out (0.4: no thin cut bits);
                           # 0 = every printable bit. The crescents round the forest's domes were smooth slivers instead
                           # (now left low), 6 December 2026
@@ -376,10 +377,13 @@ gap_mm = 3.5              # between two letters ("si sono troppo attaccate", bli
 scale = true              # "both": the scale in letters too ("la scala scrivila anche in nero", 14 December 2026): the 1:1000 in
                           # Braille and then in letters, on a line of its own between the name and the scale bar, and the
                           # distance of the bar, after its Braille where it fits. false: the scale only in Braille, after the name
-legend_max_width_mm = 170 # the legend's title in letters wraps at this width. "both": in the legend, the name in Braille,
-                          # the same in letters under it, beside a sample as tall as both ("il simbolo è attaccato al
+legend_max_width_mm = 170 # the legend's title in letters wraps at this width. "both": in the legend, each name in letters and
+                          # in Braille, one above the other, beside a sample as tall as both ("il simbolo è attaccato al
                           # braille, ma distante dalla scritta in nero ... allargare il simbolo ... di altezza", blind
                           # readers, 6 December 2026)
+legend_first = "letters"  # "both": the writing above in the legend, "letters" or "braille", the other under it ("diciamo la prima
+                          # riga in nero, la seconda braille", blind readers, 6 December 2026; Braille above until 0.8.6). The
+                          # American signs have the Braille under the letters too (docs/FONTI.md)
 legend_height_mm = 7.0    # the capitals of the legend, smaller than on the plate ("ridurre un po' l'altezza del font nero"):
                           # strokes and line spacing in proportion. At 10 mm a legend in letters is wider than a 180 mm bed
 edge_layers = 1.0         # the top edge of each letter rounded by this many layers ("smussare leggermente i bordi del font
@@ -508,6 +512,9 @@ role = "terrain"                    # as the buildings, pattern included ("per l
 colour = [180, 179, 22]             # texture) stessa altezza dei palazzi", 5 December 2026)
 height_mm = 1.2
 texture = "crosshatch"
+texture_gap_mm = 1.0                # free between the ridges and the edge of the area, or a wall on it ("un minimo di padding tra le
+                                    # strisce e il bordo", blind readers, 6 December 2026): about the narrowest groove a finger feels
+                                    # (docs/FONTI.md). Half of it, then none, where the area is too narrow for it and the ridges
 label = { it = "vietato", en = "forbidden" }
 choices = ["crosshatch", "hatching"]
 [class.forbidden_plants]            # ISOM 410 impassable vegetation: what grows and cannot be crossed: soft humps joined by saddles (14

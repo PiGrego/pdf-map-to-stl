@@ -23,6 +23,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 SHOW = ("braille", "both", "letters")
+LEGEND_FIRST = ("letters", "braille")
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class LetterSpec:
     scale: bool = True  # "both": the scale too, after the name ("1:1000") and beside the scale bar ("40 M")
     legend_max_width_mm: float = 170.0  # the legend's title in letters wraps at this width
     legend_height_mm: float = 7.0  # the capitals of the legend: smaller than on the plate, so name and sample stay close
+    legend_first: str = "letters"  # "both": the writing above in the legend, "letters" or "braille"; the other under it
     edge_layers: float = 1.0  # the top edge of each letter rounded by this many printed layers; 0 = sharp
 
     @property

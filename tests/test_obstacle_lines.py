@@ -35,8 +35,9 @@ def test_a_tail_too_narrow_for_the_pattern_is_smooth_not_a_hole():
 
 
 @pytest.mark.slow
-def test_on_the_plate_every_bit_of_obstacle_is_near_a_ridge_or_raised():
-    cfg = load_config(settings=("simple",))
+@pytest.mark.parametrize("space", [0.0, 1.0])  # along the edge: 1 mm since 0.9.0 (tests/test_free_space.py)
+def test_on_the_plate_every_bit_of_obstacle_is_near_a_ridge_or_raised(space):
+    cfg = load_config(settings=("simple",), overrides=(f"class.forbidden.texture_gap_mm={space}",))
     scene = load_scene(NAVILE, 0, WINDOW, cfg.smoothing.curve_step_mm)
     cfg.map_scale, cfg.width_mm = 5000.0, 170.0
     t = build_layers(build_map(scene, cfg), cfg, None, "navile", (HERE,))
@@ -45,5 +46,5 @@ def test_on_the_plate_every_bit_of_obstacle_is_near_a_ridge_or_raised():
     assert top.height_mm == pytest.approx(1.2)
     clear = unary_union([lyr.geom.buffer(cfg.generalize.object_clear_mm) for lyr in t.layers if lyr.role == "object"]
                         + [lyr.geom.buffer(cfg.position.clear_mm) for lyr in t.layers if lyr.role == "pin"])
-    far = area.difference(top.geom.buffer(1.0)).difference(clear)  # a fingertip finds a ridge within 1 mm
+    far = area.difference(top.geom.buffer(1.0 + space)).difference(clear)  # a fingertip finds a ridge within 1 mm
     assert far.area / area.area < 0.01
