@@ -54,7 +54,8 @@ min_mm = ["Tavoletta più piccola", "Quando la misura è automatica, il lato lun
 max_mm = ["Tavoletta più grande", "Quando la misura è automatica, il lato lungo della tavoletta non è mai più lungo di così."]
 detail_share = ["Quanti dettagli devono sentirsi", "Con la misura automatica: la parte dei passaggi e dei rilievi che deve essere abbastanza larga per il dito. 0,9 = 90 su 100. Più alto: tavoletta più grande. Più basso: più piccola, ma qualche passaggio si perde."]
 ignore_below_mm = ["Difetti di disegno da ignorare", "Dettagli più stretti di così sulla pagina del PDF sono errori di disegno, e non contano per scegliere la misura."]
-bed_mm = ["Piatto della stampante", "Larghezza e profondità del piatto. Un numero = piatto quadrato (256 per Bambu X1 e P1, 180 per A1 mini); due numeri separati da un punto e virgola = larghezza; profondità. Una tavoletta più grande esce in pezzi che ci stanno."]
+bed_mm = ["Piatto di stampa", "Larghezza e profondità del piatto della stampante, in mm. Un numero = piatto quadrato (256 per la Bambu A1, 180 per la A1 mini); due numeri separati da un punto e virgola = larghezza; profondità. Una tavoletta più grande esce in pezzi che ci stanno."]
+min_map_share = ["Mappa minima sulla tavoletta", "Su una tavoletta piccola un nome lungo ruba posto alla mappa. Se alla mappa resterebbe meno di questa parte dell'altezza, il programma non costruisce e dice che cosa cambiare. 0,25 = un quarto."]
 
 [pieces]
 enabled = ["Dividi se non sta nel piatto", "Sì: una tavoletta più grande del piatto della stampante esce in pezzi che ci stanno, da unire dopo. No: un file solo, anche se è troppo grande (da tagliare tu nello slicer)."]
@@ -100,6 +101,7 @@ open_folder = ["Apri la cartella dopo il salvataggio", "Sì: quando salvi i file
 announce_every_s = ["Leggi a voce le fasi della costruzione", "Ogni quanti secondi, al massimo, lo screen reader dice a che punto è la costruzione («Passo 5 di 9…»). 0 = mai: solo «Costruisco…» e «Fatta.»."]
 centre_from_name = ["Coordinata dal nome del file", "Sì: una coordinata alla fine del nome del PDF («Navile 1-5000 44.53571, 11.34964.pdf») riempie da sola il centro della mappa."]
 settings_level = ["Regolazioni mostrate all'inizio", "Con quali regolazioni si apre questa finestra la prima volta: solo le principali, o tutte. Poi l'app ricorda quello che hai scelto."]
+explanations = ["Spiegazioni sotto ogni scelta", "Sì: sotto ogni scelta c'è già scritto che cosa fa. No: si legge passandoci sopra con il mouse o arrivandoci con il tasto Tab. Poi l'app ricorda se hai premuto «Mostra le spiegazioni», in cima a una pagina."]
 interface_language = ["Lingua dell'app", "La lingua delle pagine finché non ne scegli una in cima a una pagina. Vuoto = quella con cui parte l'app. Non cambia la lingua della tavoletta."]
 
 [description]

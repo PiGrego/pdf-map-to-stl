@@ -39,11 +39,11 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from shapely import affinity
-from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from . import braille, letters
+from . import braille, i18n, letters
 from .compose import MapModel
 from .config import CORNERS, GROOVES, Config, PrintRules, Texture
 from .generalize import generalize
@@ -164,8 +164,10 @@ class TactileModel:
 
 def _to_model(g: BaseGeometry, page_rect, scale: float) -> BaseGeometry:
     x0, _, _, y1 = page_rect
-    g = affinity.translate(g, -x0, -y1)
-    return affinity.scale(g, scale, -scale, origin=(0, 0))
+    g = affinity.scale(affinity.translate(g, -x0, -y1), scale, -scale, origin=(0, 0))
+    # Rounded to its last digit, a hair-thin tip can cross itself, and the next overlay would stop the build (a whole page of
+    # a club map, 26 December 2026): areal() repairs it.
+    return areal(g) if isinstance(g, (Polygon, MultiPolygon)) else g
 
 
 def _drop_small(g: BaseGeometry, min_area: float) -> BaseGeometry:
@@ -800,7 +802,7 @@ def build_layers(
         if not inside.buffer(1e-6).contains(Point(px, py)):
             if region is not None:
                 continue  # a test tile shows it only where it is inside
-            raise ValueError(f"the position point ({p.x_mm:g}, {p.y_mm:g} mm on the page) lies outside the window")
+            raise i18n.Problem("pipeline.point_outside")
         # The cone: the most prominent thing on the plate, with nothing else close to it.
         layers.append(Layer("position", "pin", pr.pin_height_mm, pin(px, py, pr.pin_mm), profile="cone", tip_mm=pr.pin_tip_mm))
         for layer in layers:  # also what is not a pattern: borders, and pieces left smooth

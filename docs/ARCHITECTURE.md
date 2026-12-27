@@ -79,7 +79,7 @@ gets its texts at each request, page 2 its texts from the server and the rest of
 language. Changing it tells every open page (a `BroadcastChannel`), and each reloads, keeping
 what it would lose in `sessionStorage`. The same
 templates are the pages of the terminal way, without the app's buttons. `build` reports
-each step to a `progress` callback, in the interface's language when the app asks for it.
+each step to a `progress` callback, by its number and name: `step_line` puts them in words.
 
 ## Modules
 
@@ -110,7 +110,7 @@ each step to a `progress` callback, in the interface's language when the app ask
 | `pick.py` + `pick_template.html` | interactive area picker: rectangle, polygon or fixed-size plate | `write_picker`, `picker_data`, `picker_html` |
 | `unknown.py` | the symbols to ask about in page 2 (unrecognised, guessed, told), each with a picture from the map | `unknown_symbols`, `class_options` |
 | `app.py` | the program in the browser: a local server for the two pages, builds with progress, update, test tile, export, what each map remembers | `run_app`, `make_server`, `build_options` |
-| `allsettings.py` + `allsettings_template.html` + `locales/settings/*.toml` | the window "All settings": the most used settings or all of them, a short title beside each and what it does on hover (one title and text per key and language), saved key by key | `page_data`, `apply_changes`, `merge_settings` |
+| `allsettings.py` + `allsettings_template.html` + `locales/settings/*.toml` | the window "All settings": the most used settings or all of them, a short title beside each and what it does on hover, or under it (one title and text per key and language), saved key by key | `page_data`, `apply_changes`, `merge_settings` |
 
 ## Key decisions
 
@@ -122,8 +122,8 @@ so there is nothing to calibrate.
 **Dot screens are areas.** OCAD exports patterns such as ISOM 402 as thousands of dots
 on a page-wide grid, trimmed by a clip path that is the area outline. `scene.py`
 detects a clip whose content is only same-colour, same-size dots and uses the clip
-outline as the area. The dot diameter and spacing identify the symbol (402 yellow dots,
-412 green, 415 black: the ISOM 2000 sizes times the map's enlargement).
+outline as the area. The dot diameter and spacing identify the symbol (open land with
+trees yellow dots, orchard green, cultivated land black: the ISOM 2000 sizes times the map's enlargement).
 
 **A window, not the whole page.** A map page also holds a title, control descriptions,
 logos and a north arrow printed on top of the map; converted, they would become terrain.
@@ -132,7 +132,21 @@ the area of interest (`Scene.window`). Everything outside it is dropped in `scen
 the model keeps a rectangular plate, with a raised line along a polygon's edge. A plate
 of fixed size (`--plate`, "Fixed size" in pick.html) is a rectangle computed in
 `pipeline.plate_window`: at the chosen scale it fills the plate, less the margins that
-`model3d.margins` gives for the title, north symbols and coordinates.
+`model3d.margins` gives for the title, north symbols and coordinates. In the app the page asks
+for them at every change (`/api/plate`, `pipeline.plate_ahead`): the rectangle it draws is the one
+that will be built, however long the name, and what would stop the build is said before it starts.
+
+**An error says what to do.** What the person at the page can put right is an `i18n.Problem`: a text
+of `locales/`, said in the plate's language on the command line and in the interface's in the app.
+`app.reason` gives the others (no memory, a full disk, a wrong setting, a shape the geometry
+library cannot work out) a message of their own. On each page of the app there is one line for all of
+them, in the bar at the bottom with "Build", always in view: it speaks when a field is left, never while
+one types; it begins with the name of the field, "Build" goes to that field, and nothing asks to be
+pressed twice. Neither the bar nor the bubble with an explanation covers the field one is in.
+
+**The last build asked is the one made.** In the app a build is a process of its own
+(`app.build_apart`), so it can end at any moment: "Stop", or "Build" pressed again after a change,
+which takes the place of the build going on. A page opened again (F5) follows the build that is going on.
 
 **Terrain vs objects.** Terrain classes (paved, open land, forest, buildings, water…)
 tile the map: every point has exactly one. They come from replaying the paint order.
@@ -169,7 +183,7 @@ touching, non-overlapping solids in one coordinate system: every area owns a top
 of the plate (so even flat areas are a part), objects only exist above the ground under
 them, textures sit on their area, recesses own their floor.
 
-**Readable by touch, by design.** Default heights sit on levels 0.5 mm apart, and
+**Readable by touch, by design.** Default heights sit on levels 0.6 mm apart, and
 classes that share a level get a raised texture, so no two touching areas feel the
 same. Walkable ground is low, barriers are high, water is recessed. A piece too narrow
 for its texture gets the pattern moved or made smaller, or else stands smooth at the full

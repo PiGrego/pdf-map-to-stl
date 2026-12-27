@@ -97,6 +97,21 @@ def text_in(code: str, key: str, **values) -> str:
     return text.format(**values) if values else text
 
 
+class Problem(ValueError):
+    """What stops a build, with what to do about it: ``str()`` in the current language (a build's is the plate's),
+    ``text(code)`` in another one (the app's pages say it in the interface's). ``values``: numbers that are not whole are
+    written as that language writes them."""
+
+    def __init__(self, key: str, **values):
+        self.key, self.values = key, values
+        super().__init__(self.text(language()))
+
+    def text(self, code: str) -> str:
+        mark = _text("number.decimal_mark", code)
+        said = {k: format(round(v, 1), "g").replace(".", mark) if isinstance(v, float) else v for k, v in self.values.items()}
+        return text_in(code, self.key, **said)
+
+
 def version_text(code: str | None = None) -> str:
     """"Versione del programma: 0.3.0, del 5 dicembre 2026.": which version made a plate, for
     whoever reports a problem (the foot of the app's first page, build_notes.txt), in the

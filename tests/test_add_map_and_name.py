@@ -90,7 +90,8 @@ def test_the_arrows_only_go_through_the_list(page):
     assert _map(p) == "maps/alfa.pdf" and p.input_value("#appMap") == "maps/gamma.pdf"  # chosen, not open yet
     p.keyboard.press("Enter")
     p.wait_for_function("() => APP.map === 'maps/gamma.pdf'")
-    assert p.evaluate("() => document.activeElement.name") == "preset"  # it goes on from there, not from the top
+    assert p.evaluate("() => [document.activeElement.id, document.activeElement.placeholder]") == ["plateName", "gamma"]  # it goes on
+    # from there, not from the top; and a screen reader reads the name of the map now open
 
 
 @pytest.mark.slow
@@ -100,9 +101,13 @@ def test_leaving_the_list_opens_the_map(page):
     p.keyboard.press("ArrowDown")
     p.keyboard.press("Tab")
     p.wait_for_function("() => APP.map === 'maps/beta.pdf'")
+    assert p.evaluate("() => document.activeElement.id") == "plateName"
+    p.keyboard.press("Tab")
     assert p.evaluate("() => document.activeElement.name") == "preset"
     p.keyboard.press("Tab")
     assert p.evaluate("() => document.activeElement.name") == "writing"  # Braille, or raised letters
+    p.keyboard.press("Tab")
+    assert p.evaluate("() => document.activeElement.id") == "lang"
     p.keyboard.press("Tab")
     assert p.evaluate("() => document.activeElement.id") == "mapCentre"
 
@@ -117,13 +122,11 @@ def test_with_the_mouse_one_choice_is_enough(page):
 @pytest.mark.slow
 def test_a_map_is_added_without_a_mouse(page, tmp_path):
     p = page
-    assert p.locator("#addMap").is_hidden()  # among the other options: it is not for every time
     asked = []
     p.on("filechooser", lambda c: asked.append(c))  # from the start: Playwright needs a moment before it sees one
     p.wait_for_timeout(200)
-    p.focus("#more > summary")
-    p.keyboard.press("Enter")
-    p.keyboard.press("Tab")
+    p.focus("#appMap")
+    p.keyboard.press("Tab")  # in view, after the list: "non sono cose rare" (7 December 2026)
     assert p.evaluate("() => document.activeElement.textContent") == "Aggiungi una mappa (PDF)"
     p.keyboard.press("Enter")  # Windows' own window opens
     for _ in range(100):
@@ -139,8 +142,7 @@ def test_a_map_is_added_without_a_mouse(page, tmp_path):
 @pytest.mark.slow
 def test_the_name_is_proposed_typed_and_remembered(page):
     p = page
-    p.click("#more > summary")
-    assert p.locator("#plateName").get_attribute("placeholder") == "alfa"
+    assert p.locator("#plateName").is_visible() and p.locator("#plateName").get_attribute("placeholder") == "alfa"
     assert p.evaluate("() => buildOptions().name") == ""
     p.get_by_label("Nome sulla tavoletta").fill("Parco")
     assert p.evaluate("() => buildOptions().name") == "Parco" and p.evaluate("() => pageState().plateName") == "Parco"

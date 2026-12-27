@@ -71,7 +71,7 @@ LEFT_OUT = ("recognition.known",)  # the symbols told by hand: "Symbols" in page
 AUTO = ("output.width_mm", "recognition.size_scale", "recognition.outline_width_mm")  # a number, or "auto"
 # Chosen on page 1 at every build (app.build_options), which would undo a change made here: the text of its field.
 PAGE_ONE = {"output.language": "language", "letters.show": "writing", "output.title": "d_title",
-            "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "d_point",
+            "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "point_heading",
             "features.window_edge": "d_edge", "relief.enabled": "slopes", "relief.step_mm": "slope_step",
             "size.bed_mm": "bed", "output.map_scale": "map_scale", "output.width_mm": "width"}
 # The app reads these when it starts, for every map: they are changed in config/default.toml.

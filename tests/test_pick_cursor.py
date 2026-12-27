@@ -51,7 +51,7 @@ def _reset(p) -> None:
 def test_after_a_click_on_the_map_the_cursor_is_in_the_coordinates_field(page):
     _reset(page)
     page.get_by_label("Dove scelgo io").check()
-    assert page.locator("#geoStatus").text_content() == "Clicca sulla mappa dove va il cono."
+    assert page.locator("#howto").text_content() == "Clicca sulla mappa dove va il cono."
     _click_map(page, 80, 200)
     assert page.evaluate(FOCUS) == "geoText"
     assert page.locator("#cmd").text_content().endswith("--geo 80.0,200.0")  # no coordinates typed: the build works them out
@@ -87,10 +87,12 @@ def test_a_cone_off_the_plate_is_said(page):
     page.evaluate("() => { rect = [60, 180, 100, 220]; update(); }")
     page.get_by_label("Dove scelgo io").check()
     _click_map(page, 80, 200)
-    assert page.locator("#geoStatus").text_content() == ""
+    assert page.locator("#buildStatus").text_content() == ""
     page.fill("#geoX", "150")
     page.keyboard.press("Tab")
-    assert page.locator("#geoStatus").text_content() == "Il cono è fuori dalla tavoletta."
+    assert page.locator("#buildStatus").text_content() == "Cono: è fuori dalla parte di mappa scelta. Spostalo dentro, o scegli «Al centro»."
+    page.get_by_label("Al centro").check()
+    assert page.locator("#buildStatus").text_content() == ""
 
 
 @pytest.mark.slow

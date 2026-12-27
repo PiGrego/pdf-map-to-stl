@@ -8,13 +8,21 @@ import numpy as np
 import pymupdf
 import pytest
 from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
-from shapely.geometry import box
+from shapely import affinity
+from shapely.geometry import LineString, Polygon, box
 
 from pdf_map_to_stl.compose import build_map
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import parse_coordinate
 from pdf_map_to_stl.i18n import version_text
-from pdf_map_to_stl.model3d import Layer, TactileModel, build_solid, open_edges, write_stl
+from pdf_map_to_stl.model3d import (
+    Layer,
+    TactileModel,
+    _to_model,
+    build_solid,
+    open_edges,
+    write_stl,
+)
 from pdf_map_to_stl.pipeline import BuildOptions, build
 from pdf_map_to_stl.scene import load_scene
 from pdf_map_to_stl.tactile_check import check_model
@@ -49,6 +57,22 @@ def test_a_wall_over_water_stands_on_its_floor():
     assert solid.genus() == 0  # no tunnel under the wall
     # at z 1.5, inside the 0.8 mm recess: the plate around the recess, and the wall's column
     assert solid.slice(1.5).area() == pytest.approx(40 * 40 + 15 * 2, rel=1e-3)
+
+
+def test_a_tip_that_crosses_itself_once_enlarged_does_not_stop_the_build():
+    """A whole page of a club map stopped with "TopologyException: found non-noded intersection" (26 December 2026): a hair-thin
+    tip, good on the page, crossed itself by the last digit once moved and enlarged."""
+    tip = Polygon([(687.0854441998631, 127.8211928582241), (687.6083933484325, 127.67048114102279),
+                   (687.4469478316172, 127.71700905131821), (687.2361559170644, 128.34414200679353)])
+    page, k = (12.3, 0.0, 595.0, 812.7), 1.720597486440037
+    plain = affinity.scale(affinity.translate(tip, -page[0], -page[3]), k, -k, origin=(0, 0))
+    assert tip.is_valid and not plain.is_valid
+    on_plate = _to_model(tip, page, k)
+    assert on_plate.is_valid and on_plate.area == pytest.approx(tip.area * k * k, rel=1e-6)
+    turned = affinity.rotate(box(0, 0, 3000, 3000), 10)
+    assert on_plate.intersection(turned).area == pytest.approx(on_plate.area, rel=1e-6)
+    line = _to_model(LineString([(20, 700), (30, 710)]), page, 2.0)
+    assert line.geom_type == "LineString" and line.length == pytest.approx(200 ** 0.5 * 2)
 
 
 def _sha(p) -> str:

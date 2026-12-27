@@ -23,7 +23,7 @@ def test_a_field_named_in_a_text_is_on_the_pages(code):
     texts = i18n.catalogue(code)
     fields = {re.sub(r" \(mm\)$", "", v) for v in texts.values()}
     named = {(k, re.sub(r" \(mm\)$", "", name)) for k, v in texts.items() if k.startswith(("pick.", "tuner.", "allsettings.", "app."))
-             for name in re.findall(r"[«“]([^«»“”{]+)[»”]", v)}
+             for name in re.findall(r"[«“]([^«»“”{]+)[»”]", v)} - {("app.closed", "Mappe tattili"), ("app.no_maps", "maps")}  # an icon, a folder
     assert len(named) > 8 and not {(k, name) for k, name in named if name not in fields}
     for key in ("pick.tip_rect", "pick.tip_poly", "pick.tip_fixed"):  # without a mouse too (another blind reader, 23 December)
         assert {"it": "Con la tastiera", "en": "With the keyboard"}[code] in texts[key], key

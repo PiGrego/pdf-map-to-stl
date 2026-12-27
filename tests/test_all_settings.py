@@ -55,6 +55,14 @@ def test_every_setting_says_what_it_does_in_both_languages(code):
     assert all(e["help"] and e["title"] for e in _every(page)) and set(page["text"]) == set(allsettings.page_data("en", "detailed", "")["text"])
 
 
+def test_what_page_1_chooses_is_said_by_the_name_of_its_field():
+    """ "Si sceglie nella pagina della mappa: «d_point»": a field that was no longer there."""
+    for code in i18n.languages():
+        assert not [n for n in allsettings.PAGE_ONE.values() if f"pick.{n}" not in i18n.catalogue(code)]
+    by_key = {e["key"]: e for e in _every(allsettings.page_data("it", "detailed", ""))}
+    assert "«Cono»" in by_key["position.auto"]["fixed"] and "«Piatto di stampa»" in by_key["size.bed_mm"]["fixed"]
+
+
 def test_each_setting_has_its_field():
     by_key = {e["key"]: e for e in _every(allsettings.page_data("it", "detailed", ""))}
     assert by_key["pieces.joint"]["choices"] == ["dovetail", "puzzle", "none"] and by_key["pieces.joint_gap_mm"]["kind"] == "number"
@@ -147,8 +155,8 @@ def _load(folder, text):
     ({"recognition.known": []}, [], "non si cambia qui"),  # "Symbols" in page 2
     ({"pieces.no_such_thing": 1}, [], "non si cambia qui"),
     ({}, ["output.language"], "non si cambia qui"),
-    ({"pieces.joint_gap_mm": 5.0}, [], "Questi valori non vanno"),  # a hole that large holds nothing
-    ({"smoothing.line_join": "zigzag"}, [], "Questi valori non vanno"),
+    ({"pieces.joint_gap_mm": 5.0}, [], "Questo valore non va bene"),  # a hole that large holds nothing
+    ({"smoothing.line_join": "zigzag"}, [], "Questo valore non va bene"),
 ])
 def test_what_does_not_go_is_said(changes, reset, says):
     with pytest.raises(ValueError, match=says):

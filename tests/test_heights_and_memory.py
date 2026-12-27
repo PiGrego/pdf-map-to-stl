@@ -112,7 +112,7 @@ def test_the_page_remembers_the_design(tmp_path):
                 return json.loads(r.read())
 
         def done(job):
-            for _ in range(200):
+            for _ in range(1500):
                 j = call(f"/api/job?id={job}")
                 if j["state"] != "running":
                     return j

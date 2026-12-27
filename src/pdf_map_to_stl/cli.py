@@ -22,7 +22,7 @@ from . import i18n
 from .config import load_config
 from .geo import name_parts, parse_geo
 from .pick import write_picker
-from .pipeline import BuildOptions, LegendOptions, build, build_legend_sample, suggest
+from .pipeline import BuildOptions, LegendOptions, build, build_legend_sample, step_line, suggest
 from .scene import check_pdf
 
 
@@ -197,7 +197,7 @@ def _run(a: argparse.Namespace) -> None:
 
     r = build(BuildOptions(a.pdf, out, a.config, a.heights, a.page, a.crop, a.width, a.region,
                            a.title, a.map_scale, a.scale, not a.no_validate, tuple(a.settings), _overrides(a),
-                           tuple(a.geo), a.plate), progress=lambda line: print(line, flush=True))
+                           tuple(a.geo), a.plate), progress=lambda *step: print(step_line(*step), flush=True))
     # Plain sentences, one per line: easy to follow with a screen reader.
     tr, num = i18n.t, i18n.num
     m, c = r["model"], r["tactile_check"]

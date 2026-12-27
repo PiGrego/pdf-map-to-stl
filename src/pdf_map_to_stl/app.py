@@ -21,15 +21,19 @@ it put in the address it opened. Settings are in ``[app]`` (docs/SETTINGS.md).
 from __future__ import annotations
 
 import hashlib
+import html
 import json
+import multiprocessing
 import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
+import tomllib
 import traceback
 import webbrowser
 from dataclasses import dataclass, field
@@ -41,14 +45,20 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import pymupdf
 
 from . import allsettings, i18n
-from .config import SETTINGS_LEVELS, AppRules, load_config, parse_override
+from .config import SETTINGS_LEVELS, AppRules, SettingError, load_config, parse_override
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
-from .pipeline import CROP_FILES, BuildOptions, build
+from .pipeline import CROP_FILES, BuildOptions, build, plate_ahead, step_line
 from .scene import check_pdf
 
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
+SPAWN = multiprocessing.get_context("spawn")
+NO_MEMORY = (8, 14, 1455)  # how Windows says that there is none left
+# Where to correct what would stop a build: the field of page 1 (its id in pick_template.html).
+FIELDS = {"pipeline.plate_long_name": "plateName", "pipeline.plate_no_room": "plateH", "pipeline.plate_past_page": "tscale",
+          "pipeline.window_flat": "points", "pipeline.window_outside": "points", "pipeline.point_outside": "geoX",
+          "app.bad_setting": "allSettings"}
 WINDOWS_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 # What Export puts at the top of the chosen folder; everything else goes in "details".
 EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt", *CROP_FILES)
@@ -70,16 +80,18 @@ class Job:
     settings: str  # the settings of page 2 (settings.toml text), "" for none
     out: Path
     region: tuple | None = None
-    state: str = "running"  # running, done, error
-    lines: list[str] = field(default_factory=list)
-    error: str = ""
+    state: str = "running"  # running, done, error, stopped
+    steps: list[tuple] = field(default_factory=list)  # those it has come to: (n, total, name), for pipeline.step_line
+    error: tuple[str, dict] | None = None  # what stopped it: a text and its values (reason)
+    process: multiprocessing.Process | None = None
+    began: float = field(default_factory=time.monotonic)
     readable: bool = True  # false: too much of the map is of unknown colours, the plate would be wrong
     unknown: int = 0  # kinds of symbols the program does not know (page "Adjust" asks what they are)
     pieces: dict | None = None  # the plate in pieces that fit the printer's bed: {"n", "rows", "columns"}
 
 
 class AppState:
-    """Maps, builds and what each map remembers. One build at a time."""
+    """Maps, builds and what each map remembers. One build at a time: the last one asked."""
 
     def __init__(self, rules: AppRules, lang: str, root: Path | None = None):
         self.rules = rules
@@ -98,7 +110,7 @@ class AppState:
     def ui_lang(self) -> str:
         """The language of the pages and of the messages: the one chosen at the top of a page
         (remembered for the whole app), else ``app.interface_language``, else the one the app started
-        in. Never the plate's: that is "Language of the model" on page 1 (``output.language``)."""
+        in. Never the plate's: that is "Language of the plate" on page 1 (``output.language``)."""
         for code in (self.memory("__app__").get("ui_lang"), self.rules.interface_language, self.lang):
             if code in i18n.languages():
                 return code
@@ -109,16 +121,26 @@ class AppState:
         level = self.memory("__app__").get("ui_level")
         return level if level in SETTINGS_LEVELS else self.rules.settings_level
 
+    def ui_help(self) -> bool:
+        """Whether the pages write what each choice does under it: as left with "Show the explanations", at the top of
+        a page, else ``app.explanations``."""
+        on = self.memory("__app__").get("ui_help")
+        return on if isinstance(on, bool) else self.rules.explanations
+
     def t(self, key: str, **values) -> str:
         """A message in the interface's language (a build changes the current language to the plate's)."""
         return i18n.text_in(self.ui_lang(), key, **values)
 
     def switch(self, code: str) -> dict:
-        """What the switch at the top of each page shows: the languages, each by its own name (Italian
-        first, then the others), and the one in use."""
+        """What every page needs. The switches at its top: the languages, each by its own name (Italian first, then the
+        others), and the one in use; the explanations, shown or not. While a build goes on: how often its steps are read
+        aloud, and what to say when the program does not answer any more, or another build took its place."""
         order = sorted(i18n.languages(), key=lambda c: (c != i18n.DEFAULT, c))
         return {"lang": code, "label": i18n.text_in(code, "app.interface_language"),
-                "names": {c: i18n.catalogue(c)["meta.name"] for c in order}}
+                "names": {c: i18n.catalogue(c)["meta.name"] for c in order},
+                "help": self.ui_help(), "help_label": i18n.text_in(code, "app.explanations"),
+                "announce_every_s": self.rules.announce_every_s,
+                "closed": i18n.text_in(code, "app.closed"), "stopped": i18n.text_in(code, "app.stopped_other")}
 
     def texts(self, section: str, code: str) -> dict[str, str]:
         """The texts of a page (``[pick]``, ``[tuner]``) in a language, with English where it has none."""
@@ -201,42 +223,109 @@ class AppState:
 
     # ------------------------------------------------------------ builds
     def start(self, kind: str, map_id: str, options: dict, settings: str, region: tuple | None = None) -> Job:
+        """Starts a build. One already running is stopped, whichever page asked for it: whoever asks again has changed
+        something and does not want the old one, that can take half an hour. The same one goes on."""
         pdf = self.map_path(map_id)
+        stamp, code = time.strftime("%Y%m%d-%H%M%S"), secrets.token_hex(3)
+        job = Job(f"{stamp}-{code}", kind, map_id, options, settings,
+                  self.root / self.rules.work_dir / pdf.stem.replace(" ", "_") / f"{stamp}-{kind}-{code}", region)
+        used = ("simple",) if preset_of(options) == "simple" else ()
+        if settings.strip():
+            used += (str(job.out / "settings.toml"),)
+        o = build_options(pdf, options, job.out, used, region, self.rules.validate)
         with self.lock:
-            if self.running is not None:
-                raise RuntimeError(self.t("app.busy"))
-            stamp = time.strftime("%Y%m%d-%H%M%S")
-            jid = f"{stamp}-{secrets.token_hex(3)}"
-            out = self.root / self.rules.work_dir / pdf.stem.replace(" ", "_") / f"{stamp}-{kind}"
-            job = Job(jid, kind, map_id, options, settings, out, region)
-            self.jobs[jid] = job
-            self.running = job
-        self._prune(out.parent)
-        threading.Thread(target=self._run, args=(job, pdf), daemon=True).start()
+            now = self.running
+            if now and (now.kind, now.map, now.options, now.settings, now.region) == (kind, map_id, options, settings, region):
+                return now
+            if now:
+                self._end(now)
+            self.jobs[job.id] = self.running = job
+        self._prune(job.out.parent)
+        threading.Thread(target=self._run, args=(job, o), daemon=True).start()
         return job
 
-    def _run(self, job: Job, pdf: Path) -> None:
+    def stop(self, job: Job) -> None:
+        with self.lock:
+            self._end(job)
+
+    def _end(self, job: Job) -> None:
+        if job.state == "running":
+            job.state = "stopped"
+            if job.process:
+                job.process.kill()
+            self.running = None
+
+    def _run(self, job: Job, o: BuildOptions) -> None:
+        """The build, in a process of its own (``build_apart``), followed until it ends or is stopped."""
+        end = None
         try:
             job.out.mkdir(parents=True, exist_ok=True)
-            settings = ("simple",) if preset_of(job.options) == "simple" else ()
             if job.settings.strip():
-                path = job.out / "settings.toml"
-                path.write_text(job.settings, encoding="utf-8")
-                settings += (str(path),)
-            report = build(build_options(pdf, job.options, job.out, settings, job.region, self.rules.validate),
-                           progress=job.lines.append, progress_lang=self.ui_lang)  # lines in the interface's language
-            job.unknown, job.readable = report["unknown_symbols"], report["readable"]
-            cut = report.get("pieces")
-            job.pieces = {"n": len(cut["files"]), "rows": cut["rows"], "columns": cut["columns"]} if cut else None
-            job.state = "done"
-        except Exception as e:  # noqa: BLE001 - any failure is shown on the page; details stay in the terminal
-            job.error = str(e) or type(e).__name__
-            job.state = "error"
-            if not isinstance(e, ValueError):
-                traceback.print_exc()
-        finally:
+                (job.out / "settings.toml").write_text(job.settings, encoding="utf-8")
+            here, there = SPAWN.Pipe(duplex=False)
+            process = SPAWN.Process(target=build_apart, args=(o, there), daemon=True)
+            process.start()
+            there.close()
             with self.lock:
+                job.process = process
+                if job.state == "stopped":  # while it was starting
+                    process.kill()
+            while end is None:
+                alive = process.is_alive()  # asked first: what it said just before it ended is still read
+                if here.poll(0.2 if alive else 0):
+                    what, value = here.recv()
+                    if what == "step":
+                        job.steps.append(value)
+                    else:
+                        end = what, value
+                elif not alive:
+                    break
+        except (EOFError, BrokenPipeError):  # it is over
+            pass
+        except Exception as e:  # noqa: BLE001 - it could not start: a full disk
+            traceback.print_exc()
+            end = "error", reason(e)
+        if job.process:
+            job.process.join()
+        with self.lock:
+            if job.state == "running":
+                what, value = end or ("error", ("app.no_memory", {}))  # ended without a word: Windows closed it, short of memory
+                if what == "done":
+                    job.unknown, job.readable, job.pieces = value
+                else:
+                    job.error = value
+                job.state = what
                 self.running = None
+        if job.state == "stopped":
+            shutil.rmtree(job.out, ignore_errors=True)
+
+    def said(self, why: tuple[str, dict]) -> str:
+        """What ``reason`` found, in the interface's language."""
+        return i18n.Problem(why[0], **why[1]).text(self.ui_lang())
+
+    def lines(self, job: Job) -> list[str]:
+        """The steps a build has come to, in the interface's language: the last with the minutes gone by, as the longest one
+        takes some."""
+        ui, minutes = self.ui_lang(), int((time.monotonic() - job.began) // 60)
+        out = [step_line(*step, ui) for step in job.steps]
+        if out and minutes and job.state == "running":
+            out[-1] += " " + self.t("app.minute" if minutes == 1 else "app.minutes", n=minutes)
+        return out
+
+    def plate(self, map_id: str, options: dict) -> dict:
+        """The plate page 1 is about to ask for, as the build will make it (``pipeline.plate_ahead``): the page draws the
+        part of the map that goes on it, not a guess, and says what would stop the build, and in which field."""
+        which = preset_of(options)
+        saved = self.saved_settings(map_id, which)
+        settings = (("simple",) if which == "simple" else ()) + ((tomllib.loads(saved),) if saved.strip() else ())
+        try:
+            out = plate_ahead(build_options(self.map_path(map_id), options, self.root / self.rules.work_dir, settings))
+        except SettingError as e:
+            out = {"problem": e}
+        if "problem" in out:
+            why = reason(out["problem"])
+            out.update(problem=self.said(why), field=FIELDS.get(why[0]))
+        return out
 
     def _prune(self, folder: Path) -> None:
         """Keep the newest ``keep_builds`` builds of a map."""
@@ -303,16 +392,50 @@ class AppState:
         name = name_parts(Path(job.map).stem)[0] + (" tessera" if job.kind == "tile" else "")
         dest = Path(folder) / self.t("app.export_folder", name=name, date=time.strftime("%Y-%m-%d %H.%M"))
         details = dest / self.t("app.export_details")
-        details.mkdir(parents=True, exist_ok=True)
-        for item in job.out.iterdir():
-            target = (dest if export_top(item.name) else details) / item.name
-            if item.is_dir():
-                shutil.copytree(item, target, dirs_exist_ok=True)
-            else:
-                shutil.copy2(item, target)
+        try:
+            details.mkdir(parents=True, exist_ok=True)
+            for item in job.out.iterdir():
+                target = (dest if export_top(item.name) else details) / item.name
+                if item.is_dir():
+                    shutil.copytree(item, target, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(item, target)
+        except OSError as e:  # a protected folder, a full USB stick
+            raise ValueError(self.t("app.export_no_folder", text=e.strerror or e)) from e
         if self.rules.open_folder and hasattr(os, "startfile"):
             os.startfile(dest)
         return str(dest)
+
+
+def reason(e: Exception) -> tuple[str, dict]:
+    """Why a build stopped and what to do about it: a text (locales) and its values. What no message was written for (a
+    shape the geometry library cannot work out) says how to go on, and its own words are there to be reported."""
+    words = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+    if isinstance(e, i18n.Problem):
+        return e.key, e.values
+    if isinstance(e, MemoryError) or "bad alloc" in words.lower() or getattr(e, "winerror", None) in NO_MEMORY:
+        return "app.no_memory", {}
+    if isinstance(e, SettingError):
+        return "app.bad_setting", {"text": str(e)}
+    if isinstance(e, OSError):
+        return "app.no_files", {"text": words}
+    return "app.stopped", {"text": words}
+
+
+def build_apart(o: BuildOptions, app: multiprocessing.connection.Connection) -> None:
+    """A build in a process of its own: it can be stopped at any moment, and gives back all the memory it took. It tells the
+    app each step it comes to, then how it ended; it ends with the app, however that is closed."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C in the black window closes the app, and this with it
+    threading.Thread(target=lambda: multiprocessing.parent_process().join() or os._exit(1), daemon=True).start()
+    try:
+        r = build(o, progress=lambda *step: app.send(("step", step)))
+        cut = r.get("pieces")
+        app.send(("done", (r["unknown_symbols"], r["readable"],
+                           {"n": len(cut["files"]), "rows": cut["rows"], "columns": cut["columns"]} if cut else None)))
+    except Exception as e:  # noqa: BLE001 - any failure is said on the page; its details stay in the black window
+        if not isinstance(e, i18n.Problem):
+            traceback.print_exc()
+        app.send(("error", reason(e)))
 
 
 def preset_of(options: dict) -> str:
@@ -404,8 +527,15 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, data: dict, status: int = 200) -> None:
         self._send(status, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _html(self, html: str) -> None:
-        self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+    def _html(self, page: str, status: int = 200) -> None:
+        self._send(status, page.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _say(self, text: str, status: int = 200) -> None:
+        """A page that only says something, with a way back to the maps: it has a language and a title, for a screen reader."""
+        st, ui = self.state, self.state.ui_lang()
+        self._html(f"<!doctype html><html lang={ui}><meta charset=utf-8><title>{i18n.text_in(ui, 'pick.app_heading')}</title>"
+                   "<body style='font: 18px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem'>"
+                   f"<main><p>{html.escape(text)}</p><p><a href='/?t={st.token}'>{st.t('app.to_maps')}</a></p></main>", status)
 
     def _allowed(self, query: dict) -> bool:
         """Only this computer, through the address the app opened, with the secret code."""
@@ -416,11 +546,20 @@ class Handler(BaseHTTPRequestHandler):
     def _failed(self, e: Exception) -> None:
         """Anything else that went wrong: the page says it (its status line is read aloud), the
         details go to the black window, and the server goes on. Never a dropped connection."""
+        if isinstance(e, ConnectionError):  # the page went away before the answer, closed or opened again: nothing is wrong
+            return
         traceback.print_exception(e)
         try:
-            self._json({"error": self.state.t("app.server_error", text=str(e) or type(e).__name__)}, 500)
+            self._wrong(self.state.t("app.server_error", text=str(e) or type(e).__name__), 500)
         except OSError:  # the page went away: nobody to tell
             pass
+
+    def _wrong(self, text: str, status: int) -> None:
+        """An error said to whoever asked: a page that was opened, or a page that asked for something (``/api/``)."""
+        if urlparse(self.path).path.startswith("/api/"):
+            self._json({"error": text}, status)
+        else:
+            self._say(text, status)
 
     def _body(self) -> bytes:
         n = int(self.headers.get("Content-Length") or 0)
@@ -450,9 +589,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 maps = st.maps()
                 if not maps:
-                    ui = st.ui_lang()  # a language and a title, so a screen reader reads the page right
-                    self._html(f"<!doctype html><html lang={ui}><meta charset=utf-8>"
-                               f"<title>{i18n.text_in(ui, 'pick.app_heading')}</title><p>{st.t('app.no_maps')}</p>")
+                    self._say(st.t("app.no_maps"))
                     return
                 last = st.memory("__app__").get("last_map")
                 first = last if any(m["id"] == last for m in maps) else maps[0]["id"]
@@ -465,15 +602,15 @@ class Handler(BaseHTTPRequestHandler):
                 if map_id not in st.pages:
                     st.pages[map_id] = picker_data(pdf)
                 st.remember("__app__", last_map=map_id)
-                # The page's words in the interface's language; "Language of the model" starts from the
+                # The page's words in the interface's language; "Language of the plate" starts from the
                 # language the app started in (output.language), whatever the interface's (plate_lang).
-                ui = st.ui_lang()
+                ui, now = st.ui_lang(), st.running
                 page = {**st.pages[map_id], "lang": ui, "plate_lang": st.lang, "text": st.texts("pick", ui)}
                 app = {"token": st.token, "maps": st.maps(), "map": map_id, "ui": st.switch(ui),
                        "memory": st.memory(map_id).get("state"),
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
                        "start_preset": st.rules.start_preset, "start_writing": st.start_writing,
-                       "announce_every_s": st.rules.announce_every_s,
+                       "running": now.id if now and (now.kind, now.map) == ("build", map_id) else None,
                        "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"),
                        "map_centre": name_parts(pdf.stem)[2] if st.rules.centre_from_name else None}
                 self._html(picker_html(page, app))
@@ -492,14 +629,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._html(allsettings.page_html(data))
             elif url.path == "/tavoletta":
                 job = st.job((q.get("job") or [""])[0])
-                html = (job.out / "tuner.html").read_text(encoding="utf-8")
+                page = (job.out / "tuner.html").read_text(encoding="utf-8")
                 ui = st.ui_lang()  # the page's words: those of the interface, not the plate's (tuner.py, "words")
                 app = {"token": st.token, "job": job.id, "lang": ui, "text": st.texts("tuner", ui), "ui": st.switch(ui)}
-                self._html(html.replace("/*__APP_DATA__*/null", json.dumps(app)))
+                self._html(page.replace("/*__APP_DATA__*/null", json.dumps(app)))
             elif url.path == "/api/job":
                 job = st.job((q.get("id") or [""])[0])
-                self._json({"state": job.state, "lines": job.lines, "error": job.error, "page": self._page_url(job),
-                            "unknown": job.unknown, "readable": job.readable, "pieces": job.pieces})
+                self._json({"state": job.state, "lines": st.lines(job), "error": st.said(job.error) if job.error else "",
+                            "page": self._page_url(job), "unknown": job.unknown, "readable": job.readable, "pieces": job.pieces})
             elif url.path == "/api/preview":
                 job = st.job((q.get("job") or [""])[0])
                 self._send(200, (job.out / "relief_preview.png").read_bytes(), "image/png")
@@ -508,7 +645,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._send(404, b"Not found", "text/plain")
         except LookupError as e:
-            self._json({"error": str(e)}, 404)
+            self._wrong(str(e), 404)
         except Exception as e:  # noqa: BLE001 - a missing file, a full disk, a bug: said, not a dropped connection
             self._failed(e)
 
@@ -531,6 +668,14 @@ class Handler(BaseHTTPRequestHandler):
                 st.remember(map_id, state=data.get("state"), options=data["options"])
                 if data["options"].get("bed"):  # the printer's bed is the same for every map: the last one used
                     st.remember("__app__", bed=data["options"]["bed"])
+            elif url.path == "/api/stop":  # "Stop"
+                job = st.job(data["job"])
+                st.stop(job)
+                self._json({"state": job.state})
+                return
+            elif url.path == "/api/plate":  # page 1, at every change: the strips above and below the map, and what is wrong
+                self._json(st.plate(data["map"], data["options"]))
+                return
             elif url.path == "/api/rebuild":  # page 2's settings, over those "All settings" changed
                 base = st.job(data["job"])
                 which = preset_of(base.options)
@@ -562,6 +707,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(st.t("app.bad_request"))
                 st.remember("__app__", ui_lang=data["lang"])
                 self._json({"lang": data["lang"]})
+                return
+            elif url.path == "/api/ui_help":  # "Show the explanations" at the top of a page: for the whole app
+                if not isinstance(data.get("on"), bool):
+                    raise ValueError(st.t("app.bad_request"))
+                st.remember("__app__", ui_help=data["on"])
+                self._json({"on": data["on"]})
                 return
             elif url.path == "/api/ui_level":  # "Basic" or "Advanced" in "All settings": for the whole app
                 if data.get("level") not in SETTINGS_LEVELS:

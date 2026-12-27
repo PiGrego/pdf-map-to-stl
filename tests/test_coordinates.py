@@ -12,6 +12,8 @@ from pdf_map_to_stl.app import make_server
 from pdf_map_to_stl.config import load_config
 
 MAP = "44.53571, 11.34964"  # the middle of the sample map
+OFF = "Dove sono io: questo posto è fuori dalla mappa."
+LIKE_THIS = "scrivi latitudine e longitudine, per esempio 44.5357, 11.3496."
 
 
 def test_north_is_a_setting():
@@ -56,7 +58,7 @@ def _type(p, map_at, me):
     p.keyboard.press("Tab")
     p.get_by_label("Dove sono io").fill(me)
     p.keyboard.press("Tab")
-    return p.locator("#coordStatus").text_content()
+    return p.locator("#buildStatus").text_content()
 
 
 @pytest.mark.slow
@@ -75,21 +77,20 @@ def test_the_plate_is_centred_where_the_person_is(page):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("map_at, me, words", [
+@pytest.mark.parametrize("map_at, me, words", [  # each names its field and says what to type there
     (MAP, MAP, "Trovato."), (MAP, "44.53571, 11.35090", "Trovato."),
-    (MAP, "44.53307, 11.3491", "Trovato."),  # the place the testers' guide gives (COME_PROVARE.md) (MAP, "44.5292, 11.34964", "Sei vicino al bordo."),
-    (MAP, "44.60, 11.34964", "Sei fuori dalla mappa."),  # off the sheet
-    (MAP, "44.54120, 11.34650", "Sei fuori dalla mappa."),  # on the sheet, on its title
-    (MAP, "44.53780, 11.34620", "Sei fuori dalla mappa."),  # on the table of the course
-    (MAP, "boh", "Non capisco dove sei."), ("boh", MAP, "Non capisco il centro della mappa."),
-    ("", MAP, "Scrivi anche il centro della mappa."), (MAP, "", ""), ("boh", "", "")])
+    (MAP, "44.53307, 11.3491", "Trovato."),  # the place the testers' guide gives (COME_PROVARE.md)
+    (MAP, "44.60, 11.34964", OFF),  # off the sheet
+    (MAP, "44.54120, 11.34650", OFF),  # on the sheet, on its title
+    (MAP, "44.53780, 11.34620", OFF),  # on the table of the course
+    (MAP, "boh", f"Dove sono io: {LIKE_THIS}"), ("boh", MAP, f"Centro della mappa: {LIKE_THIS}"), ("boh", "", f"Centro della mappa: {LIKE_THIS}"),
+    ("", MAP, "Centro della mappa: scrivilo, serve per «Dove sono io». Esempio: 44.5357, 11.3496."), (MAP, "", "")])
 def test_it_says_what_happened(page, map_at, me, words):
     fresh, errors = page
     p = fresh()
     before = p.evaluate("() => JSON.stringify([centre, geo])")
     said = _type(p, map_at, me)
-    assert said == words or said.startswith(words) and "Esempio" in said
-    assert not errors and "centrata" not in said  # it used to say both "centred there" and "not in the middle"
+    assert said == words and not errors
     if said not in ("Trovato.", "Sei vicino al bordo."):
         assert p.evaluate("() => JSON.stringify([centre, geo])") == before  # nothing moved
 
@@ -114,10 +115,10 @@ def test_a_map_without_a_scale_asks_for_it_where_it_can_be_typed(page):
     p = fresh()
     # a map that does not say its scale: the page shows the field outside the closed part
     p.evaluate("() => { document.getElementById('mscale').value = ''; document.getElementById('more').before(document.getElementById('scaleBox')); }")
-    assert "Prima scrivi la scala" in _type(p, MAP, "44.53661, 11.34964")
+    assert _type(p, MAP, "44.53661, 11.34964") == "Scala di questa mappa: scrivila, per esempio 4000. È stampata sul foglio."
     p.locator("#mscale").fill("5000")  # no need to type the place again
     p.keyboard.press("Tab")
-    assert p.locator("#coordStatus").text_content() == "Trovato." and not errors
+    assert p.locator("#buildStatus").text_content() == "Trovato." and not errors
 
 
 @pytest.mark.slow
@@ -140,10 +141,9 @@ def test_nothing_is_built_where_the_person_is_not(page, me):
     p = fresh()
     said = _type(p, MAP, me)
     p.click("#buildBtn")
-    assert p.locator("#buildStatus").text_content() == said and not errors
-    assert p.locator("#buildBtn").get_attribute("aria-disabled") is None and p.locator("#resultBox").is_hidden()
-    _type(p, MAP, "")
-    assert p.evaluate("() => coordProblem") == ""  # emptied: the plate is where the page shows it
+    p.wait_for_function("() => document.activeElement.id === 'mePlace'")
+    assert p.locator("#buildStatus").text_content() == said and not errors and p.locator("#resultBox").is_hidden()
+    assert _type(p, MAP, "") == "" and not p.evaluate("() => problem()")  # emptied: the plate is where the page shows it
 
 
 @pytest.mark.slow
@@ -162,4 +162,4 @@ def test_the_middle_of_the_map_comes_in_its_name(page):
     assert p.get_by_label("Centro della mappa").input_value() == "44.53571, 11.34964"
     p.get_by_label("Dove sono io").fill("44.53307, 11.3491")
     p.keyboard.press("Tab")
-    assert p.locator("#coordStatus").text_content() == "Trovato." and not errors
+    assert p.locator("#buildStatus").text_content() == "Trovato." and not errors

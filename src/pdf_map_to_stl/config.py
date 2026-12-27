@@ -24,6 +24,7 @@ import re
 import statistics
 import tomllib
 from dataclasses import asdict, dataclass, field, fields, replace
+from functools import cache
 from pathlib import Path
 
 from shapely.geometry import LineString, Point
@@ -405,6 +406,7 @@ class SizeRules:
     detail_share: float = 0.9  # share of passages and parts that must meet the tactile rules
     ignore_below_mm: float = 0.15  # narrower details on the PDF page are drawing artefacts
     bed_mm: float | tuple = 256.0  # the printer's bed: one number (square) or (width, depth); larger plates come out in pieces
+    min_map_share: float = 0.25  # a plate of fixed size leaves its map at least this part of its height, or it is not built
 
     @property
     def bed(self) -> tuple[float, float]:
@@ -612,10 +614,12 @@ class AppRules:
     centre_from_name: bool = True  # a coordinate at the end of the PDF's name fills in "Middle of the map"
     # The language of the app's pages and messages until one is chosen at the top of a page ("Interface
     # language", remembered for the whole app); "" = the language the app starts in (--lang, else
-    # output.language). Never the plate's: that is "Language of the model" on page 1 (output.language).
+    # output.language). Never the plate's: that is "Language of the plate" on page 1 (output.language).
     interface_language: str = ""
     settings_level: str = "basic"  # "All settings" opens with the "basic" ones or with all of them ("advanced"), until one is
     # chosen at its top (remembered for the whole app; 14 December 2026: "come negli slicer")
+    explanations: bool = False  # true: what each choice does is written under it, not only in a bubble; until "Show the
+    # explanations", at the top of a page, is pressed (remembered for the whole app)
 
 
 @dataclass(frozen=True)
@@ -985,23 +989,39 @@ def without_retired(data: dict) -> dict:
     return out
 
 
+class SettingError(ValueError):
+    """A setting that cannot be used: its message says which one and why."""
+
+
 def load_config(
     path: str | Path | None = None,
     heights: str | Path | None = None,
-    settings: list[str | Path] | tuple = (),
+    settings: list[str | Path | dict] | tuple = (),
     overrides: list[str] | tuple = (),
 ) -> Config:
-    """Load a config file, then apply settings files and ``--set`` overrides in order.
+    """Load a config file, then apply settings files (or what they say, already read) and ``--set`` overrides in order.
     ``heights`` (the tuner's file) is applied as the first settings file."""
-    path = Path(path or DEFAULT_CONFIG)
+    try:
+        cfg = _load(Path(path or DEFAULT_CONFIG), ([heights] if heights else []) + list(settings), overrides)
+    except (ValueError, TypeError) as e:
+        raise SettingError(str(e)) from e
+    i18n.set_language(cfg.language)  # every text from here on (Braille, legend, description) in this language
+    return cfg
+
+
+def _load(path: Path, settings: list, overrides: list[str] | tuple) -> Config:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     sources = [_shown(path)]
-    for s in ([heights] if heights else []) + list(settings):
-        p = resolve_settings(s)
-        over = without_retired(tomllib.loads(p.read_text(encoding="utf-8")))  # an older file: what it asked, where it still can
-        _check_overlay(over, data, str(p))
+    for s in settings:
+        if isinstance(s, dict):  # already read: the settings the app keeps with a map
+            over, shown = s, "saved settings"
+        else:
+            p = resolve_settings(s)
+            over, shown = tomllib.loads(p.read_text(encoding="utf-8")), _shown(p)
+        over = without_retired(over)  # an older file: what it asked, where it still can
+        _check_overlay(over, data, shown)
         data = _merge(data, over)
-        sources.append(_shown(p))
+        sources.append(shown)
     for text in overrides:
         path_, value = parse_override(text)
         if ".".join(path_) in RETIRED:
@@ -1013,9 +1033,7 @@ def load_config(
         _check_overlay(over, data, f"--set {text}")
         data = _merge(data, over)
         sources.append(f"--set {text}")
-    cfg = from_dict(data, sources)
-    i18n.set_language(cfg.language)  # every text from here on (Braille, legend, description) in this language
-    return cfg
+    return from_dict(data, sources)
 
 
 def _section(kind, d: dict, name: str):
@@ -1223,6 +1241,8 @@ def _size(d: dict) -> SizeRules:
     bed = float(bed) if isinstance(bed, (int, float)) else (float(bed[0]), float(bed[1]))
     if min(bed if isinstance(bed, tuple) else (bed,)) <= 0:
         raise ValueError(f"size.bed_mm must be above 0, not {s.bed_mm!r}")
+    if not 0 <= s.min_map_share < 1:
+        raise ValueError(f"size.min_map_share is 0 or more and less than 1, not {s.min_map_share:g}")
     return replace(s, bed_mm=bed)
 
 
@@ -1314,7 +1334,7 @@ def _app(d: dict) -> AppRules:
         raise ValueError(f"app.announce_every_s is 0 (never) or more seconds, not {r.announce_every_s}")
     if r.interface_language and r.interface_language not in i18n.languages():
         raise ValueError(f"app.interface_language is empty or one of {', '.join(i18n.languages())}, not {r.interface_language!r}")
-    return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
+    return replace(r, map_folders=tuple(r.map_folders))
 
 
 def _language(code) -> str:
@@ -1486,6 +1506,16 @@ def _texture_dict(t: Texture) -> dict:
     return d
 
 
+# What settings_dict leaves out of a class when it is empty...
+EMPTY = {"merge_into": "", "same_as": "", "group": "", "border_mm": 0.0, "edge_mm": 0.0, "feel": "", "domes_mm": 0.0,
+         "legend_as": "", "choices": []}
+
+
+@cache
+def _default_classes() -> dict:
+    return tomllib.loads(DEFAULT_CONFIG.read_text(encoding="utf-8"))["class"]
+
+
 def settings_dict(cfg: Config) -> dict:
     """Every setting a build used, in the settings-file layout (without symbol rules)."""
     classes = {}
@@ -1528,6 +1558,9 @@ def settings_dict(cfg: Config) -> dict:
         d["label"] = dict(tc.labels) if tc.labels else tc.legend_label
         if tc.colour:
             d["colour"] = list(tc.colour)
+        # ...but not where config/default.toml has something there: the file is read over it, and would bring it back.
+        there = _default_classes().get(name, {})
+        d.update({k: v for k, v in EMPTY.items() if k not in d and there.get(k, v) != v})
         classes[name] = d
     return {
         "output": {

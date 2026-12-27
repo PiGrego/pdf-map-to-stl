@@ -18,7 +18,8 @@ values for one build:
 
 In the app, the window **All settings** (`allsettings.py`) is made from this file: a setting added
 to `config/default.toml` shows up in it by itself. Beside each one only a short title is always on the
-page; what it does is said with the pointer or the focus on it, as in a slicer (14 December 2026). Both are in
+page; what it does is said with the pointer or the focus on it, as in a slicer (14 December 2026), or written under
+it with "Show the explanations" (`app.explanations`). Both are in
 `src/pdf_map_to_stl/locales/settings/it.toml` and `en.toml`, a title and a text per key, the same for
 every class and every texture (a test checks every setting has them in each language). "Base" / "Avanzate"
 at the top shows the most used settings or all of them (`allsettings.BASIC`, `app.settings_level`); a
@@ -105,7 +106,8 @@ about 1040 × 1470 mm at 1:1012, and is capped at 1000 mm (68 % of its details).
 | `max_mm` | `1000` | ...and at most this |
 | `detail_share` | `0.9` | share of passages and parts that must meet the tactile rules |
 | `ignore_below_mm` | `0.15` | details narrower than this on the PDF page are drawing artefacts, not counted |
-| `bed_mm` | `256` | the printer's bed in mm: one number for a square bed, or `[width, depth]` (Bambu Lab X1 and P1: 256; A1 mini: 180). A larger plate comes out in pieces that fit it (`[pieces]`). In the app: "Piatto della stampante", in "Altre opzioni", the same for every map (the last one used) |
+| `bed_mm` | `256` | the printer's bed in mm: one number for a square bed, or `[width, depth]` (Bambu Lab A1 mini: 180; on P1 and X1 nothing can lie on the front left corner, 18 × 28 mm: `[238, 256]` for a piece that fills the bed). A larger plate comes out in pieces that fit it (`[pieces]`). In the app: "Piatto di stampa", its two sizes, in "Altre opzioni", the same for every map (the last ones used) |
+| `min_map_share` | `0.25` | on a plate of fixed size the title, the scale and the symbols take their room first, and a long name on a small plate left the map a strip of a centimetre or two, that only its reader would find out. Where the map would have less than this part of the plate's height, or than 10 mm, the plate is not built: the message says to shorten the name, or how high the plate must be. `0`: 10 mm are enough |
 
 ### `[pieces]`: a plate larger than the printer's bed, in pieces
 
@@ -232,7 +234,8 @@ the map gets less height.
 ### `[app]`: the program in the browser
 
 `pdf-map-to-stl app` (or `Avvia mappe tattili.cmd`) opens the program in the browser:
-- page 1, the area and the details, with "Build";
+- page 1, with what changes from one plate to the next in view (the map, its name, the kind of plate, the writing, the
+  language, the place, the cone, the slopes), the rest in "More options", and "Build";
 - page 2, the plate, with "Update" and "Export".
 
 Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on the page.
@@ -248,11 +251,12 @@ Builds print a line at each step ("Step 2 of 9: …"), in the terminal and on th
 | `first_symbols` | `8` | symbols to recognise shown at once in page 2; the others are in a closed list |
 | `keep_builds` | `5` | builds kept in `work_dir` for each map; older ones are deleted |
 | `validate` | `true` | compare each build with the PDF; a few seconds more, and it warns about unusual maps |
+| `explanations` | `false` | `true` = what each choice does is written under it; `false` = it is said in a bubble, with the pointer or the focus on the choice (a screen reader reads it both ways). Until "Show the explanations", at the top of every page, is pressed: that is remembered for the whole app, and every open page follows it |
 | `settings_level` | `"basic"` | "All settings" opens with the most used settings (`"basic"`) or with all of them (`"advanced"`), until one is chosen at its top; the choice is remembered for the whole app |
 | `open_folder` | `true` | after Export, open the folder in the file explorer |
-| `announce_every_s` | `30` | during a build, the step it is at ("Passo 5 di 9: …") is read aloud by the screen reader (the page's `role=status` line), at most every this many seconds, so a blind operator is not left in silence for minutes; `0` = never: only "Costruisco…" and "Fatta." |
+| `announce_every_s` | `30` | during a build, the step it is at ("Passo 5 di 9: …") is read aloud by the screen reader (a `role=status` line, on all three pages), at most every this many seconds, so a blind operator is not left in silence for minutes; `0` = never: only "Costruisco…" and "Fatta." |
 | `centre_from_name` | `true` | a coordinate at the end of the PDF's name, as a web map copies it (`Navile 1-5000 44.53571, 11.34964.pdf`), fills in "Middle of the map" when the map has no remembered one: the coordinate that comes with the map travels in its name. The list of maps, the plate's title and the saved folder leave it out. `false` = the field starts empty |
-| `interface_language` | `""` | the language of the app's pages (the area page, "Adjust", "All settings") and of its messages, until one is chosen with "Interface language" at the top of a page: `"it"`, `"en"`, or `""` for the language the app starts in (`--lang`, else `output.language`). The choice made on a page is remembered for the whole app and every open page follows it. It never changes the plate's language ("Language of the model" on page 1, `output.language`: Braille, legend, description). The lines that say how far a build has gone are in the interface's language too; what a build itself writes (its errors, `build_notes.txt`) is in the plate's |
+| `interface_language` | `""` | the language of the app's pages (the area page, "Adjust", "All settings") and of its messages, until one is chosen with "Interface language" at the top of a page: `"it"`, `"en"`, or `""` for the language the app starts in (`--lang`, else `output.language`). The choice made on a page is remembered for the whole app and every open page follows it. It never changes the plate's language ("Language of the plate" on page 1, `output.language`: Braille, legend, description). How far a build has gone, and why it stopped, are said in the interface's language too; what a build writes (`build_notes.txt`) is in the plate's |
 
 The server answers only this computer (127.0.0.1), and only requests that carry the
 secret code of the address it opened.
@@ -393,7 +397,7 @@ the cone of point 1. Patterns, borders and Braille are whole layers (`[print]`).
 | Class | Default | Map symbols | On? |
 |---|---|---|---|
 | paved | flat, smooth | 501 paved area (three colours) | on |
-| open land | 0.6 mm with its dots: small domes 1.2 mm at the foot, 0.8 on top, every 2, 0.36 high ("prato un poco più rado", 14 December 2026; every 1.6 before). No raised border: "passando il dito ... inizia a passare l'erba, quindi non c'è bisogno di un cordolo" (blind readers, 6 December 2026); with `border_mm` above 0, a narrow low one along the map's thin black line (`generalize.blend_classes`) | 401, 402, 403, 404, 412, 415 | on |
+| open land | 0.6 mm with its dots: small domes 1.2 mm at the foot, 0.8 on top, every 2, 0.36 high ("prato un poco più rado", 14 December 2026; every 1.6 before). No raised border: "passando il dito ... inizia a passare l'erba, quindi non c'è bisogno di un cordolo" (blind readers, 6 December 2026); with `border_mm` above 0, a narrow low one along the map's thin black line (`generalize.blend_classes`) | 401, 402, 403, 404, 412, 413 | on |
 | canopy | at street level (one walks there), with ridges 0.6 mm wide and 0.6 apart along the edge, one inside the other, 0.6 mm high (`concentric`): a feel rather than a pattern to count, the same whatever the direction of the strip ("le linee sono troppo distanti, ridurrei la distanza a 0.6 e la larghezza della linea a 0.6 e alta 0.6", 6 December 2026; 0.8 every 1.6, 0.48 high, on 5 December). Before 3 December: 0.6 mm and smooth (`height_mm = 0.6`, `texture = "none"`) | 522 canopy (portici, galleries) | on |
 | forest | the open-land dots, with domes like trees on them, one every 6 mm in shifted rows (2.5 mm across, 1.2 high: `domes_mm`, `dome_size_mm`, `dome_height_mm`), and, like open land, no raised border (with `border_mm` above 0 on both, meadow and wood together have one frame all round: `generalize.blend_classes`). The dots run on across the line between them. No tree symbol inside it (`generalize.trees_in_forest`). Large dots on 5 December 2026, rings before | 405 (white, and unpainted paper), 406, 408 | on |
 | forbidden | 1.2 mm with its pattern: on a base 0.6 high, crossed sharp ridges 0.6 high, one line wide (0.45 mm every 2 on narrow areas, up to 3.2 on wide ones, `crosshatch`, `pitch_wide_mm`), a round node 1 mm across where they cross; 1 mm free between the ridges and the edge (`texture_gap_mm`), where a finger feels the base; no curb ("se c'è una base alta 0.6 ... il cordolo non è necessario", 6 December 2026) | 520 out of bounds | on |
@@ -402,7 +406,7 @@ the cone of point 1. Patterns, borders and Braille are whole layers (`[print]`).
 | water | 0.6 mm below the plate, wavy ridges; none where it is drawn as a line (`generalize.no_texture_on_lines`) | water | on |
 | fountain | a little basin: a ring 5 mm across, 1.2 mm high, its rim 1.2 mm wide with 8 notches across it (`notches`, `notch_mm`), around a hollow as deep as the water (`feel = "basin"`). Before 5 December 2026: a smooth ring 6 mm across | small closed rings of water (`recognition.fill_rings`); off: a full disc of water | on |
 | barrier | 1.2 mm high, at least 1 mm wide, a smooth ridge | walls, fences, black filled walls; on OpenOrienteering Mapper maps also the low walls, black lines 0.21 mm wide (the rim of a fountain, 14 December 2026) | on |
-| hedge | 1.2 mm high, a row of small domes 1.6 mm across, one every 1.2 mm, that touch (`feel = "beads"`): grainy under the finger, a wall is smooth | 421 impassable hedge | on |
+| hedge | 1.2 mm high, a row of small domes 1.6 mm across, one every 1.2 mm, that touch (`feel = "beads"`): grainy under the finger, a wall is smooth | 411 uncrossable vegetation: hedges | on |
 | stairs | one ridge per step, 0.6 mm high (one walks over them), at least 1 mm wide, each its own (`merge_gaps = false`), stopping at the walls beside them; flat street under the stairway (`recognition.stairs_ground`) | 532 stairway: its thin steps between the two sides, found by `recognition.stairs_*` | on |
 | **cliff tags** | off: only the line of the cliff stays, a wall (the tags would feel like stairs). On: ridges as high as walls, with their own legend entry | 201, 202 cliff: the short tags along its lower side, found by `recognition.cliff_tags_*` | **off** |
 | tree | 2.5 mm rounded bump (`profile = "dome"`), 1.2 mm high, cut flat on top (`print.cut_domes`); none inside a forest | green dots and green rings | on |

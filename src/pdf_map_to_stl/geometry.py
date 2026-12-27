@@ -173,7 +173,7 @@ def areal(g: BaseGeometry) -> BaseGeometry:
     if g.is_empty:
         return Polygon()
     if isinstance(g, (Polygon, MultiPolygon)):
-        return g if g.is_valid else make_valid(g)
+        return g if g.is_valid else areal(make_valid(g))  # which can add lines
     polys: list[Polygon] = []
     for part in getattr(g, "geoms", []):
         if isinstance(part, Polygon):

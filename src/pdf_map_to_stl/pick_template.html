@@ -25,9 +25,9 @@
   #overlay .cut-halo { fill: none; stroke: #fff; stroke-width: 5; vector-effect: non-scaling-stroke; }
   #overlay .geo { fill: #1a5fb4; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   #overlay .geo.wait { fill: none; stroke: #1a5fb4; stroke-dasharray: 3 3; }
-  #chosenBox input[type=number] { width: 68px; } #geoText { width: 100%; font: inherit; padding: 2px 4px; }
+  #chosenBox input[type=number] { width: 76px; } #geoText { width: 100%; font: inherit; padding: 2px 4px; }
   #placeGeo[aria-pressed=true] { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
-  .bad { color: #a00; }
+  [aria-invalid=true] { border-color: #b3261e; box-shadow: 0 0 0 2px #b3261e; }
   .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   main { background: var(--panel); border-left: 1px solid var(--line); padding: 16px; overflow-y: auto; }
   h1 { font-size: 17px; margin: 0 0 2px; }
@@ -44,7 +44,7 @@
   @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } }
   .crop { display: grid; grid-template-columns: repeat(2, auto 90px); gap: 6px 8px; align-items: center; justify-content: start; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-  .row label { display: inline-flex; gap: 4px; margin: 0 12px 0 0; }
+  .row label { display: inline-flex; align-items: center; gap: 4px; margin: 0 12px 0 0; }
   :focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
   button.primary { background: #1d1d1b; color: #fff; border-color: #1d1d1b; padding: 8px 14px; }
   button.primary:disabled { opacity: .5; cursor: default; }
@@ -56,18 +56,27 @@
   #coordBox input { width: 100%; font: inherit; padding: 2px 4px; }
   /* What a choice is and does, with the pointer or the focus on it: beside the panel, over the map. */
   #tip { position: fixed; z-index: 5; width: min(23rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
-    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; }
+    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; overflow: auto; }
   #tip p { margin: 0 0 6px; } #tip p:last-child { margin: 0; } #tip .now { color: #55554f; }
   #more { margin: 14px 0; } #more > summary { cursor: pointer; padding: 4px 0; }
   /* In the app: one page, the few things that matter first, the picture beside them. */
   .app main { font-size: 16px; } .app .hint { font-size: 14px; }
   @media (min-width: 761px) { .app #stage { order: -1; } } .app main > * + * { margin-top: 12px; }
   .app main input[type=text], .app main select { width: 100%; font: inherit; padding: 4px 6px; }
-  .app #appBar { border: 0; padding: 0; } .app #coordBox { border: 0; padding: 0; } .app #buildBtn { font-size: 18px; }
-  .app #presetBox, .app #writingBox { border: 0; padding: 0; }
+  .app #appBar { border: 0; padding: 0; margin-bottom: 0; } .app #coordBox { border: 0; padding: 0; } .app #buildBtn { font-size: 18px; }
+  .app main > fieldset { border: 0; padding: 0; min-width: 0; } .app main > fieldset > legend { padding: 0; }
+  .app main > fieldset > .row { margin: 4px 0 0; gap: 4px 16px; } .app main > fieldset > .row > label { margin: 0; }
+  .app main input[type=radio], .app main input[type=checkbox] { margin-left: 0; } .app #addBox { margin-top: 6px; }
+  /* Each field beside its name, or under it where there is no room: what is in view holds in one screen. */
+  .app .side { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; margin: 6px 0 0; }
+  .app .side > :first-child { flex: none; margin: 0; min-width: 9.6em; } .app .side > .short { min-width: 0; }
+  .app main .side > input[type=text], .app main .side > select { flex: 1 1 10em; width: auto; min-width: 0; }
+  .app #geoStatus { margin: 6px 0 0; } .app #geoStatus:empty { margin: 0; }
+  .pair { white-space: nowrap; } .pair input[type=number], .app main #slopeStep { width: 64px; } main #width { width: 108px; }
   /* In the app "Build" is last and always in view: at the bottom of the panel, whatever is open above it. What it answers is over
-     the buttons, so a line that comes or goes never moves the button under the pointer. --bar: its height, kept free of the focus. */
-  .app main { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: var(--bar, 0px); }
+     the buttons, so a line that comes or goes never moves the button under the pointer. --bar: its height, kept free of the focus.
+     The scroll bar has its place even when there is none: "More options" would move away as it opens. */
+  .app main { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: var(--bar, 0px); scrollbar-gutter: stable; }
   .app main > * { flex: none; } .app #more { margin-bottom: 16px; }
   .app #buildSection { position: sticky; bottom: 0; z-index: 1; margin: auto -16px 0; padding: 10px 16px 14px; background: var(--panel);
     border-top: 2px solid var(--line); }
@@ -78,12 +87,16 @@
     .app main { overflow: visible; min-width: 0; } html { scroll-padding-bottom: var(--bar, 0px); }
   }
   .app .row label { flex-wrap: wrap; }
-  @media (max-height: 400px) { .app #buildSection { position: relative; } }  /* a very short window, as at 400 % zoom: it would cover too much */
-  #stageBar { position: sticky; top: 0; left: 0; z-index: 2; margin: 0 0 8px; }
+  @media (max-height: 300px) { .app #buildSection { position: relative; } }  /* a very short window, as at 400 % zoom: it would cover too much */
+  #stageBar { position: sticky; top: 0; left: 0; z-index: 2; margin: 0 0 8px; align-items: center; }
+  #stageBar #howto { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--panel); color: var(--text); }
   #preview { display: block; max-width: 100%; max-height: calc(100vh - 80px); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
   /* "Interface language", at the top: the one in use is the dark button. */
   .uilang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
-  .uilang button { padding: 3px 10px; } .uilang button[aria-pressed=true] { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
+  .uilang button, #helpBtn { padding: 3px 10px; font-size: 14px; } #helpBtn { align-self: flex-start; }
+  .uilang button[aria-pressed=true], #helpBtn[aria-pressed=true] { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
+  /* "Show the explanations": what each choice does, written under it. */
+  .told { flex-basis: 100%; margin: 2px 0 10px; } .told, .told > span { display: block; } [data-tip][hidden] + .told { display: none; }
   [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
@@ -96,11 +109,12 @@
   </section>
   <main>
     <div id="uiLang" class="uilang" role="group" aria-labelledby="uiLangLabel" hidden><span id="uiLangLabel"></span></div>
+    <button type="button" id="helpBtn" aria-pressed="false" hidden></button>
     <div id="appBar" hidden>
-      <label data-tip="tip_map"><span data-t="app_map"></span> <select id="appMap"></select></label>
+      <label class="side" data-tip="tip_map"><span class="short" data-t="app_map"></span> <select id="appMap"></select></label>
       <div id="addBox"><button type="button" id="addMap" data-t="app_add" data-tip="tip_add"></button>
         <input type="file" id="addFile" accept=".pdf,application/pdf" hidden></div>
-      <label id="nameBox" data-tip="tip_name"><span data-t="app_name"></span> <input type="text" id="plateName"></label>
+      <label id="nameBox" class="side" data-tip="tip_name"><span data-t="app_name"></span> <input type="text" id="plateName"></label>
     </div>
     <p id="imageOnly" class="alert" role="alert" hidden></p>
     <h1 data-t="heading"></h1>
@@ -120,11 +134,10 @@
       </div>
     </fieldset>
     <div id="coordBox" hidden>
-      <div data-tip="tip_centre"><label for="mapCentre" data-t="coord_map"></label>
-        <input type="text" id="mapCentre" placeholder="44.5357, 11.3496" aria-describedby="coordStatus"></div>
-      <div data-tip="tip_me"><label for="mePlace" data-t="coord_me"></label>
-        <input type="text" id="mePlace" placeholder="44.5370, 11.3510" aria-describedby="coordStatus"></div>
-      <p id="coordStatus" role="status" aria-live="polite"></p>
+      <div class="side" data-tip="tip_centre"><label for="mapCentre" data-t="coord_map"></label>
+        <input type="text" id="mapCentre" placeholder="44.5357, 11.3496"></div>
+      <div class="side" data-tip="tip_me"><label for="mePlace" data-t="coord_me"></label>
+        <input type="text" id="mePlace" placeholder="44.5370, 11.3510"></div>
     </div>
     <fieldset id="shapeBox">
       <legend data-t="shape"></legend>
@@ -136,23 +149,21 @@
     </fieldset>
     <div id="fixedBox" hidden>
       <div class="row">
-        <label id="plateSize" data-tip="tip_plate"><span data-t="plate"></span> <input id="plateW" type="number" min="50" max="1000" step="1" value="170"
-          data-t-aria="plate_width"> × <input id="plateH" type="number" min="50" max="1000" step="1" value="170"
-          data-t-aria="plate_height"> mm</label>
+        <label id="plateSize" data-tip="tip_plate"><span data-t="plate"></span> <span class="pair"><input id="plateW" type="number" min="50" max="1000"
+          step="1" value="170" data-t-aria="plate_width"> × <input id="plateH" type="number" min="50" max="1000" step="1" value="170"
+          data-t-aria="plate_height"> mm</span></label>
       </div>
       <div class="row">
         <label data-tip="tip_tscale"><span data-t="tactile_scale"></span><input id="tscale" type="number" min="100" max="100000" step="50"
           value="1000" data-t-aria="tactile_scale_aria"></label>
       </div>
-      <p class="hint bad" id="fixedInfo" role="status" aria-live="polite"></p>
     </div>
     <div id="bedBox">
       <div class="row">
-        <label id="bedSize" data-tip="tip_bed"><span data-t="bed"></span> <input id="bedW" type="number" min="50" max="2000" step="1"
-          data-t-aria="bed_width"> × <input id="bedH" type="number" min="50" max="2000" step="1"
-          data-t-aria="bed_depth"> mm</label>
+        <label id="bedSize" data-tip="tip_bed"><span data-t="bed"></span> <span class="pair"><input id="bedW" type="number" min="50" max="2000"
+          step="1" data-t-aria="bed_width"> × <input id="bedH" type="number" min="50" max="2000" step="1" data-t-aria="bed_depth"> mm</span></label>
       </div>
-      <p class="hint" id="piecesInfo" role="status" aria-live="polite"></p>
+      <p class="hint" id="piecesInfo"></p>
     </div>
     <p class="hint" id="howto"></p>
     <div class="row" id="drawRow"><button id="zin" data-t="zoom_in"></button><button id="zout" data-t="zoom_out"></button>
@@ -168,7 +179,6 @@
       <label data-tip="tip_bar"><input type="checkbox" id="scalebar" checked> <span data-t="scale_bar"></span></label>
       <label data-tip="tip_edge"><input type="checkbox" id="dEdge" checked> <span data-t="d_edge"></span></label>
       <div class="row"><button id="onlyMap" data-t="only_map" data-tip="tip_only_map"></button></div>
-      <p id="detailsStatus" class="hint" role="status" aria-live="polite"></p>
     </div>
     <fieldset id="pointBox">
       <legend data-t="point_heading"></legend>
@@ -179,13 +189,13 @@
       </div>
       <div id="chosenBox" hidden>
         <div class="row" data-tip="tip_place"><button type="button" id="placeGeo" aria-pressed="false" data-t="point_place"></button>
-          <label>x <input id="geoX" type="number" step="0.1" min="0" data-t-aria="point_x"></label>
-          <label>y <input id="geoY" type="number" step="0.1" min="0" data-t-aria="point_y"></label></div>
+          <span class="pair"><label>x <input id="geoX" type="number" step="0.1" min="0" data-t-aria="point_x"></label><label>y <input
+            id="geoY" type="number" step="0.1" min="0" data-t-aria="point_y"></label></span></div>
         <div data-tip="tip_coord"><label for="geoText" data-t="point_coord"></label>
-          <input type="text" id="geoText" aria-describedby="geoStatus"></div>
+          <input type="text" id="geoText"></div>
       </div>
       <label data-tip="tip_qr"><input type="checkbox" id="dQr" checked> <span data-t="d_qr"></span></label>
-      <p id="geoStatus" class="hint" role="status" aria-live="polite"></p>
+      <p id="geoStatus" class="hint"></p>
     </fieldset>
 
     <details id="more">
@@ -216,13 +226,14 @@
       data-t-placeholder="auto"> mm</label>
     </div>
 
-    <h2 data-t="options_heading"></h2>
-    <label data-tip="tip_lang"><span data-t="language"></span> <select id="lang"></select></label>
+    <h2 id="optionsTitle" data-t="options_heading"></h2>
+    <div id="langBox"><label class="side" data-tip="tip_lang"><span data-t="language"></span> <select id="lang"></select></label></div>
+    <div id="slopesBox">
     <label data-tip="tip_slopes"><input type="checkbox" id="slopes"> <span data-t="slopes"></span></label>
     <div id="slopeStepBox" hidden>
-      <label data-tip="tip_step"><span data-t="slope_step"></span> <input id="slopeStep" type="text" inputmode="decimal" size="5"
-        aria-describedby="slopeStepNote"> mm</label>
-      <p id="slopeStepNote" class="hint" role="status" aria-live="polite"></p>
+      <label data-tip="tip_step"><span data-t="slope_step"></span> <span class="pair"><input id="slopeStep" type="text" inputmode="decimal"
+        size="5"> mm</span></label>
+    </div>
     </div>
     <div class="row" id="allBox" hidden><button id="allSettings" data-t="all_settings" data-tip="tip_all"></button></div>
 
@@ -241,9 +252,9 @@
       <p id="buildStatus" role="status" aria-live="polite"></p>
       <p id="buildProgress" class="hint" aria-hidden="true"></p>
       <div id="buildHeard" class="visually-hidden" role="status" aria-live="polite"></div>
-      <p id="saveStatus" role="status" aria-live="polite"></p>
       <div id="buildRow" class="row">
         <button id="buildBtn" class="primary" data-t="build"></button>
+        <button id="stopBtn" data-t="stop" hidden></button>
         <div id="resultBox" class="row" hidden>
           <button id="saveBtn" data-t="save_files" data-tip="tip_save"></button>
           <button id="tuneBtn" data-t="tune" data-t-aria="tune_aria" data-tip="tip_tune"></button>
@@ -262,7 +273,8 @@ const img = $("page"), wrap = $("wrap"), svg = $("overlay");
 let zoom = 1, mode = "rect", rect = null, pts = [], closed = false, drag = null;
 let built = null, edits = 0, running = null;  // the app: the plate on the page, how many times the page changed, a build
 // The cone and its QR code: one on a plate ("o quello di default al centro o uno a scelta nella mappa", 14 December 2026).
-let geo = null, placing = false;  // the place chosen: {x, y (mm on the page), text: its coordinates if typed, me: from "Where I am"}
+let geo = null, placing = false;  // the place chosen: {x, y (mm on the page), text: its coordinates if typed, me: from "Where I am",
+// auto: not chosen yet, so at the middle}; placing: the next click on the map says where
 let focusOnRelease = null;  // id of the field that gets the focus when the click ends
 let centre = null, moving = false;  // fixed size: the middle of the plate on the page (mm)
 
@@ -273,7 +285,7 @@ document.title = T("page_title");
 document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = T(el.dataset.t); });
 document.querySelectorAll("[data-t-aria]").forEach(el => el.setAttribute("aria-label", T(el.dataset.tAria)));
 document.querySelectorAll("[data-t-placeholder]").forEach(el => { el.placeholder = T(el.dataset.tPlaceholder); });
-// "Language of the model" is the plate's (Braille, legend, description): in the app it starts from the
+// "Language of the plate" is the plate's (Braille, legend, description): in the app it starts from the
 // language the app started in (plate_lang), whatever the interface's (PAGE.lang, the switch at the top).
 for (const [code, name] of Object.entries(PAGE.languages)) {
   const o = document.createElement("option"); o.value = code; o.textContent = name; o.selected = code === (PAGE.plate_lang || PAGE.lang);
@@ -282,76 +294,89 @@ for (const [code, name] of Object.entries(PAGE.languages)) {
 
 img.src = PAGE.image;
 img.alt = T("img_alt");
-$("source").textContent = T("source", { pdf: PAGE.pdf, page: PAGE.page + 1, pages: PAGE.pages, w: PAGE.width_mm,
-                                        h: PAGE.height_mm });
-const HOWTO = { rect: T("howto_rect"), poly: T("howto_poly"), fixed: T("howto_fixed") };
+$("source").textContent = APP ? T("source_app", { pdf: PAGE.pdf.split(/[\\/]/).pop(), w: Math.round(PAGE.width_mm), h: Math.round(PAGE.height_mm) })
+  : T("source", { pdf: PAGE.pdf, page: PAGE.page + 1, pages: PAGE.pages, w: PAGE.width_mm, h: PAGE.height_mm });
 $("mscale").value = PAGE.map_scale || "";
 $("mscaleHint").textContent = PAGE.map_scale ? "" : T("mscale_missing");
 // What each choice is and does: only with the pointer or the focus on it ("solo quando si fa hoovering sopra la voce, così le
-// finestre non sono sovraffollate di scritte", 14 December 2026); a screen reader reads it as the field's description.
-// more(el, text): what it comes to now, under the explanation.
+// finestre non sono sovraffollate di scritte", 14 December 2026); a screen reader reads it as the field's description. With
+// "Show the explanations" pressed, written under each choice instead: explain(). more(el, text): what it comes to now, after it.
 const tips = new Map(), tip = $("tip");
-let tipTimer = null, told = null;
+let tipTimer = null, told = null, tipOn = null;  // told: the choice the bubble is about, shown or about to be; tipOn: the one it is open on
+let focused = -1000, at = "";  // when the focus last moved, and where the pointer is
+document.addEventListener("focusin", () => { focused = performance.now(); }, true);
+document.addEventListener("mousemove", e => { at = `${e.clientX} ${e.clientY}`; });
+const still = e => performance.now() - focused < 300 && at === `${e.clientX} ${e.clientY}`;  // it is the panel that moved, to the focus
 document.querySelectorAll("[data-tip]").forEach((el, i) => {
-  const said = Object.assign(document.createElement("span"), { id: `tip${i}`, hidden: true });
+  const said = Object.assign(document.createElement("span"), { id: `tip${i}`, className: "told hint", hidden: true });
   said.innerHTML = `<span>${T(el.dataset.tip)}</span> <span></span>`;
   document.body.append(said);
   tips.set(el, said);
   for (const c of el.matches("button, input, select, textarea") ? [el] : el.querySelectorAll("button, input, select, textarea")) {
     c.setAttribute("aria-describedby", [c.getAttribute("aria-describedby"), said.id].filter(Boolean).join(" "));
   }
-  el.addEventListener("mouseenter", () => tell(el, 350));
-  el.addEventListener("mouseleave", () => hush(150));
+  el.addEventListener("mouseenter", e => { if (!still(e)) tell(el, 350); });
+  el.addEventListener("mouseleave", e => { if (!still(e)) hush(150, el); });
   el.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) tell(el, 350); });
-  el.addEventListener("focusout", () => hush(100));
-  el.addEventListener("pointerdown", () => hush(0));
+  el.addEventListener("focusout", () => hush(100, el));
+  el.addEventListener("pointerdown", () => hush(0, el));
 });
-function more(el, text) { tips.get(el).lastElementChild.textContent = text; if (told === el) fillTip(); }
+function more(el, text) { tips.get(el).lastElementChild.textContent = text; if (tipOn === el) fillTip(); }
 function fillTip() {
-  const [first, now] = tips.get(told).children;
+  const [first, now] = tips.get(tipOn).children;
   tip.innerHTML = `<p>${first.innerHTML}</p>${now.textContent ? `<p class="now">${now.innerHTML}</p>` : ""}`;
+  putTip();
 }
+function putTip() {  // the open bubble, beside its choice wherever this goes: the panel scrolls, the bar at the bottom grows
+  if (tip.hidden) return;
+  tip.style.maxHeight = "";
+  const r = tipOn.getBoundingClientRect(), panel = document.querySelector("main").getBoundingClientRect(), bar = $("buildSection");
+  const [w, h] = [tip.offsetWidth, tip.offsetHeight];
+  if (!r.width || r.bottom < 0 || r.top > innerHeight) { tip.hidden = true; return; }
+  const left = panel.left >= w + 16 ? panel.left - w - 8 : innerWidth - panel.right >= w + 16 ? panel.right + 8 : null;
+  tip.style.left = `${left ?? Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
+  if (left !== null) { tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`; return; }
+  // No room beside the panel: under the choice, or over it; not on it, nor on the bar at the bottom while it says something.
+  const end = bar.offsetHeight && !bar.contains(tipOn) ? Math.min(innerHeight, bar.getBoundingClientRect().top) : innerHeight, above = r.top - 12;
+  const tight = h > Math.max(end - r.bottom - 8, above) && !$("buildStatus").textContent;
+  const below = (tight ? innerHeight : end) - r.bottom - 8, under = h <= below || below >= above;
+  tip.style.maxHeight = `${Math.max(40, under ? below : above)}px`;
+  tip.style.top = `${under ? r.bottom + 4 : r.top - 4 - tip.offsetHeight}px`;
+}
+// The panel's scrolling, or the page's; not the bubble's own, where it does not fit: it would go back to its start.
+document.addEventListener("scroll", e => { if (e.target !== tip) putTip(); }, { passive: true, capture: true });
 function tell(el, wait) {
+  if (!tips.get(el).hidden) return;  // written under it
   clearTimeout(tipTimer);
-  if (told === el) return;
-  tipTimer = setTimeout(() => {
-    told = el;
-    fillTip();
-    tip.hidden = false;
-    const r = el.getBoundingClientRect(), panel = document.querySelector("main").getBoundingClientRect();
-    const [w, h] = [tip.offsetWidth, tip.offsetHeight];
-    const left = panel.left >= w + 16 ? panel.left - w - 8 : innerWidth - panel.right >= w + 16 ? panel.right + 8 : null;
-    const beside = Math.max(8, Math.min(r.top, innerHeight - h - 8)), under = r.bottom + 4 + h <= innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4);
-    tip.style.left = `${left ?? Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
-    tip.style.top = `${left === null ? under : beside}px`;
-  }, wait);
+  if (told === el && !tip.hidden) return;
+  told = el;
+  tipTimer = setTimeout(() => { tip.hidden = false; tipOn = el; fillTip(); }, wait);
 }
-function hush(wait) {  // not at once: the pointer may go onto the bubble
+function hush(wait, el = told) {  // not at once: the pointer may go onto the bubble; and only what it is about puts it away
+  if (el !== told) return;
   clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => { tip.hidden = true; told = null; }, wait);
+  tipTimer = setTimeout(() => { tip.hidden = true; told = tipOn = null; }, wait);
+}
+function explain(on) {  // not in the bar of "Build": it would grow over the rest, so there it is always the bubble
+  hush(0);
+  for (const [el, said] of tips) if (!$("buildSection").contains(el)) { el.after(said); said.hidden = !on; }
 }
 tip.addEventListener("mouseenter", () => clearTimeout(tipTimer));
-tip.addEventListener("mouseleave", () => hush(100));
+tip.addEventListener("mouseleave", e => { if (!still(e)) hush(100); });  // not when the bubble itself went where the focus is
 document.addEventListener("keydown", e => { if (e.key === "Escape") hush(0); });
-document.querySelector("main").addEventListener("scroll", () => { if (!tip.hidden) hush(0); }, { passive: true });
 if (PAGE.map_scale) more($("mscaleBox"), T("tip_mscale_read"));
 // Slopes: how much higher the ground is at each contour line (relief.step_mm), asked only when they are ticked.
-// Typed with a comma or a dot ("2,4" is 2.4, not 24); anything else, or not between 0.1 and 20 mm, is said and not used.
-const SLOPE_STEP_MAX = 20;
+// Typed with a comma or a dot ("2,4" is 2.4, not 24); null: not a number between the two limits.
+const SLOPE_STEP = [0.1, 20];
 const decimal = v => PAGE.lang === "it" ? String(v).replace(".", ",") : String(v);
 $("slopeStep").value = decimal(PAGE.relief_step_mm);
 function typedStep() {
   const t = $("slopeStep").value.trim().replace(",", ".");
   const v = /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? Number(t) : NaN;
-  return v >= 0.1 && v <= SLOPE_STEP_MAX ? v : null;
+  return v >= SLOPE_STEP[0] && v <= SLOPE_STEP[1] ? v : null;
 }
 function slopeStep() { return typedStep() ?? PAGE.relief_step_mm; }
-function showSlopeStep() {
-  $("slopeStepBox").hidden = !$("slopes").checked;
-  const wrong = typedStep() === null;
-  $("slopeStep").setAttribute("aria-invalid", wrong ? "true" : "false");
-  $("slopeStepNote").textContent = wrong ? T("slope_step_wrong", { max: SLOPE_STEP_MAX, mm: decimal(PAGE.relief_step_mm) }) : "";
-}
+function showSlopeStep() { $("slopeStepBox").hidden = !$("slopes").checked; }
 // A picture of a map cannot be converted: said at once, before anything is asked.
 if (PAGE.image_only) { $("imageOnly").textContent = T("image_only"); $("imageOnly").hidden = false; }
 // A scale the page does not state must be typed: then it is not hidden among the options.
@@ -360,6 +385,7 @@ if (!PAGE.map_scale && !PAGE.image_only) $("more").before($("scaleBox"));
 // Beside the fields, or under them in a narrow window (as the style sheet puts it).
 const baseWidth = () => Math.max(200, Math.min(window.innerWidth - (window.innerWidth > 760 ? 440 : 48), 1400));
 function layout() { img.style.width = baseWidth() * zoom + "px"; draw(); }
+function lookAt(p) { $("stage").scrollTo({ left: p.x / mmPerPx() - $("stage").clientWidth / 2, top: p.y / mmPerPx() - $("stage").clientHeight / 2 }); }
 const mmPerPx = () => PAGE.width_mm / (img.clientWidth || baseWidth() * zoom);  // not shown: as wide as it will be
 const f = v => v.toFixed(1);
 
@@ -381,8 +407,8 @@ function draw() {
     html = `<rect class="shape" x="${fr[0]}" y="${fr[1]}" width="${fr[2] - fr[0]}" height="${fr[3] - fr[1]}"/>`
       + `<path class="shape" d="M${cx - d},${cy} H${cx + d} M${cx},${cy - d} V${cy + d}"/>`;
   } else if (mode === "poly" && pts.length) {
-    const list = pts.map(p => p.join(",")).join(" ");
-    html = closed ? `<polygon class="shape" points="${list}"/>` : `<polyline class="shape open" points="${list}"/>`;
+    const list = pts.map(p => p.join(",")).join(" ");  // three corners are already a polygon: dashed, while others can follow
+    html = `<${pts.length > 2 ? "polygon" : "polyline"} class="shape${closed ? "" : " open"}" points="${list}"/>`;
     const r = 0.6 * mmPerPx() * 4;
     html += pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${r}"/>`).join("");
   }
@@ -391,9 +417,6 @@ function draw() {
   svg.innerHTML = html;
 }
 
-// Fixed size: the part of the page that fills a plate of the typed size at the typed
-// scale. The margins are the usual ones (one line of Braille title, north symbols); the
-// build keeps the plate at exactly this size even if the title needs more room.
 // Only what the chosen shape needs: the polygon's corners and buttons, or the
 // rectangle's four numbers (Left and Top also move a fixed plate).
 function showForMode() {
@@ -401,7 +424,21 @@ function showForMode() {
   $("widthBox").hidden = mode === "fixed";
   $("pointsBox").hidden = $("undo").hidden = $("close").hidden = mode !== "poly";
   $("windowBox").hidden = mode === "poly";
+  for (const id of ["cx1", "cy1"]) $(id).hidden = document.querySelector(`label[for=${id}]`).hidden = mode === "fixed";
   $("dEdge").closest("label").hidden = mode !== "poly";
+  if (APP) { $("clear").hidden = $("close").hidden = true; $("drawRow").hidden = mode !== "poly"; }  // there is always a part chosen
+}
+// In the app a part of the map is always chosen: a shape never drawn yet starts from the one there was.
+let given = null;  // ...and until it is drawn it follows it
+function startShape(before) {
+  if (!APP) return;
+  if (rect === given) rect = null;
+  if (pts === given) pts = [];
+  const w = before || fixedRect() || [PAGE.width_mm / 4, PAGE.height_mm / 4, PAGE.width_mm * 3 / 4, PAGE.height_mm * 3 / 4];
+  const xs = w.filter((_, i) => i % 2 === 0), ys = w.filter((_, i) => i % 2 === 1);
+  const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(v => Number(f(v)));
+  if (mode === "rect" && !rect) rect = given = [x0, y0, x1, y1];
+  if (mode === "poly" && !pts.length) { pts = given = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; closed = true; }
 }
 // Where the cone is: at the middle of the plate (the build puts it there: position.auto), where the person chose, or nowhere.
 // Its QR code needs its coordinates: typed, or worked out by the build from those of the middle of the map and the map's scale.
@@ -409,38 +446,55 @@ const pointWhere = () => document.querySelector("input[name=point]:checked").val
 function setPoint(v) { document.querySelector(`input[name=point][value=${v}]`).checked = true; if (v !== "chosen") placing = false; }
 function chosen() { return pointWhere() === "chosen"; }
 function mapCentre() { return parseLatLon(APP ? $("mapCentre").value : PAGE.map_centre || ""); }
-function mapPlaced() { return Number($("mscale").value) > 0 && !!mapCentre(); }
+function mapPlaced() { return typed("mscale") > 0 && !!mapCentre(); }
 function typedPlace() { return chosen() && geo ? parseLatLon(geo.text) : null; }
 function coded() { return pointWhere() !== "none" && (mapPlaced() || !!typedPlace()); }  // it can have a QR code
 function showPoint() {
-  const on = chosen(), el = $("geoStatus");
-  $("chosenBox").hidden = !on;
+  $("chosenBox").hidden = !chosen();
   $("dQr").closest("label").hidden = !coded();
   $("placeGeo").setAttribute("aria-pressed", String(placing));
   for (const [id, v] of [["geoX", geo && f(geo.x)], ["geoY", geo && f(geo.y)], ["geoText", geo && geo.text]]) {
     if (document.activeElement !== $(id)) $(id).value = v || "";
   }
-  const there = on && geo && mapPlaced() ? onEarth(geo) : null;
+  const there = chosen() && geo && mapPlaced() ? onEarth(geo) : null;
   $("geoText").placeholder = there ? there.map(v => v.toFixed(5)).join(", ") : "44.51234, 11.34567";
-  const unread = on && geo && geo.text.trim() && !typedPlace(), off = on && geo && !insideWindow(geo);
-  el.textContent = placing ? T("point_click") : on && !geo ? T("point_not_yet") : off ? T("point_outside") : unread ? T("point_bad")
-    : pointWhere() !== "none" && !coded() ? T(Number($("mscale").value) > 0 ? "point_alone" : "point_alone_scale") : "";
-  el.className = off || unread ? "hint bad" : "hint";
-  $("geoText").setAttribute("aria-invalid", String(!!unread));
+  $("geoStatus").textContent = pointWhere() !== "none" && !coded() ? T(typed("mscale") ? "point_alone" : "point_alone_scale") : "";
+  $("howto").textContent = T(placing ? "point_click" : `${APP ? "map" : "howto"}_${mode}`);
 }
-function insideWindow(g) {  // the window chosen; none: the whole page
-  const w = window_();
-  if (!w) return true;
-  if (w.length === 4) return g.x >= w[0] && g.x <= w[2] && g.y >= w[1] && g.y <= w[3];
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i], [xj, yj] = pts[j];
-    if ((yi > g.y) !== (yj > g.y) && g.x < (xj - xi) * (g.y - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
+function middle() {  // of the part of the map chosen, or of the page; of a polygon, a place inside it, at half its height
+  const w = window_() || [0, 0, PAGE.width_mm, PAGE.height_mm];
+  if (w.length === 4) return { x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 };
+  const ys = pts.map(p => p[1]), y = (Math.min(...ys) + Math.max(...ys)) / 2 + 1e-4, xs = [];
+  pts.forEach(([xi, yi], i) => { const [xj, yj] = pts.at(i - 1); if ((yi > y) !== (yj > y)) xs.push(xi + (xj - xi) * (y - yi) / (yj - yi)); });
+  xs.sort((a, b) => a - b);
+  let best = [pts[0][0], pts[0][0]];  // the widest stretch inside
+  for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > best[1] - best[0]) best = [xs[i], xs[i + 1]];
+  return { x: (best[0] + best[1]) / 2, y };
 }
-function margins(W, H) {  // top and bottom margins (mm) of a plate W mm wide (and H high, if fixed) with the chosen details: none where
-  // they go in a box on the map (info.box_from_mm: from PAGE.box_from_mm wide up; model3d.info_box)
+// The strips of the plate above and below its map: in the app the program works them out at every change, as the build will
+// (/api/plate: its name, its writing, the settings saved with this map, all counts), and says what would stop the build.
+let ahead = {}, asked = "", askTimer = null;  // ahead: its last answer, {strips, problem, field, key: what the page said then}
+const plateKey = () => JSON.stringify([mode, preset(), writing(), pointWhere(), geo && [geo.x, geo.y], ...["plateName", "plateW", "plateH", "tscale",
+  "mscale", "width", "lang", "mapCentre", "geoText"].map(id => $(id).value), ...DETAILS.map(id => $(id).checked),
+  mode !== "fixed" || chosen() ? window_() : ""]);  // where a fixed size is counts only for a cone chosen: on the plate, or off it
+function askPlate() {
+  const key = APP ? plateKey() : asked;
+  if (key === asked) return;
+  asked = key;
+  clearTimeout(askTimer);
+  askTimer = setTimeout(async () => {
+    const a = await api("/api/plate", { map: APP.map, options: buildOptions() }).catch(() => ({}));  // the build says what is wrong
+    if (key !== asked) return;
+    ahead = { ...a, key };
+    settle(!document.activeElement?.closest("#windowBox, #pointsBox"));  // not over what one types
+    check();
+  }, 120);
+}
+if (APP) window.addEventListener("focus", () => { asked = ahead.key = ""; askPlate(); });  // back from "All settings": they may have changed
+function margins(W, H) {  // top and bottom margins (mm) of a plate W mm wide (and H high, if fixed) with the chosen details. Until the
+  // program's answer the last ones; without it (this page as a file) the usual ones: none where they go in a box on the map
+  // (info.box_from_mm: from PAGE.box_from_mm wide up; model3d.info_box)
+  if (ahead.strips) return ahead.strips;
   if (PAGE.box_from_mm != null && W >= PAGE.box_from_mm - 1e-6) return [0, 0];
   const key = `${+$("dTitle").checked}${+$("dNorth").checked}${+$("scalebar").checked}${+(pointWhere() !== "none")}`;
   const plate = (APP ? preset() : "detailed") + (writing() === "braille" ? "" : ` ${writing()}`);
@@ -451,10 +505,16 @@ function margins(W, H) {  // top and bottom margins (mm) of a plate W mm wide (a
   const sum = mg => mg[0] + mg[1];
   return H && !(chosen() && geo) && H - sum(full) < PAGE.auto_map_share * H && sum(bare) < sum(full) ? bare : full;
 }
-function fixedSize() {
-  const W = Number($("plateW").value), H = Number($("plateH").value);
-  const N = Number($("tscale").value), M = Number($("mscale").value);
-  if (!(W > 0 && H > 0 && N > 0 && M > 0)) return null;
+const last = {};  // the last number of each field that the program can use
+function typed(id) {  // the number typed in a field; half typed, or wrong (problem() says so): the one before. 0: none yet
+  const el = $(id), v = Number(el.value);
+  if (el.value === "" && !el.validity.badInput && !el.defaultValue) last[id] = 0;  // it can be empty
+  else if (el.value !== "" && v >= Number(el.min) && v <= Number(el.max)) last[id] = v;
+  return last[id] || 0;
+}
+function fixedSize() {  // the part of the page that fills a plate of the typed size at the typed scale, less its strips
+  const [W, H, N, M] = ["plateW", "plateH", "tscale", "mscale"].map(typed);
+  if (!(W && H && N && M)) return null;
   const mg = margins(W, H), k = M / N, mapH = H - mg[0] - mg[1];  // k: plate mm per page mm
   return { W, H, N, M, mapH, w: W / k, h: Math.max(mapH, 0) / k };
 }
@@ -465,24 +525,11 @@ function fixedRect() {
   const y0 = Math.min(Math.max(centre[1] - s.h / 2, 0), Math.max(0, PAGE.height_mm - s.h));
   return [x0, y0, x0 + s.w, y0 + s.h];
 }
-function fixedInfo() {
-  const s = fixedSize(), el = $("fixedInfo");
-  let text = "", now = "";
-  if (!$("mscale").value) text = T("fixed_no_scale");
-  else if (!s) text = T("fixed_missing");
-  else if (s.mapH <= 0) text = T("fixed_no_room", { margins: f(margins(s.W, s.H)[0] + margins(s.W, s.H)[1]) });
-  else if (s.w > PAGE.width_mm || s.h > PAGE.height_mm) text = T("fixed_too_big", { w: f(s.w), h: f(s.h) });
-  else now = T("fixed_ok", { W: s.W, mapH: f(s.mapH), w: f(s.w), h: f(s.h) });
-  el.textContent = text;  // only what is wrong is in view
-  more($("plateSize"), now);
-}
 
 // The printer's bed, and the pieces a larger plate is cut into (pieces.py does the same, and
 // moves a cut a little off the Braille: so the page says "about").
-function bed() {
-  const w = Number($("bedW").value), d = Number($("bedH").value);
-  return w >= 50 && d >= 50 ? [w, d] : PAGE.bed_mm;
-}
+const bed = () => [typed("bedW"), typed("bedH")];
+function setBed(b) { for (const [i, id] of ["bedW", "bedH"].entries()) $(id).value = $(id).defaultValue = b[i]; }
 function plateSize() {  // the whole plate (mm), its map's part of it and where that is on the page; null if not known yet
   const w = window_();
   if (!w) return null;
@@ -490,8 +537,8 @@ function plateSize() {  // the whole plate (mm), its map's part of it and where 
     const s = fixedSize();
     return s && { W: s.W, H: s.H, k: s.M / s.N, win: w, top: margins(s.W, s.H)[0] };
   }
-  const width = Number($("width").value);
-  if (!(width > 0)) return null;
+  const width = typed("width");
+  if (!width) return null;
   const xs = w.filter((_, i) => i % 2 === 0), ys = w.filter((_, i) => i % 2 === 1);
   const win = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], k = width / (win[2] - win[0]);
   const mg = margins(width);
@@ -541,11 +588,12 @@ function cutLines() {  // the cuts on the page (svg), where they cross the map
 function window_() {
   if (mode === "fixed") return fixedRect();
   if (mode === "rect") return rect ? rect : null;
-  return closed && pts.length >= 3 ? pts.flat() : null;
+  return pts.length >= 3 ? pts.flat() : null;  // closed by itself
 }
 
 // The page picture is not something to drag away, and the right button closes a polygon
 // instead of opening the browser's menu.
+let dropped = null;  // the rectangle there was before this one
 img.draggable = false;
 img.addEventListener("dragstart", ev => ev.preventDefault());
 wrap.addEventListener("contextmenu", ev => ev.preventDefault());
@@ -558,6 +606,8 @@ wrap.addEventListener("pointerdown", ev => {
   if (ev.button !== 0) return;
   ev.preventDefault();  // no text selection, no dragging of the picture
   const p = toMm(ev);
+  if (offMap) { $("mePlace").value = ""; offMap = false; }  // the place is chosen here instead
+  typing = false;
   if (placing) {
     placing = false;
     ev.preventDefault();
@@ -575,10 +625,12 @@ wrap.addEventListener("pointerdown", ev => {
     const last = pts[pts.length - 1], again = last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 4 * mmPerPx();
     if (near && pts.length >= 3) closed = true;
     else if (!again) pts.push(p);  // the second click of a double click adds no corner
+    typing = pts.length < 3;  // half drawn, like a field half typed
     update();
+    check();
     return;
   }
-  drag = p; rect = null; wrap.setPointerCapture(ev.pointerId); update();
+  drag = p; dropped = rect; rect = null; wrap.setPointerCapture(ev.pointerId); update();
 });
 wrap.addEventListener("pointermove", ev => {
   if (moving) { centre = toMm(ev); update(); return; }
@@ -594,10 +646,12 @@ function releaseFocus() {
 function endPointer() {  // the button is released, or the browser took the pointer away
   moving = false;
   releaseFocus();
-  if (!drag) return;
-  drag = null;
-  if (rect && (rect[2] - rect[0] < 2 || rect[3] - rect[1] < 2)) rect = null;   // a click, not a drag
-  update();
+  if (drag) {
+    drag = null;
+    if (!rect || rect[2] - rect[0] < 2 || rect[3] - rect[1] < 2) rect = APP ? dropped : null;   // a click, not a drag
+    update();
+  }
+  check();
 }
 wrap.addEventListener("pointercancel", endPointer);
 wrap.addEventListener("pointerup", endPointer);
@@ -608,11 +662,11 @@ function command() {
   if (PAGE.page) c += ` --page ${PAGE.page}`;
   const w = window_();
   if (w) c += ` --crop ${w.map(f).join(",")}`;
-  const M = Number($("mscale").value);
-  if (M > 0 && M !== PAGE.map_scale) c += ` --map-scale ${M}`;
+  const M = typed("mscale");
+  if (M && M !== PAGE.map_scale) c += ` --map-scale ${M}`;
   const s = mode === "fixed" && w ? fixedSize() : null;
   if (s) c += ` --plate ${s.W},${s.H} --scale ${s.N}`;
-  else if (mode !== "fixed" && $("width").value) c += ` --width ${$("width").value}`;
+  else if (mode !== "fixed" && typed("width")) c += ` --width ${typed("width")}`;
   c += ` --lang ${$("lang").value}`;
   if (!$("dTitle").checked) c += ' --title ""';
   if (!$("dNorth").checked) c += " --set features.north_symbol=false";
@@ -631,7 +685,7 @@ function command() {
 
 const EARTH_M = 111320;
 function onEarth(g) {  // the place of a point of the page: [latitude, longitude], as the build works it out (geo.on_earth)
-  const [lat, lon] = mapCentre(), m = Number($("mscale").value) / 1000, a = PAGE.north_deg * Math.PI / 180;
+  const [lat, lon] = mapCentre(), m = typed("mscale") / 1000, a = PAGE.north_deg * Math.PI / 180;
   const right = (g.x - PAGE.width_mm / 2) * m, up = (PAGE.height_mm / 2 - g.y) * m;
   const east = right * Math.cos(a) + up * Math.sin(a), north = up * Math.cos(a) - right * Math.sin(a);
   return [lat + north / EARTH_M, lon + east / (EARTH_M * Math.cos(lat * Math.PI / 180))];
@@ -662,120 +716,228 @@ function parseLatLon(text) {
 }
 function movePoint(g) {  // the cone somewhere else: its old coordinates, and "Where I am", were of another place
   geo = g;
-  if (!g.me) $("mePlace").value = "";
+  $("mePlace").value = "";
+  offMap = false;
   update(false);
 }
 document.querySelectorAll("input[name=point]").forEach(r => r.addEventListener("change", () => {
   setPoint(r.value);
-  placing = chosen() && !geo;  // the next click on the map says where
-  if (!chosen() && geo && geo.me) movePoint(null); else update(false);
+  if (!chosen() && geo?.me) movePoint(null); else update(false);
+  placing = chosen() && !!geo.auto;
+  showPoint();
 }));
 $("placeGeo").addEventListener("click", () => { placing = !placing; showPoint(); });
-for (const id of ["geoX", "geoY"]) $(id).addEventListener("change", () => {  // typed: without a mouse
-  const [x, y] = [$("geoX").value, $("geoY").value];
-  if (x === "" || y === "") return;
+$("geoX").max = PAGE.width_mm; $("geoY").max = PAGE.height_mm;
+for (const [id, k] of [["geoX", "x"], ["geoY", "y"]]) $(id).addEventListener("change", e => {  // typed: without a mouse
+  if (e.target.value === "" && !e.target.validity.badInput) { e.target.value = f(geo[k]); return; }  // left empty: as it was
   placing = false;
-  movePoint({ x: Number(x), y: Number(y), text: "" });
+  movePoint({ x: geo.x, y: geo.y, [k]: Number(e.target.value), text: "" });
 });
-$("geoText").addEventListener("input", e => { if (geo) { geo.text = e.target.value; update(false); } });
+$("geoText").addEventListener("input", e => { geo = { ...geo, text: e.target.value, auto: false }; update(false); });
 
-function update(syncFields = true) {
+function update(syncFields = true) {  // the page changed
   stale();
+  settle(syncFields);
+}
+function settle(syncFields = true) {  // what follows from it: a cone not chosen yet, what the program says of the plate, the picture
+  if (chosen() && (!geo || geo.auto)) geo = { ...middle(), text: "", auto: true };
+  askPlate();
+  show(syncFields);
+}
+function show(syncFields = true) {
   draw();
   const w = window_();
   if (syncFields) {
     const shown = mode === "rect" ? rect : mode === "fixed" ? w : null;
-    rectFields.forEach((el, i) => { el.value = shown ? f(shown[i]) : ""; el.disabled = mode === "fixed" && i >= 2; });
+    rectFields.forEach((el, i) => { el.value = shown ? f(shown[i]) : ""; });
     $("points").value = mode === "poly" && pts.length ? pts.map(p => p.map(f).join(",")).join(", ") : "";
+    unread = false;
   }
   let text = T("whole_page");
   if (w) {
     const xs = w.filter((_, i) => i % 2 === 0), ys = w.filter((_, i) => i % 2 === 1);
     const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
     const kind = mode === "rect" ? T("kind_rect") : mode === "fixed" ? T("kind_fixed") : T("kind_poly", { n: pts.length });
-    text = (APP ? "" : `--crop ${w.map(f).join(",")}\n`) + T("crop_info", { kind, w: f(bw), h: f(bh) });
-  } else if (mode === "fixed") {
-    text = T("fixed_see");
-  } else if (mode === "poly" && pts.length) {
-    text = pts.length > 1 ? T("points_n", { n: pts.length }) : T("points_1");
+    text = `--crop ${w.map(f).join(",")}\n` + T("crop_info", { kind, w: f(bw), h: f(bh) });
   }
-  $("crop").textContent = text;
-  $("crop").hidden = !!APP && (!!w || mode === "fixed");  // numbers for the command; in the app only what is still to do
-  more($("windowBox"), w ? text : "");
+  $("crop").textContent = text;  // numbers for the command
   $("cmd").textContent = command();
   showPoint();
-  fixedInfo();
   piecesInfo();
+  const s = mode === "fixed" ? fixedSize() : null;  // how much of the plate is map: seen in the rectangle, said with its size
+  more($("plateSize"), s && s.mapH > 0 ? T("fixed_ok", { W: Math.round(s.W), mapH: Math.round(s.mapH) }) : "");
   $("undo").disabled = mode !== "poly" || !pts.length;
   $("close").disabled = mode !== "poly" || closed || pts.length < 3;
 }
 
+// ---------------------------------------------------------------- what the page says
+// In one place, over "Build", and one thing at a time: what is wrong, or what has just been done. What is wrong begins with the
+// name of its field and says what to type there. It is said on leaving the field, never while one types, and it goes away as soon
+// as it is put right; "Build" says it again and goes to that field. Until 26 December 2026 there were ten places, that spoke
+// at every key ("2 mm is too small" on the way to 200) and could say opposite things at once.
+let wrong = null;  // what is wrong, while the page says it: [the field, the words]
+function say(text, bad = null) {
+  mark(wrong, false);
+  wrong = bad;
+  mark(wrong, true);
+  $("buildStatus").classList.toggle("alert", !!bad);
+  put($("buildStatus"), text);
+}
+function put(line, text) {  // in a line that a screen reader speaks: the same words again are heard again
+  const again = !!text && line.textContent === text && line.getAttribute("aria-live") !== "off";
+  line.textContent = again ? "" : text;
+  if (again) setTimeout(() => { if (!line.textContent) line.textContent = text; }, 60);
+}
+function mark(bad, on) {  // the field to put right: in red, and the words are its description
+  const el = bad && $(bad[0]);
+  if (!el || !el.matches("input, textarea")) return;
+  const ids = (el.getAttribute("aria-describedby") || "").split(" ").filter(id => id && id !== "buildStatus");
+  el.setAttribute("aria-invalid", String(on));
+  if (on) ids.unshift("buildStatus");
+  if (ids.length) el.setAttribute("aria-describedby", ids.join(" ")); else el.removeAttribute("aria-describedby");
+}
+// Said by the page alone: a browser also calls wrong, and a screen reader says so, a number that is not a multiple of the arrows' step.
+document.querySelectorAll("main input[type=number]").forEach(el => el.setAttribute("aria-invalid", "false"));
+const fail = text => say(text, [null, text]);  // wrong, but in no field
+let old = false;  // the last plate built is of the page as it was: its picture and "Save the files" are gone, and one is told why
+const quiet = () => running || old ? T("build_again") : "";  // nothing to put right
+const waiting = () => !!APP && ahead.key !== plateKey();  // for what the program says of the plate as it is now
+function check() {  // after a change, or an answer of the program
+  const all = problems(), now = typing || moving || drag ? null : all.find(p => !p[2]);
+  if (wrong && (wrong[3] && waiting() || all.some(p => p[0] === wrong[0] && p[1] === wrong[1]))) return;  // still so, or not known yet
+  if (now) say(now[1], now); else if (wrong) say(quiet());
+}
+let typing = false;  // a field is half typed
+document.querySelector("main").addEventListener("input", e => {
+  if (!e.target.matches("textarea, input:not([type=radio], [type=checkbox])")) return;
+  typing = true;
+  check();
+});
+document.querySelector("main").addEventListener("change", () => { typing = false; check(); });
+document.querySelector("main").addEventListener("focusout", () => { typing = false; });
+function goTo(bad) {  // "Build" with something wrong: to its field, that reads it out as its description, so not twice
+  const line = $("buildStatus"), el = bad[0] && $(bad[0]);
+  if (el?.matches("input, textarea")) line.setAttribute("aria-live", "off");
+  say(bad[1], bad);
+  if (!el) return;
+  if ($("more").contains(el)) $("more").open = true;
+  el.focus();
+  el.select?.();
+  setTimeout(() => line.setAttribute("aria-live", "polite"), 300);
+}
+if (!APP) $("cmd").before($("buildStatus"));
+// What would stop the build of the page as it is, in the order of the page: [the field, what to do, true if it is only missing: then
+// it is said at "Build", not before, true if the program says it].
+let offMap = false, unread = false;  // "Where I am" is not on this map; the corners typed cannot be read
+const problem = () => problems()[0];
+function problems() {
+  const name = id => {  // as the page calls it: up to the first comma ("Scale of the plate, 1 to")
+    const el = $(id), label = el.labels[0];
+    return (el.getAttribute("aria-label") || (label.querySelector("[data-t]") || label).textContent).split(",")[0].trim();
+  };
+  const number = (id, empty = false) => {
+    const el = $(id), v = el.validity;
+    if (el.value === "" && !v.badInput ? empty : !(v.badInput || v.rangeUnderflow || v.rangeOverflow)) return null;
+    return [id, T("wrong_number", { field: name(id), min: el.min, max: Math.floor(el.max) })];
+  };
+  const place = id => $(id).value.trim() && !parseLatLon($(id).value) ? [id, T("wrong_place", { field: name(id) })] : null;
+  const flat = (id, than) => rectFields.every(el => el.value !== "") && Math.abs($(id).value - $(than).value) < 1
+    && [id, T("wrong_side", { field: name(id), other: name(than) })];
+  const me = !!APP && !!$("mePlace").value.trim(), fixed = mode === "fixed";
+  if (PAGE.image_only) return [[null, T("image_only"), true]];  // it is at the top of the page already
+  return [
+    ...(APP ? [place("mapCentre"), place("mePlace"), me && !$("mapCentre").value.trim() && ["mapCentre", T("centre_needed")]] : []),
+    offMap && ["mePlace", T("off_map")],
+    ...(chosen() ? [number("geoX"), number("geoY"), place("geoText")] : []),
+    $("slopes").checked && typedStep() === null
+      && ["slopeStep", T("wrong_number", { field: name("slopeStep"), min: decimal(SLOPE_STEP[0]), max: SLOPE_STEP[1] })],
+    (fixed || me) && $("mscale").value === "" && !$("mscale").validity.badInput && ["mscale", T("scale_needed"), !me],
+    ...(fixed ? ["plateW", "plateH", "tscale"].map(id => number(id)) : [number("width", true)]),
+    ...(mode === "poly" ? [] : rectFields.slice(0, fixed ? 2 : 4).map(el => number(el.id, true))),
+    ...(mode === "rect" ? [flat("cx1", "cx0"), flat("cy1", "cy0")] : []),
+    mode === "poly" && (unread || pts.length < 3) && ["points", T("points_few")],
+    number("bedW"), number("bedH"), number("mscale", true), tooMuch(),
+  ].filter(Boolean);
+}
+function tooMuch() {  // a plate with no room for the map, or larger than the page, or a cone off it: in the app the program says it
+  if (APP) return ahead.problem && ahead.key === plateKey() ? [ahead.field, ahead.problem, false, true] : null;
+  const s = mode === "fixed" ? fixedSize() : null, mg = s && margins(s.W, s.H), area = svg.querySelector("rect.shape, polygon.shape");
+  if (s && s.mapH < Math.max(10, PAGE.min_map_share * s.H)) return ["plateH", T("fixed_no_room", { margins: f(mg[0] + mg[1]) })];
+  if (s && (s.w > PAGE.width_mm || s.h > PAGE.height_mm)) return ["tscale", T("fixed_too_big", { w: f(s.w), h: f(s.h) })];
+  return chosen() && geo && area && !area.isPointInFill(new DOMPoint(geo.x, geo.y)) ? ["geoX", T("pipeline.point_outside")] : null;
+}
+
 document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", () => {
-  mode = r.value; $("howto").textContent = HOWTO[mode];
+  const before = window_();
+  mode = r.value;
   if (mode === "fixed" && !centre) {  // start where the rectangle was, or in the middle of the page
     centre = rect ? [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2] : [PAGE.width_mm / 2, PAGE.height_mm / 2];
   }
+  startShape(before);
   showForMode();
   update();
 }));
 ["plateW", "plateH", "tscale", "mscale"].forEach(id => $(id).addEventListener("input", () => update()));
 ["bedW", "bedH"].forEach(id => $(id).addEventListener("input", () => update(false)));
-[$("bedW").value, $("bedH").value] = PAGE.bed_mm;
+setBed(PAGE.bed_mm);
+$("mscale").addEventListener("change", e => { if (!e.target.value && PAGE.map_scale) { e.target.value = PAGE.map_scale; update(); } });  // the sheet's own
 $("slopes").addEventListener("change", () => { showSlopeStep(); update(false); });
-$("slopeStep").addEventListener("input", () => { showSlopeStep(); update(false); });
+$("slopeStep").addEventListener("input", () => update(false));
 $("lang").addEventListener("change", () => update(false));
 // What the plate holds besides the map: the title and north symbols change the margins,
 // so the window of a fixed-size plate too.
 const DETAILS = ["dTitle", "dNorth", "scalebar", "dQr", "dEdge"];
-DETAILS.forEach(id => $(id).addEventListener("change", () => { $("detailsStatus").textContent = ""; update(); }));
+DETAILS.forEach(id => $(id).addEventListener("change", () => update()));
 $("onlyMap").addEventListener("click", () => {
   DETAILS.forEach(id => { $(id).checked = id === "dQr"; });  // with no cone there is no code either
   setPoint("none");
-  $("detailsStatus").textContent = T("only_map_done");
   update();
+  if (!problem()) say(T("only_map_done"));
 });
-$("howto").textContent = HOWTO[mode];
 showForMode();
 setPoint(PAGE.auto_point ? "middle" : "none");
 $("width").addEventListener("input", () => update(false));
 $("zin").addEventListener("click", () => { zoom = Math.min(8, zoom * 1.5); layout(); });
 $("zout").addEventListener("click", () => { zoom = Math.max(0.25, zoom / 1.5); layout(); });
 $("clear").addEventListener("click", () => { rect = null; pts = []; closed = false; centre = null; update(); });
-$("undo").addEventListener("click", () => { closed = false; pts.pop(); update(); });
+$("undo").addEventListener("click", () => { closed = false; pts = pts.slice(0, -1); typing = pts.length < 3; update(); });
 $("close").addEventListener("click", () => { if (pts.length >= 3) closed = true; update(); });
 
 // Typed window: exact values, the same as drawing.
 const rectFields = ["cx0", "cy0", "cx1", "cy1"].map(id => $(id));
 rectFields[0].max = rectFields[2].max = PAGE.width_mm; rectFields[1].max = rectFields[3].max = PAGE.height_mm;
 function fromRectFields() {
+  if (rectFields.slice(0, mode === "fixed" ? 2 : 4).some(el => el.value === "" || el.validity.rangeUnderflow || el.validity.rangeOverflow)) return;
   if (mode === "fixed") {  // Left and Top move the plate; its size stays
-    const s = fixedSize(), l = Number(rectFields[0].value), t = Number(rectFields[1].value);
-    if (s && rectFields[0].value !== "" && rectFields[1].value !== "") centre = [l + s.w / 2, t + s.h / 2];
+    const s = fixedSize();
+    if (s) centre = [Number(rectFields[0].value) + s.w / 2, Number(rectFields[1].value) + s.h / 2];
     update();
     return;
   }
-  const v = rectFields.map(el => Number(el.value));
-  if (rectFields.some(el => el.value === "") || v.some(Number.isNaN)) return;
-  const r = [Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.max(v[0], v[2]), Math.max(v[1], v[3])];
-  rect = [Math.max(0, r[0]), Math.max(0, r[1]), Math.min(PAGE.width_mm, r[2]), Math.min(PAGE.height_mm, r[3])];
-  if (rect[2] - rect[0] < 1 || rect[3] - rect[1] < 1) rect = null;
-  document.querySelector("input[value=rect]").checked = true; mode = "rect"; $("howto").textContent = HOWTO.rect;
+  const v = rectFields.map(el => Number(el.value)), r = [Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.max(v[0], v[2]), Math.max(v[1], v[3])];
+  if (r[2] - r[0] < 1 || r[3] - r[1] < 1) return;
+  rect = r;
+  document.querySelector("input[value=rect]").checked = true; mode = "rect";
   update(false);
 }
 function fromPoints() {
   const v = $("points").value.split(/[,\s;]+/).filter(Boolean).map(Number);
-  if (v.some(Number.isNaN) || v.length < 6 || v.length % 2) { $("crop").textContent = T("points_wrong"); return; }
-  pts = []; for (let i = 0; i < v.length; i += 2) pts.push([v[i], v[i + 1]]);
+  unread = v.some(Number.isNaN) || v.length < 6 || v.length % 2 > 0;
+  if (unread) { update(false); return; }
+  pts = []; for (let i = 0; i < v.length; i += 2) pts.push([Math.min(Math.max(v[i], 0), PAGE.width_mm), Math.min(Math.max(v[i + 1], 0), PAGE.height_mm)]);
   closed = true;
-  document.querySelector("input[value=poly]").checked = true; mode = "poly"; $("howto").textContent = HOWTO.poly;
+  document.querySelector("input[value=poly]").checked = true; mode = "poly";
   update(false);
 }
 rectFields.forEach(el => el.addEventListener("change", fromRectFields));
+$("cropForm").addEventListener("focusout", e => {  // one left empty: the numbers in use again
+  if (!e.currentTarget.contains(e.relatedTarget) && rectFields.some(el => el.value === "" && !el.validity.badInput)) show();
+});
 $("points").addEventListener("change", fromPoints);
 $("cropForm").addEventListener("submit", e => { e.preventDefault(); fromRectFields(); });
 $("copy").addEventListener("click", () => navigator.clipboard?.writeText(command()));
 window.addEventListener("resize", layout);
-img.addEventListener("load", () => { layout(); update(); });
+img.addEventListener("load", () => { layout(); settle(); if (window_()) lookAt(middle()); });  // the part of the map chosen in view
 
 // ================================================================ the app (app.py)
 // The same page as the first page of the app: a list of maps, and "Build" instead of a
@@ -800,7 +962,7 @@ function pageState() {
   return { mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), writing: writing(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
     tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
     slopes: $("slopes").checked, slopeStep: $("slopeStep").value, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
-    point: pointWhere(), geo: geo ? [{ ...geo, me: !!geo.me }] : [], simpleBar: true };
+    point: pointWhere(), geo: geo ? [{ ...geo, me: !!geo.me, auto: !!geo.auto }] : [], simpleBar: true };
 }
 function restoreState(st) {
   for (const id of ["mapCentre", "plateName", "plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
@@ -810,25 +972,23 @@ function restoreState(st) {
   showSlopeStep();
   for (const [id, on] of Object.entries(st.details || {})) if ($(id)) $(id).checked = on;
   if (st.preset === "simple" && !st.simpleBar) $("scalebar").checked = true;  // saved before 5 December 2026, when the page took it off
-  geo = (st.geo || []).map(g => ({ x: g.x, y: g.y, text: g.text || "", me: !!g.me }))[0] || null;  // two, in a map saved before 14 December 2026
+  geo = (st.geo || []).map(g => ({ x: g.x, y: g.y, text: g.text || "", me: !!g.me, auto: !!g.auto }))[0] || null;  // two, in a map saved before 14 December 2026
   $("mePlace").value = geo && geo.me ? geo.text : "";  // the area is theirs, so say whose place it is
   setPoint(st.point || (geo ? "chosen" : (st.details || {}).dPoint === false || !PAGE.auto_point ? "none" : "middle"));
   rect = st.rect || null; pts = st.pts || []; closed = !!st.closed; centre = st.centre || null;
-  $("more").open = chosen() && !!geo && !geo.me;  // a point put by hand is in view again
   setMode(st.mode || "fixed");
   setPreset(st.preset || "detailed");
   setWriting(st.writing || APP.start_writing);
 }
 function buildOptions() {
-  const M = Number($("mscale").value);
-  const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: M > 0 ? M : null, lang: $("lang").value, slopes: $("slopes").checked,
+  const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: typed("mscale") || null, lang: $("lang").value, slopes: $("slopes").checked,
     bed: bed(),
     slope_step: $("slopes").checked ? slopeStep() : null,
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
                point: pointWhere() !== "none", point_middle: pointWhere() === "middle" && !PAGE.auto_point, qr: $("dQr").checked,
                edge: $("dEdge").checked }, geo: [], map_centre: mapCentre() };
   if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; o.scale = s.N; } }
-  else if ($("width").value) o.width = Number($("width").value);
+  else if (typed("width")) o.width = typed("width");
   if (chosen() && geo) {  // no coordinates typed: the build works them out
     const ll = typedPlace();
     o.geo.push({ x: Number(f(geo.x)), y: Number(f(geo.y)), ...(ll && { lat: ll[0], lon: ll[1] }) });
@@ -840,7 +1000,7 @@ function buildOptions() {
 // true north: good to some tens of metres, like the phone that gives the other one.
 function placeOnPage(mapAt, me) {  // the place on the page (mm)
   const east = (me[1] - mapAt[1]) * EARTH_M * Math.cos(mapAt[0] * Math.PI / 180), north = (me[0] - mapAt[0]) * EARTH_M;
-  const a = PAGE.north_deg * Math.PI / 180, k = 1000 / Number($("mscale").value);
+  const a = PAGE.north_deg * Math.PI / 180, k = 1000 / typed("mscale");
   return { x: PAGE.width_mm / 2 + (east * Math.cos(a) - north * Math.sin(a)) * k,
     y: PAGE.height_mm / 2 - (east * Math.sin(a) + north * Math.cos(a)) * k };
 }
@@ -854,76 +1014,76 @@ function blankShare(r) {
   for (let i = 0; i < d.length; i += 4) if (Math.min(d[i], d[i + 1], d[i + 2]) >= 245) n++;
   return n / (w * h);
 }
-let coordProblem = "";  // while there is one, nothing is built: the plate would be somewhere else
-function useCoordinates() {
-  const say = key => { $("coordStatus").textContent = key; coordProblem = ""; };
-  const stop = key => { say(T(key)); coordProblem = T(key); };
-  stale();
-  const mapText = $("mapCentre").value.trim(), meText = $("mePlace").value.trim();
-  if (geo && geo.me) { geo = null; setPoint("middle"); update(false); }  // a place that is no longer said is not marked
-  if (!meText) { say(""); update(); return; }  // the middle of the map alone: the point at the middle (position.auto)
-  const mapAt = parseLatLon(mapText), me = parseLatLon(meText);
-  if (mapText && !mapAt) { stop("coord_bad_map"); return; }
-  if (!me) { stop("coord_bad_me"); return; }
-  if (!mapAt) { stop("coord_need_map"); return; }
-  if (!(Number($("mscale").value) > 0)) { stop("coord_need_scale"); return; }
-  const p = placeOnPage(mapAt, me), before = centre;
-  if (p.x < 0 || p.y < 0 || p.x > PAGE.width_mm || p.y > PAGE.height_mm) { stop("coord_outside"); return; }
+function useCoordinates() {  // the plate goes around "Where I am", and the cone marks it; what is missing or wrong, problem() says it
+  const mapAt = mapCentre(), me = parseLatLon($("mePlace").value), before = centre;
+  offMap = false;
+  if (geo && geo.me) { geo = null; setPoint("middle"); }  // a place that is no longer said is not marked
+  if (!mapAt || !me || !typed("mscale")) { update(); return; }
+  const p = placeOnPage(mapAt, me);
   centre = [p.x, p.y];
   const r = fixedRect();
-  if (r && APP.blank_share < 1 && blankShare(r) >= APP.blank_share) {
-    centre = before;
-    stop("coord_outside");
-    return;
-  }
-  geo = { x: p.x, y: p.y, text: meText, me: true };  // the cone is there
+  offMap = p.x < 0 || p.y < 0 || p.x > PAGE.width_mm || p.y > PAGE.height_mm || !!r && APP.blank_share < 1 && blankShare(r) >= APP.blank_share;
+  if (offMap) { centre = before; update(); return; }
+  geo = { x: p.x, y: p.y, text: $("mePlace").value.trim(), me: true };
   setPoint("chosen");
   placing = false;
   setMode("fixed");
-  $("stage").scrollTo({ left: p.x / mmPerPx() - $("stage").clientWidth / 2, top: p.y / mmPerPx() - $("stage").clientHeight / 2 });
+  lookAt(p);
   say(T(r && Math.hypot((r[0] + r[2]) / 2 - p.x, (r[1] + r[3]) / 2 - p.y) > 1 ? "coord_edge" : "coord_found"));
 }
 for (const id of ["mapCentre", "mePlace", "mscale"]) $(id).addEventListener("change", useCoordinates);
-async function api(path, body) {
-  const url = `${path}${path.includes("?") ? "&" : "?"}t=${APP.token}`;
-  const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
-                                                         body: JSON.stringify(body) });
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const gone = () => Object.assign(new Error(APP.ui.closed), { gone: true });  // nobody answers: its black window was closed
+async function api(path, body) {  // body: what is asked, or a file
+  const url = `${path}${path.includes("?") ? "&" : "?"}t=${APP.token}`, file = body instanceof File;
+  const headers = file ? { "X-File-Name": encodeURIComponent(body.name) } : { "Content-Type": "application/json" };
+  const r = await fetch(url, body === undefined ? {} : { method: "POST", headers, body: file ? body : JSON.stringify(body) })
+    .catch(() => { throw gone(); });
+  if (r.status === 403) throw gone();  // it was opened again: this page is of the one before
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
-async function follow(job) {  // the build's progress lines, until it is done: each one to see (buildProgress),
-  // and to hear (buildHeard) the step it is at, at most every app.announce_every_s seconds (0 = never), not minutes of silence
-  const every = (APP.announce_every_s ?? 30) * 1000;
-  let heard = Date.now(), said = "";
-  for (;;) {
-    const j = await api(`/api/job?id=${job}`);
-    const line = j.lines.length ? j.lines[j.lines.length - 1] : "";
+async function follow(job, still, now) {  // the build's progress lines, until it is done, or no longer to be followed (still()): each
+  // one to see (buildProgress), and to hear (buildHeard) the step it is at, at most every app.announce_every_s seconds (0 = never),
+  // not minutes of silence; now: at once
+  const every = APP.ui.announce_every_s * 1000;
+  let heard = Date.now(), said = "", lost = 0;
+  while (still()) {
+    let j;
+    try { j = await api(`/api/job?id=${job}`); lost = 0; } catch (e) {
+      if (!e.gone || ++lost > 5) throw e;  // an answer lost (the computer was asleep) is not the end
+      await pause(1000);
+      continue;
+    }
+    if (!still()) break;
+    if (j.state === "done") return j;
+    if (j.state !== "running") throw Object.assign(new Error(j.error || APP.ui.stopped), { stopped: j.state === "stopped" });
+    const line = j.lines.at(-1) || "";
     $("buildProgress").textContent = line;
-    if (every > 0 && line && line !== said && Date.now() - heard >= every && j.state === "running") {
-      $("buildHeard").textContent = line;  // role=status: the screen reader says it, once
+    if (line && (now || every > 0 && line !== said && Date.now() - heard >= every)) {
+      put($("buildHeard"), line);  // role=status: the screen reader says it, once
       heard = Date.now();
       said = line;
+      now = false;
     }
-    if (j.state === "done") return j;
-    if (j.state === "error") throw new Error(j.error);
-    await new Promise(r => setTimeout(r, 600));
+    await pause(600);
   }
+  return null;
 }
 // The plate that was built, while the page still says what it was built from: its picture,
 // "Save the files" and "Adjust" (another window, the same as a page of its own: /tavoletta).
 function stale() {  // something changed on the page: the plate on it is no longer the one it describes
   edits++;
-  if (!APP || !built) return;
-  showBuilt(null);
-  $("buildStatus").textContent = "";
+  if (built) { showBuilt(null); old = true; }
+  if (!wrong && $("buildStatus").textContent !== quiet()) say(quiet());
 }
 function showBuilt(job, readable = true) {  // a map that cannot be read: only "Adjust", no plate to look at or to save
   built = job;
   $("resultBox").hidden = !job;
   $("saveBtn").hidden = !readable;
   $("flip").hidden = !job || !readable;
-  $("saveStatus").textContent = $("buildProgress").textContent = $("buildHeard").textContent = "";
+  $("buildProgress").textContent = $("buildHeard").textContent = "";
   if (job && readable) $("preview").src = `/api/preview?job=${job}&t=${APP.token}`;
   showPlate(!!job && readable);
 }
@@ -934,28 +1094,40 @@ function piecesDone(p) {  // after a build: how many pieces it came out in
 function showPlate(on) {
   $("preview").hidden = !on;
   wrap.hidden = on;
-  $("zin").hidden = $("zout").hidden = on;
+  $("zin").hidden = $("zout").hidden = $("howto").hidden = on;
   $("flip").textContent = T(on ? "show_map" : "show_plate");
   if (!on) layout();
 }
-function onePage() {  // the things that matter first; all the others in "Other options", then "Build", the picture last
+function onePage() {  // the things that matter first; all the others in "More options", then "Build", the picture last
   document.body.classList.add("app");
   const main = document.querySelector("main");
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
-  main.prepend(document.querySelector("main > h1"), $("uiLang"));
-  // The part of the map in one place: its shape, its size, and drawing it or typing it.
-  $("moreBox").prepend($("addBox"), $("nameBox"), $("shapeBox"), $("fixedBox"), $("widthBox"), $("howto"), $("drawRow"), $("windowBox"),
-    $("pointsBox"), $("crop"), $("bedBox"), $("detailsTitle"), $("detailsBox"), $("pointBox"));
+  main.prepend(document.querySelector("main > h1"), $("uiLang"), $("helpBtn"));
+  // In view, what changes from one plate to the next: "non sono cose rare", the name, another map, the language and the slopes
+  // (7 December 2026); and the cone, which one looks for before building (26 December 2026).
+  $("writingBox").after($("langBox"));
+  $("coordBox").after($("pointBox"), $("slopesBox"));
+  $("optionsTitle").hidden = true;
+  // The part of the map in one place: its shape, its size (and the print bed, for the pieces it comes in), and typing where it is.
+  $("moreBox").prepend($("shapeBox"), $("fixedBox"), $("widthBox"), $("bedBox"), $("drawRow"), $("windowBox"),
+    $("pointsBox"), $("detailsTitle"), $("detailsBox"));
+  $("crop").hidden = true;
   $("stageBar").hidden = false;
-  $("stageBar").append($("zin"), $("zout"));
+  $("stageBar").append($("zin"), $("zout"), $("howto"));  // what a click on the map does is said over the map
   $("app").append($("stage"));
   img.alt = T("img_alt_app");
   $("preview").alt = T("preview_alt");
-  more(document.querySelector("input[name=mode][value=fixed]").closest("[data-tip]"), T("tip_fixed_app"));
-  new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${$("buildSection").offsetHeight}px`)).observe($("buildSection"));
+  let before = 0;  // the bar's height: when a message makes it grow over the field one is in, the page goes up as much
+  new ResizeObserver(() => {
+    const bar = $("buildSection"), on = document.activeElement, r = on.getBoundingClientRect(), high = bar.offsetHeight;
+    document.documentElement.style.setProperty("--bar", `${high}px`);
+    if (high > before && !bar.contains(on) && r.top < innerHeight - before && r.bottom > innerHeight - high) on.scrollIntoView({ block: "nearest" });
+    before = high;
+    putTip();
+  }).observe($("buildSection"));
 }
 // "Interface language", at the top of each page of the app: the words of every page and message, never the
-// plate's language ("Language of the model"). The server remembers it; every open page reloads in it, and
+// plate's language ("Language of the plate"). The server remembers it; every open page reloads in it, and
 // keep() first saves what this page would lose. The page that changed it gets the focus back on the switch.
 const KEPT = "pdf-map-to-stl:page1";
 function languageSwitch(ui, keep, say) {
@@ -981,6 +1153,22 @@ function languageSwitch(ui, keep, say) {
     sessionStorage.removeItem("pdf-map-to-stl:ui-focus");
   } catch (e) { /* not kept */ }
 }
+// "Show the explanations", under the language: written under each choice, not in a bubble (show(on)). For every page of the app,
+// remembered by the server; the open pages follow without reloading.
+function helpSwitch(ui, show) {
+  const b = $("helpBtn"), channel = new BroadcastChannel("pdf-map-to-stl");
+  const set = on => { b.setAttribute("aria-pressed", String(on)); show(on); };
+  b.textContent = ui.help_label;
+  b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    set(on);
+    channel.postMessage({ by: "help", on });
+    api("/api/ui_help", { on }).catch(() => { /* only not remembered */ });
+  });
+  channel.addEventListener("message", e => { if (e.data.by === "help") set(e.data.on); });
+  set(ui.help);
+  b.hidden = false;
+}
 if (APP) {
   onePage();
   $("appBar").hidden = $("presetBox").hidden = $("writingBox").hidden = $("coordBox").hidden = false;
@@ -989,7 +1177,7 @@ if (APP) {
     setPreset(r.value);
   }));
   $("cmdSection").hidden = true;
-  if (APP.version) {  // at the end of "Other options", out of the way: who reports a problem says it
+  if (APP.version) {  // at the end of "More options", out of the way: who reports a problem says it
     $("version").textContent = APP.version; $("version").hidden = false; $("moreBox").append($("version"));
   }
   $("buildSection").hidden = false;
@@ -1011,12 +1199,12 @@ if (APP) {
   $("appMap").addEventListener("change", e => { if (!browsing && e.target.value !== APP.map) openMap(e.target.value); });
   $("appMap").addEventListener("blur", e => { if (e.target.value !== APP.map) openMap(e.target.value); });
   try {
-    if (sessionStorage.getItem("pdf-map-to-stl:focus")) document.querySelector("input[name=preset]:checked").focus();
+    if (sessionStorage.getItem("pdf-map-to-stl:focus")) $("plateName").focus();
     sessionStorage.removeItem("pdf-map-to-stl:focus");
   } catch (e) { /* not kept */ }
   $("plateName").placeholder = PAGE.name;
-  $("plateName").addEventListener("input", () => stale());
-  if (APP.bed) [$("bedW").value, $("bedH").value] = APP.bed;  // the printer's, the same for every map: the last one used
+  $("plateName").addEventListener("input", () => update(false));  // a long name takes room from the map
+  if (APP.bed) setBed(APP.bed);  // the printer's, the same for every map: the last one used
   // What the page held before the interface's language changed: as it was, built or not (languageSwitch).
   let kept = null;
   try { kept = JSON.parse(sessionStorage.getItem(KEPT)); sessionStorage.removeItem(KEPT); } catch (e) { /* not kept */ }
@@ -1024,41 +1212,65 @@ if (APP) {
   if (kept) { restoreState(kept.state); $("more").open = kept.more; }
   else if (APP.memory) restoreState(APP.memory); else { setMode(APP.start_shape || "fixed"); setPreset(APP.start_preset || "detailed"); setWriting(APP.start_writing); }
   if (APP.map_centre && !$("mapCentre").value.trim()) { $("mapCentre").value = APP.map_centre; update(); }  // it came in the map's name
-  async function building(start) {  // start(): the build's id; then its progress, until it is done
-    const status = $("buildStatus"), btn = $("buildBtn");
-    btn.setAttribute("aria-disabled", "true");
-    status.textContent = T("building");
-    const from = edits;
-    try {
-      const job = running = await start();
-      const done = await follow(job);
-      if (edits === from) showBuilt(job, done.readable);
-      $("buildProgress").textContent = $("buildHeard").textContent = "";
-      status.textContent = T(edits !== from ? "build_again" : !done.readable ? "unreadable" : done.unknown ? "done_unknown" : "done")
-        + (edits === from && done.readable && done.pieces ? " " + piecesDone(done.pieces) : "");
-    } catch (e) {
-      $("buildProgress").textContent = $("buildHeard").textContent = "";
-      status.textContent = T("build_failed", { text: e.message });
-    }
+  // "Build" is never blocked: pressed again while it builds, it starts from the page as it is now and the old build stops (the
+  // program does it), or, if nothing changed, says how far it is. "Stop" is there as long as something is being built.
+  let turn = 0, starting = false;  // turn: only the last call of building() follows its build
+  function ended() {
     running = null;
-    btn.removeAttribute("aria-disabled");
+    $("buildProgress").textContent = $("buildHeard").textContent = "";
+    if (document.activeElement === $("stopBtn")) $("buildBtn").focus();  // it goes away, the focus must not
+    $("stopBtn").hidden = true;
+  }
+  async function building(start) {  // start(): the build's id; then its progress, until it is done
+    const mine = ++turn, from = edits;
+    try {
+      const job = await start(), same = job === running;
+      if (!same || $("buildStatus").textContent !== T("building")) say(T("building"));
+      running = job;
+      old = false;
+      $("stopBtn").hidden = false;
+      const done = await follow(job, () => mine === turn, same);
+      if (!done) return;
+      ended();
+      const now = edits === from;  // the page still says what it was built from
+      if (now) showBuilt(job, done.readable);
+      say(T(!now ? "build_again" : !done.readable ? "unreadable" : done.unknown ? "done_unknown" : "done")
+        + (now && done.readable && done.pieces ? " " + piecesDone(done.pieces) : ""));
+    } catch (e) {
+      if (mine !== turn) return;
+      ended();
+      if (e.stopped) say(e.message); else fail(e.gone ? e.message : T("build_failed", { text: e.message }));
+    }
   }
   $("buildBtn").addEventListener("click", async () => {
-    const status = $("buildStatus"), btn = $("buildBtn");
-    if (btn.getAttribute("aria-disabled") === "true") return;  // the focus stays here, unlike with "disabled"
-    if (PAGE.image_only) { status.textContent = T("image_only"); return; }
-    if (coordProblem) { status.textContent = coordProblem; return; }
-    if (!window_()) { status.textContent = T("choose_area"); return; }
+    if (starting) return;  // a double click
+    starting = true;
+    for (let i = 0; i < 60 && waiting() && !problem(); i++) {  // for what the program says of this plate, three seconds at most
+      if (i === 10) say(T("building"));
+      await pause(50);
+    }
+    const bad = problem();
+    if (bad) { starting = false; goTo(bad); return; }
     showBuilt(null);
-    building(async () => (await api("/api/build", { map: APP.map, options: buildOptions(), state: pageState() })).job);
+    building(() => api("/api/build", { map: APP.map, options: buildOptions(), state: pageState() })
+      .then(r => r.job).finally(() => { starting = false; }));
   });
-  if (kept && kept.running) building(async () => kept.running);  // the build goes on: followed again
-  else if (kept && kept.built) api(`/api/job?id=${kept.built}`).then(j => { if (!built) showBuilt(kept.built, j.readable); }, () => {});
+  $("stopBtn").addEventListener("click", () => {
+    if (starting) return;  // another one is taking its place
+    api("/api/stop", { job: running }).catch(() => { /* the program is closed: nothing is being built */ });
+    turn++;
+    ended();
+    say(T("stopped"));
+  });
+  const going = kept ? kept.running : APP.running;  // a build of this map goes on: followed again
+  if (going) building(async () => going);
+  else if (kept?.built) api(`/api/job?id=${kept.built}`).then(j => { if (!built) showBuilt(kept.built, j.readable); }, () => {});
   languageSwitch(APP.ui, () => {
     try {
       sessionStorage.setItem(KEPT, JSON.stringify({ map: APP.map, state: pageState(), more: $("more").open, built, running }));
     } catch (e) { /* not kept: the map's memory is still there */ }
-  }, t => { $("buildStatus").textContent = t; });
+  }, fail);
+  helpSwitch(APP.ui, explain);
   $("flip").addEventListener("click", () => showPlate($("preview").hidden));
   $("tuneBtn").addEventListener("click", () => window.open(`/tavoletta?job=${built}&t=${APP.token}`, "regola"));
   // Every setting, in a window of its own (/regolazioni): for the plate on the page, or for the next build of this map.
@@ -1067,40 +1279,35 @@ if (APP) {
     ? `/regolazioni?job=${encodeURIComponent(built)}&t=${APP.token}`
     : `/regolazioni?map=${encodeURIComponent(APP.map)}&preset=${preset()}&t=${APP.token}`, "regolazioni"));
   $("saveBtn").addEventListener("click", async () => {
-    const status = $("saveStatus");
-    status.textContent = T("saving");
+    say(T("saving"));
     try {
       const r = await api("/api/export", { job: built });
-      status.textContent = r.folder ? T("saved", { folder: r.folder }) : T("save_cancelled");
-    } catch (e) { status.textContent = T("save_failed", { text: e.message }); }
+      say(r.folder ? T("saved", { folder: r.folder }) : T("save_cancelled"));
+    } catch (e) { fail(e.message); }
   });
   // The other window built the plate again: its picture and its files take the place of the first.
   new BroadcastChannel("pdf-map-to-stl").addEventListener("message", async e => {
     if (!built || e.data.from !== built) return;
     const j = await api(`/api/job?id=${e.data.job}`);
     showBuilt(e.data.job, j.readable);
-    $("buildStatus").textContent = T(j.readable ? "updated" : "unreadable");
+    say(T(j.readable ? "updated" : "unreadable"));
   });
   // A PDF dropped on the page joins the list of maps and opens.
   document.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("dragging"); });
   document.addEventListener("dragleave", () => document.body.classList.remove("dragging"));
   document.addEventListener("drop", e => {
     e.preventDefault(); document.body.classList.remove("dragging");
-    addMap([...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name)));
+    addMap(e.dataTransfer?.files[0]);
   });
   // Without a mouse: the button opens Windows' own window to choose a file.
   $("addMap").addEventListener("click", () => $("addFile").click());
   $("addFile").addEventListener("change", e => addMap(e.target.files[0]));
   async function addMap(file) {
     if (!file) return;
-    $("buildStatus").textContent = T("uploading");
+    say(T("uploading"));
     try {
-      const r = await fetch(`/api/upload?t=${APP.token}`, { method: "POST", body: file,
-        headers: { "X-File-Name": encodeURIComponent(file.name) } });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || r.statusText);
-      openMap(data.map);
-    } catch (err) { $("buildStatus").textContent = T("upload_failed", { text: err.message }); }
+      openMap((await api("/api/upload", file)).map);
+    } catch (e) { fail(e.message); }
   }
 }
 </script>

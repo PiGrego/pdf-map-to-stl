@@ -133,12 +133,12 @@ def check_pdf(pdf: str | Path | bytes, page_number: int = 0, name: str = "") -> 
     try:
         doc = pymupdf.open(stream=pdf, filetype="pdf") if isinstance(pdf, bytes) else pymupdf.open(pdf)
     except Exception as e:  # PyMuPDF raises several kinds for a damaged or foreign file
-        raise ValueError(i18n.t("pipeline.not_a_pdf", name=name)) from e
+        raise i18n.Problem("pipeline.not_a_pdf", name=name) from e
     with doc:
         if doc.needs_pass:
-            raise ValueError(i18n.t("pipeline.locked", name=name))
+            raise i18n.Problem("pipeline.locked", name=name)
         if not 0 <= page_number < doc.page_count:
-            raise ValueError(i18n.t("pipeline.no_page", page=page_number, count=doc.page_count, last=doc.page_count - 1))
+            raise i18n.Problem("pipeline.no_page", page=page_number, count=doc.page_count, last=doc.page_count - 1)
 
 
 def image_only(pdf_path: str | Path, page_number: int = 0) -> bool:
@@ -195,12 +195,20 @@ def window_pt(page_rect, crop_mm: Window | None) -> BaseGeometry:
         g = areal(make_valid(Polygon([(px0 + x, py0 + y) for x, y in zip(v[::2], v[1::2])])))
     else:
         raise ValueError(f"a window is 4 numbers (two corners) or 3 or more x,y points, not {len(v)} numbers")
+    if g.area <= 0:
+        raise i18n.Problem("pipeline.window_flat")
     g = areal(g.intersection(page))
     if g.is_empty or g.area <= 0:
         x0, y0, x1, y1 = page.bounds
-        raise ValueError(i18n.t("pipeline.window_outside", window=",".join(f"{float(v):g}" for v in crop_mm),
-                                w=f"{(x1 - x0) * PT_TO_MM:.0f}", h=f"{(y1 - y0) * PT_TO_MM:.0f}"))
+        raise i18n.Problem("pipeline.window_outside", window=",".join(f"{float(v):g}" for v in crop_mm),
+                           w=f"{(x1 - x0) * PT_TO_MM:.0f}", h=f"{(y1 - y0) * PT_TO_MM:.0f}")
     return g
+
+
+def check_window(pdf_path: str | Path, page_number: int, crop_mm: Window) -> None:
+    """Says what is wrong with a window before the page is read: nothing inside it, or off the page."""
+    with pymupdf.open(pdf_path) as doc:
+        window_pt(doc[page_number].rect, crop_mm)
 
 
 def crop_rect_pt(page_rect, crop_mm: Window | None) -> Rect:
@@ -225,7 +233,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         origin = (float(page.rect.x0), float(page.rect.y0))
         drawings = page.get_drawings(extended=True)
         if _is_picture(page, drawings):  # say so, rather than make a plate of its white background
-            raise ValueError(i18n.t("pick.image_only"))
+            raise i18n.Problem("pick.image_only")
         if page.rotation:
             # PyMuPDF gives drawings in the unrotated page; the window is picked on the page
             # as it is shown (pick.html), and the PDF check renders it as shown too.
@@ -258,7 +266,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
             prims.extend(_paint_primitives(paint.d, region, paint.blend, step))
     prims.sort(key=lambda p: p.seqno)
     if not prims:  # a picture of a map (a scan, an image export), or a part of the page with nothing drawn
-        raise ValueError(i18n.t("pick.image_only" if images and not paints else "pipeline.nothing_drawn"))
+        raise i18n.Problem("pick.image_only" if images and not paints else "pipeline.nothing_drawn")
 
     stats = {
         "drawings": len(drawings),

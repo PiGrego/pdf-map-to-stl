@@ -58,6 +58,8 @@ detail_share = 0.9        # share of passages and parts that must meet the tacti
 ignore_below_mm = 0.15    # details narrower than this on the PDF page are drawing artefacts
 bed_mm = 256              # the printer's bed in mm: one number for a square bed, or [width, depth] (Bambu Lab X1 and P1:
                           # 256; A1 mini: 180). A larger plate comes out in pieces that each fit it (see [pieces])
+min_map_share = 0.25      # a plate of fixed size whose writing (a long name on a small plate) leaves the map less than this part of
+                          # its height is not built: the message says what to change. 0 = 10 mm of map are enough
 
 # ---------------------------------------------------------------- pieces
 # A plate larger than the printer's bed (size.bed_mm) is built whole, then cut into equal
@@ -155,8 +157,10 @@ centre_from_name = true   # a coordinate at the end of the PDF's name ("Navile 1
                           # "Middle of the map", the coordinate that comes with the map (5 December 2026)
 settings_level = "basic"  # "All settings" opens with the most used ones ("basic") or with all ("advanced"), until one is chosen
                           # there ("uno switch che permette di passare da basic a advanced", 14 December 2026)
+explanations = false      # true: what each choice does is written under it, and not only in a bubble with the pointer or the
+                          # focus on it; until "Show the explanations", at the top of a page, is pressed (26 December 2026)
 interface_language = ""   # language of the app's pages until one is chosen at the top of a page ("it", "en"); "" = the
-                          # language the app starts in. Never the plate's ("Language of the model") (8 December 2026)
+                          # language the app starts in. Never the plate's ("Language of the plate") (8 December 2026)
 
 # ---------------------------------------------------------------- description
 # description.txt is for whoever reads the plate: how to hold it, the legend, an overview
@@ -557,7 +561,7 @@ height_mm = 1.2
 min_width_mm = 1.0
 shape = "as_drawn"
 label = { it = "muro", en = "barrier" }
-[class.hedge]                       # ISOM 421 impassable hedge: as high as a wall, but a row of small domes that touch, so it feels
+[class.hedge]                       # ISSprOM 411, uncrossable vegetation: a hedge, as high as a wall, but a row of small domes that touch, so it feels
 role = "object"                     # "grainy" where a wall is smooth: what grows is round, what is built is sharp (5 December 2026:
 colour = [8, 108, 49]               # "stessa cosa per siepe e muri"; a wall before)
 group = "lines"
@@ -778,7 +782,7 @@ rgb = [31, 127, 11]
 maker = "OpenOrienteering Mapper"
 [[symbol]]
 class = "hedge"
-isom = "421 impassable hedge? (dark green line)"
+isom = "411 uncrossable vegetation: a hedge? (dark green line)"
 kind = "stroke"
 rgb = [31, 127, 11]
 maker = "OpenOrienteering Mapper"
@@ -901,14 +905,14 @@ dot_mm = 0.615
 pitch_mm = 0.70
 [[symbol]]
 class = "open_land"
-isom = "412 orchard"
+isom = "413 orchard"
 kind = "dots"
 rgb = [45, 180, 87]
 dot_mm = 0.62
 pitch_mm = 1.12
 [[symbol]]
 class = "open_land"
-isom = "415 cultivated land"
+isom = "412 cultivated land"
 kind = "dots"
 rgb = [35, 31, 32]
 dot_mm = 0.28
@@ -968,7 +972,7 @@ rgb = [45, 180, 87]
 # -- barriers and forbidden areas
 [[symbol]]
 class = "hedge"
-isom = "421 impassable hedge?"
+isom = "411 uncrossable vegetation: a hedge?"
 kind = "any"
 rgb = [8, 108, 49]
 [[symbol]]

@@ -8,12 +8,13 @@
 * "All settings", a window of its own from both pages: search, changed settings, back to the
   starting value, the keyboard and axe (where axe-playwright-python is installed);
 * "Interface language" at the top of the pages: every open page follows, nothing typed is lost,
-  the plate's language ("Language of the model") does not change.
+  the plate's language ("Language of the plate") does not change.
 """
 
 import json
 import threading
 from dataclasses import replace
+from itertools import pairwise
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -36,7 +37,7 @@ except ImportError:  # the accessibility rules are checked where it is installed
 def browser():
     with sync_api.sync_playwright() as pw:
         try:
-            b = pw.chromium.launch(headless=True)
+            b = pw.chromium.launch(headless=True, ignore_default_args=["--hide-scrollbars"])  # with them, as people have it: they take room
         except sync_api.Error as e:
             pytest.skip(f"no Chromium for Playwright: {e}")
         yield b
@@ -128,7 +129,7 @@ def test_only_the_map_switches_off_everything_besides_the_map(pick_page):
     cmd = p.locator("#cmd").text_content()
     assert '--title ""' in cmd and "features.north_symbol=false" in cmd and "features.scale_bar=false" in cmd
     assert p.evaluate("() => fixedSize().h") > before  # no margins: the plate holds more map
-    assert p.locator("#detailsStatus").text_content()
+    assert p.locator("#buildStatus").text_content() == "Solo la mappa, senza margini."
 
 
 @pytest.fixture(scope="module")
@@ -174,6 +175,23 @@ def _tabs(p):
     return out
 
 
+def _covered(p, bar, stops=60):
+    """What the Tab key meets that the bar at the bottom of the window hides."""
+    out = []
+    for _ in range(stops):
+        p.keyboard.press("Tab")
+        out.append(p.evaluate("""bar => { const e = document.activeElement, b = document.querySelector(bar), r = e.getBoundingClientRect(),
+            t = b.getBoundingClientRect(); return e !== document.body && !b.contains(e) && r.bottom > t.top + 1 && r.top < t.bottom
+            && r.right > t.left && r.left < t.right ? e.id || e.textContent : ""; }""", bar))
+    return [name for name in out if name]
+
+
+def _in_view(p, line):
+    """Is this line of text on the screen, whatever the page is scrolled to?"""
+    box = p.locator(line).bounding_box()
+    return box["height"] > 0 and box["y"] >= 0 and box["y"] + box["height"] <= p.viewport_size["height"]
+
+
 def _build(p, name="Costruisci"):
     p.get_by_role("button", name=name).click()
     p.wait_for_selector("#resultBox:not([hidden])", timeout=180_000)
@@ -197,21 +215,77 @@ def _small(p):
 def test_one_page_with_the_few_things_that_matter(context, app_url):
     p = _open(context, app_url)
     assert not p.locator("#cmdSection").is_visible()
-    assert [t.split(" ")[0] for t in _tabs(p)] == ["Italiano", "English",  # "Interface language" (8 December 2026)
-                                                   "Mappa", "Dettagliata", "Braille", "Centro", "Dove", "Altre", "Costruisci", "Zoom", "Zoom"]
+    assert [t.split(" ")[0] for t in _tabs(p)] == [
+        "Italiano", "English", "Mostra",  # "Interface language" (8 December 2026), "Show the explanations" (26 December)
+        "Mappa", "Aggiungi", "Nome", "Dettagliata", "Braille", "Lingua", "Centro", "Dove", "Al", "QR", "Pendenze",
+        "Altre", "Costruisci", "Zoom", "Zoom"]
     words = p.evaluate("""() => { const heard = document.querySelectorAll('.visually-hidden'); heard.forEach(e => { e.hidden = true; });
-        const n = document.body.innerText.trim().split(/\\s+/).length; heard.forEach(e => { e.hidden = false; }); return n; }""")
-    assert words < 45, p.evaluate("() => document.body.innerText")  # to see: it was 94; three sample maps since 5 December 2026,
-    # "Lingua dell'interfaccia: Italiano English" since 8 December 2026, "testo in nero" for "lettere" since 26 December 2026
+        const n = t => t.trim().split(/\\s+/).length, lists = [...document.querySelectorAll('select')].filter(e => e.checkVisibility());
+        const shut = lists.reduce((s, e) => s + n(e.innerText) - n(e.selectedOptions[0].text), 0);  // of a list only the choice is seen
+        const seen = n(document.body.innerText) - shut; heard.forEach(e => { e.hidden = false; }); return seen; }""")
+    assert words < 70, p.evaluate("() => document.body.innerText")  # to see: it was 94, then 44; the name, another map, the
+    # language and the slopes "non sono cose rare" (7 December 2026), and the cone is there before building (26 December 2026)
+    assert p.evaluate("() => document.getElementById('more').getBoundingClientRect().bottom < "
+                      "document.getElementById('buildSection').getBoundingClientRect().top")  # all in one screen, nothing to scroll
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
     assert p.evaluate("() => buildOptions().preset") == "detailed" and p.evaluate("() => mode") == "fixed"
     assert p.locator("#resultBox").is_hidden() and p.locator("#preview").is_hidden()
     p.click("#more > summary")  # everything else is still there
-    for i in ("shapeBox", "fixedBox", "detailsBox", "pointBox", "lang", "slopes"):
+    for i in ("shapeBox", "fixedBox", "bedBox", "detailsBox"):
         assert p.locator(f"#{i}").is_visible(), i
 
 
-@pytest.mark.parametrize("size", [(1400, 900), (1280, 620), (420, 800), (320, 640)])
+def test_the_print_bed_is_two_sizes(context, app_url):
+    """ "Semplicemente piatto di stampa in cui si imposta le due dimensioni del piatto" (26 December 2026): no list of printers."""
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    width, depth, pieces = p.get_by_label("Piatto di stampa, larghezza in mm"), p.get_by_label("Piatto di stampa, profondità in mm"), p.locator("#piecesInfo")
+    assert (width.input_value(), depth.input_value()) == ("256", "256") and p.locator("select:visible").count() == 2  # the map, the plate's language
+    p.fill("#plateW", "200")
+    assert pieces.text_content() == "In un pezzo solo"
+    width.fill("180")
+    depth.fill("180")
+    assert p.evaluate("() => buildOptions().bed") == [180, 180] and pieces.text_content() == "In 2 pezzi"
+    p.evaluate("() => { setBed([220, 215]); update(); }")  # as the app remembers it for every map
+    assert (width.input_value(), depth.input_value()) == ("220", "215") and pieces.text_content() == "In un pezzo solo"
+
+
+def test_the_explanations_are_under_every_choice_when_asked_for(context, app_url):
+    """One button at the top of every page, off at the start and remembered, for who does not find the bubbles."""
+    p = _open(context, app_url)
+    button = p.get_by_role("button", name="Mostra le spiegazioni")
+    assert button.get_attribute("aria-pressed") == "false" and p.locator(".told:visible").count() == 0
+    p.click("#more > summary")
+    w = _all_settings(context, p)
+    w.get_by_role("button", name="Pezzi e incastri").click()
+    help_ = w.locator("[data-key='pieces.joint'] .help")
+    assert help_.bounding_box()["width"] <= 1
+    try:
+        button.click()
+        shown = """() => [...tips].filter(([el]) => el.offsetParent && !el.closest('#buildSection'))
+            .map(([el, said]) => [el.dataset.tip, said.offsetHeight > 0 && said.previousElementSibling === el])"""
+        assert len(p.evaluate(shown)) > 20 and all(under for _, under in p.evaluate(shown))
+        assert p.locator("#dEdge").is_hidden() and p.get_by_text("dice alle dita dove finisce la mappa").is_hidden()  # nor what is not there
+        p.locator("#nameBox").hover()
+        p.wait_for_timeout(600)
+        assert p.locator("#tip").is_hidden()  # not twice
+        assert "Coda di rondine" in help_.inner_text() and help_.bounding_box()["width"] > 200  # the other window follows
+        assert not p.evaluate("() => document.documentElement.scrollWidth > innerWidth")
+        if Axe:
+            for page in (p, w):
+                found = Axe().run(page).response["violations"]
+                assert not found, [(v["id"], v["nodes"][0]["target"]) for v in found]
+        p.reload()
+        p.wait_for_function("() => document.getElementById('page').complete")
+        assert button.get_attribute("aria-pressed") == "true" and p.locator(".told:visible").count() > 10  # remembered
+    finally:
+        if button.get_attribute("aria-pressed") == "true":
+            with p.expect_response("**/api/ui_help**"):
+                button.click()
+    assert p.locator(".told:visible").count() == 0
+
+
+@pytest.mark.parametrize("size", [(1400, 900), (1280, 620), (683, 340), (420, 800), (320, 640)])  # the third: a small laptop at 200 %
 def test_build_is_last_and_always_in_view(browser, app_url, size):
     """ "Costruisci" was lost once the other options were open (a blind reader, 21 December 2026); after "Altre opzioni", whoever
     does not see the page knows that they are there (another one, 23 December)."""
@@ -220,7 +294,11 @@ def test_build_is_last_and_always_in_view(browser, app_url, size):
     build = p.get_by_role("button", name="Costruisci")
     where = build.bounding_box()
     assert where["y"] + where["height"] <= size[1]
-    p.click("#more > summary")
+    title = p.locator("#more > summary")
+    title.scroll_into_view_if_needed()
+    above = title.bounding_box()["y"]
+    title.click()
+    assert title.bounding_box()["y"] == pytest.approx(above, abs=1)  # the scroll bar that comes does not push it away from the pointer
     assert build.bounding_box()["y"] == pytest.approx(where["y"], abs=1) or size[0] < 760  # in the same place, whatever is open
     p.evaluate("() => { document.activeElement.blur(); document.querySelector('main').scrollTo(0, 0); scrollTo(0, 0); }")
     met = []
@@ -247,7 +325,7 @@ def test_what_build_answers_does_not_move_it(context, app_url):
     p.evaluate("() => { built = 'x'; $('resultBox').hidden = false; $('buildStatus').textContent = 'Fatta. '.repeat(20); }")
     assert p.evaluate(y) == alone and p.locator("#saveBtn").is_visible()
     p.evaluate("() => stale()")
-    assert p.evaluate(y) == alone and p.locator("#buildStatus").text_content() == ""
+    assert p.evaluate(y) == alone and p.locator("#saveBtn").is_hidden() and p.locator("#buildStatus").text_content().startswith("Hai cambiato qualcosa")
 
 
 def test_the_steps_of_a_build_are_shown_once_and_read_aloud(context, app_url):
@@ -256,12 +334,178 @@ def test_the_steps_of_a_build_are_shown_once_and_read_aloud(context, app_url):
     line = "Passo 5 di 9: costruisco la tavoletta in 3D…"
     p.route("**/api/build?**", lambda r: r.fulfill(json={"job": "x"}))
     p.route("**/api/job?**", lambda r: r.fulfill(json={"state": "running", "lines": [line]}))
-    p.evaluate("() => { APP.announce_every_s = 0.1; }")
+    p.evaluate("() => { APP.ui.announce_every_s = 0.1; }")
     p.get_by_role("button", name="Costruisci").click()
     p.wait_for_function("t => document.getElementById('buildHeard').textContent === t", arg=line)
     assert p.locator("#buildHeard").get_attribute("role") == "status" and p.locator("#buildHeard").bounding_box()["width"] <= 1
     assert p.locator("#buildProgress").text_content() == line and p.locator("#buildProgress").get_attribute("aria-hidden") == "true"
     assert p.locator("#buildStatus").text_content() == "Costruisco…"
+
+
+READY = "() => ahead.key === plateKey()"  # the program has answered about the plate as it is on the page now
+
+
+def _asked(p):
+    """The builds the page asks for: none is made."""
+    asked = []
+    p.route("**/api/build?**", lambda r: (asked.append(r.request.post_data_json["options"]), r.fulfill(status=400, json={"error": "Prova."})))
+    return asked
+
+
+def _type(p, **fields):
+    for name, value in fields.items():
+        p.fill(f"#{name}", str(value))
+        p.locator(f"#{name}").press("Tab")
+    p.wait_for_function(READY)
+
+
+def test_the_area_drawn_follows_a_long_name(context, app_url):
+    """The strips of the title were guessed from a short one: with a long name the red rectangle showed map that the plate
+    does not have (26 December 2026). Now the program works them out (tests/test_before_a_build.py)."""
+    p = _open(context, app_url)
+    drawn = "() => { const r = fixedRect(); return [r[2] - r[0], r[3] - r[1]].map(v => v * fixedSize().M / fixedSize().N); }"
+    p.check("input[name=writing][value=both]")
+    _type(p, plateName="Parco")
+    short = p.evaluate(drawn)
+    middle = p.evaluate("() => centre")
+    _type(p, plateName="Giardini Margherita sud")
+    w, h = p.evaluate(drawn)
+    assert w == pytest.approx(short[0]) == pytest.approx(170) and h < short[1] - 20 and p.evaluate("() => centre") == middle
+    assert h == pytest.approx(170 - sum(p.evaluate("() => ahead.strips")))
+    with p.expect_request("**/api/plate?**"):  # back from "All settings", where something may have changed
+        p.evaluate("() => window.dispatchEvent(new Event('focus'))")
+
+
+def _spoken(p):
+    """From now on, what a screen reader says by itself: every change of the lines it follows, in ``spoken``."""
+    p.evaluate("""() => { window.spoken = []; for (const line of document.querySelectorAll('[role=status], [role=alert]'))
+        new MutationObserver(() => { if (line.getAttribute('aria-live') !== 'off' && line.checkVisibility() && line.textContent.trim()) spoken.push(line.textContent); })
+          .observe(line, { childList: true, characterData: true, subtree: true }); }""")
+
+
+def _focused(p):
+    """What a screen reader says on arriving at a field: its name, whether it is wrong, its description."""
+    return p.evaluate("""() => { const e = document.activeElement, text = ids => (ids || '').split(' ').filter(Boolean).map(i => document.getElementById(i).textContent);
+        return [e.id, e.getAttribute('aria-invalid'), text(e.getAttribute('aria-describedby'))[0]]; }""")
+
+
+HEIGHT = "Altezza della tavoletta: con queste scritte servono almeno "
+
+
+def test_what_is_wrong_is_said_once_the_field_is_left_and_only_while_it_is(context, app_url):
+    """ "La parte finale di avviso errori non mi sembra pratica e funzionale" (26 December 2026): ten places spoke at every key, and
+    could say opposite things. One line, over "Costruisci": the field, and what to type there."""
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    _spoken(p)
+    line, height = p.locator("#buildStatus"), p.locator("#plateH")
+    height.focus()
+    for text in ("", "5", "55"):  # typing: silence
+        height.fill(text)
+        p.wait_for_timeout(100)
+        assert line.text_content() == "" and height.get_attribute("aria-invalid") == "false"
+    height.press("Tab")
+    p.wait_for_function("t => document.getElementById('buildStatus').textContent.startsWith(t)", arg=HEIGHT)
+    said = line.text_content()
+    assert height.get_attribute("aria-invalid") == "true" and p.evaluate("() => spoken") == [said]  # once
+    p.fill("#plateH", "170")  # put right: gone at once, before leaving the field
+    p.wait_for_function("() => !document.getElementById('buildStatus').textContent")
+    assert height.get_attribute("aria-invalid") == "false" and p.evaluate("() => spoken") == [said]
+    for field, value, words in (("plateW", "20", "Larghezza della tavoletta: scrivi un numero da 50 a 1000."),
+                                ("cx0", "5000", "Sinistra: scrivi un numero da 0 a "), ("bedW", "", "Piatto di stampa: scrivi un numero da 50 a 2000."),
+                                ("mapCentre", "boh", "Centro della mappa: scrivi latitudine e longitudine, per esempio 44.5357, 11.3496.")):
+        right = p.input_value(f"#{field}")
+        p.fill(f"#{field}", value)
+        p.locator(f"#{field}").press("Tab")
+        p.wait_for_function("t => document.getElementById('buildStatus').textContent.startsWith(t)", arg=words)
+        assert p.input_value(f"#{field}") == value  # what was typed stays, to be put right
+        p.fill(f"#{field}", right)
+        p.locator(f"#{field}").press("Tab")
+        p.wait_for_function("() => !document.getElementById('buildStatus').textContent")
+
+
+def test_build_goes_to_what_is_wrong(context, app_url):
+    """Without seeing the page, a message that names a field has the field still to be found, among some forty."""
+    p = _open(context, app_url)
+    asked, build = _asked(p), p.get_by_role("button", name="Costruisci")
+    p.click("#more > summary")
+    for fields, field, words in (({"plateH": 55}, "plateH", HEIGHT), ({"plateH": 170, "tscale": 20000}, "tscale", "Scala della mappa tattile: con questa tavoletta può arrivare a 1:"),
+                                 ({"tscale": 1000, "plateH": 100, "plateName": "Dalla stazione al parco della Montagnola e ritorno"}, "plateName", "Nome sulla tavoletta: è lungo")):
+        _type(p, **fields)
+        if p.evaluate("() => document.getElementById('more').open"):
+            p.click("#more > summary")  # its field is out of sight
+        _spoken(p)
+        build.click()
+        p.wait_for_function("id => document.activeElement.id === id", arg=field)
+        where, wrong, reason = _focused(p)
+        assert (where, wrong) == (field, "true") and reason.startswith(words) and p.locator(f"#{field}").is_visible()
+        assert reason == p.locator("#buildStatus").text_content() and p.evaluate("() => spoken") == [] and not asked  # not said twice
+        p.wait_for_function("() => document.getElementById('buildStatus').getAttribute('aria-live') === 'polite'")
+    _type(p, plateName="Parco")
+    assert p.locator("#buildStatus").text_content() == ""
+    with p.expect_response("**/api/build?**"):
+        build.click()  # at once: no warning to press again on
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent === 'La costruzione non è riuscita. Prova.'")
+    assert len(asked) == 1 and p.evaluate("() => document.activeElement.id") == "buildBtn"
+    p.click("#more > summary")
+    _type(p, tscale=4000)  # a large part of the map: a choice, not a mistake; what it means is told with the field
+    p.locator("#tscale").focus()
+    assert p.locator("#buildStatus").text_content() == "" and "Oltre 1:2000 molti dettagli sono troppo piccoli" in _focused(p)[2]
+
+
+def test_a_build_can_be_changed_or_stopped_at_any_time(context, app_url):
+    """It was "wait until it ends", for as long as half an hour, with a wrong number typed. The last request is the one that counts."""
+    p = _open(context, app_url)
+    jobs, stopped, state = [], [], {"state": "running", "lines": ["Passo 5 di 8: costruisco la tavoletta in 3D…"]}
+    p.route("**/api/build?**", lambda r: (jobs.append(r.request.post_data_json["options"]["name"]), r.fulfill(json={"job": f"job{len(set(jobs))}"})))
+    p.route("**/api/stop?**", lambda r: (stopped.append(r.request.post_data_json["job"]), r.fulfill(json={"state": "stopped"})))
+    p.route("**/api/job?**", lambda r: r.fulfill(json=state))
+    p.route("**/api/preview?**", lambda r: r.fulfill(status=404))
+    line, build, stop = p.locator("#buildStatus"), p.get_by_role("button", name="Costruisci"), p.get_by_role("button", name="Ferma")
+    assert stop.is_hidden()
+    build.focus()
+    p.keyboard.press("Enter")
+    p.wait_for_function("() => document.getElementById('buildProgress').textContent")
+    assert line.text_content() == "Costruisco…" and stop.is_visible() and p.evaluate("() => document.activeElement.id") == "buildBtn"
+    p.keyboard.press("Enter")  # pressed again: how far it is, not another plate
+    p.wait_for_function("t => document.getElementById('buildHeard').textContent === t", arg=state["lines"][0])
+    p.fill("#plateName", "Nuovo")
+    p.locator("#plateName").press("Tab")
+    assert line.text_content() == "Hai cambiato qualcosa: premi di nuovo «Costruisci»." and stop.is_visible()
+    build.click()
+    p.wait_for_function("() => running === 'job2'")
+    assert line.text_content() == "Costruisco…" and jobs == ["", "", "Nuovo"] and not stopped  # the program stops the first
+    stop.focus()
+    p.keyboard.press("Enter")
+    assert line.text_content() == "Fermata." and stop.is_hidden() and stopped == ["job2"]
+    assert p.evaluate("() => document.activeElement.id") == "buildBtn" and p.locator("#buildProgress").text_content() == ""
+    build.click()
+    p.wait_for_function("() => document.getElementById('buildProgress').textContent")
+    p.fill("#plateName", "Altro")  # changed while it is made, and not built again: what comes out is not this page's plate
+    p.locator("#plateName").press("Tab")
+    state.update(state="done", readable=True, unknown=0, pieces=None)
+    p.wait_for_function("() => !running && document.getElementById('buildStatus').textContent === 'Hai cambiato qualcosa: premi di nuovo «Costruisci».'")
+    assert p.locator("#resultBox").is_hidden()
+    state.clear()
+    state.update(state="stopped", lines=[])
+    build.click()
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent === \"Fermata da un'altra finestra.\"")
+    assert "alert" not in (line.get_attribute("class") or "")  # nothing to put right
+
+
+def test_the_program_closed_is_said(context, app_url):
+    """ "Failed to fetch": the black window was closed, or the computer started again."""
+    p = _open(context, app_url)
+    p.route("**/api/build?**", lambda r: r.abort())
+    p.get_by_role("button", name="Costruisci").click()
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent.startsWith('Il programma è chiuso.')")
+    p.unroute("**/api/build?**")
+    p.route("**/api/build?**", lambda r: r.fulfill(status=403, json={"error": "?"}))  # opened again: this page is of the one before
+    p.fill("#plateName", "Nuovo")
+    p.locator("#plateName").press("Tab")
+    p.wait_for_function("() => !document.getElementById('buildStatus').textContent")
+    p.get_by_role("button", name="Costruisci").click()
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent.startsWith('Il programma è chiuso.')")
 
 
 def test_every_part_that_opens_has_its_name(context, app_url):
@@ -288,7 +532,6 @@ def test_every_part_that_opens_has_its_name(context, app_url):
 @pytest.mark.slow  # a page in the browser
 def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url):
     p = _open(context, app_url)  # "mettiamo una casella che fa scegliere subito quanto deve essere il dislivello" (6 December 2026)
-    p.click("#more > summary")
     step = p.get_by_label("Gradino tra due curve di livello")
     assert step.is_hidden() and p.evaluate("() => buildOptions().slope_step") is None
     p.get_by_label("Pendenze").check()
@@ -297,11 +540,12 @@ def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url
     step.fill("")
     step.type("2,4")  # typed with a comma: 2.4, not 24
     assert p.evaluate("() => buildOptions().slope_step") == 2.4 and p.evaluate("() => pageState().slopeStep") == "2,4"
-    assert "--set relief.step_mm=2.4" in p.evaluate("() => command()") and p.locator("#slopeStepNote").text_content() == ""
-    for wrong in ("24", "boh", "0"):  # not used, and said
+    assert "--set relief.step_mm=2.4" in p.evaluate("() => command()") and p.locator("#buildStatus").text_content() == ""
+    for wrong in ("24", "boh", "0", ""):  # not used, and said
         step.fill(wrong)
+        step.press("Tab")
         assert p.evaluate("() => buildOptions().slope_step") == 4.8 and step.get_attribute("aria-invalid") == "true"
-        assert p.locator("#slopeStepNote").text_content() == "Da 0,1 a 20 mm: per ora uso 4,8."
+        assert p.locator("#buildStatus").text_content() == "Gradino tra due curve di livello: scrivi un numero da 0,1 a 20."
     p.evaluate("() => restoreState({...pageState(), slopes: false, slopeStep: '1,2'})")  # a map remembers it
     assert step.is_hidden() and step.input_value() == "1,2"
 
@@ -333,7 +577,12 @@ def test_build_preview_adjust_and_update(context, app_url):
     p.click("#more > summary")
     p.get_by_role("button", name="Costruisci").focus()
     p.keyboard.press("Enter")
-    assert p.locator("#buildStatus").text_content() == "Costruisco…"
+    p.wait_for_function("() => running && document.getElementById('buildStatus').textContent === 'Costruisco…'")
+    going = p.evaluate("() => running")
+    p.reload()  # F5, or the window closed by mistake: the page follows the same build
+    p.wait_for_function("() => document.getElementById('buildProgress').textContent")
+    assert p.evaluate("() => running") == going and p.locator("#stopBtn").is_visible() and p.locator("#plateW").input_value() == "120"
+    p.get_by_role("button", name="Costruisci").focus()
     p.wait_for_selector("#resultBox:not([hidden])", timeout=180_000)
     assert p.locator("#buildStatus").text_content() == "Fatta."
     assert p.evaluate("() => document.activeElement.id") == "buildBtn"  # the focus did not get lost
@@ -349,18 +598,19 @@ def test_build_preview_adjust_and_update(context, app_url):
     q = _adjust(context, p)
     assert q.locator("h1").text_content() == "Regola"
     names = _tabs(q)
-    assert names[:4] == ["Italiano", "English", "Ugello (mm)", "Strato (mm)"]  # the interface's language (8 December
-    names = names[4:]  # 2026), then the printer (5 December 2026)
+    assert names[:5] == ["Italiano", "English", "Mostra le spiegazioni", "Ugello (mm)", "Strato (mm)"]  # the interface's language
+    names = names[5:]  # (8 December 2026), then the printer (5 December 2026)
     first_pattern = next(i for i, n in enumerate(names) if n.startswith("Regola motivo e bordo: "))
-    fields, patterns = names[:first_pattern], names[first_pattern:names.index("Aggiorna")]
+    fields, patterns = names[:first_pattern], names[first_pattern:names.index("Altro")]
     assert all(", altezza in millimetri" in n or n.endswith((", texture", ", forma")) for n in fields)
     assert len(fields) == 2 * len({n.split(",")[0] for n in fields}) <= 24  # up to 12 layers: forest, fountain, plants and
     # hedges their own since 5 December 2026
     assert all(n.startswith(("Regola motivo e bordo: ", "Misura: ")) for n in patterns)  # at hand, not in "Other"
-    after = names[names.index("Aggiorna") + 1:]
-    assert after[:2] == ["Chiudi e torna alla mappa", "Altro"] and len(names) < 48  # it was 76; 2 more for each layer (the stairs)
+    after = names[names.index("Altro") + 1:]  # "Update" last, as "Build" on the first page
+    assert after[:3] == ["Tutte le regolazioni", "Aggiorna", "Chiudi e torna alla mappa"] and len(names) < 48  # it was 76; 2 more for
+    # each layer (the stairs)
     assert not [n for n in names if "3D view" in n]  # nothing in another language
-    assert q.locator("#quick #appStatus").count() == 1 and q.locator("#fTextures").is_hidden() and q.locator("#download").is_hidden()
+    assert q.locator("#fTextures").is_hidden() and q.locator("#download").is_hidden()
     green = q.get_by_label("verde, texture")
     assert green.locator("option:checked").text_content() == "puntini"
     green.select_option("none")  # a short menu: dots or smooth (5 December 2026)
@@ -374,10 +624,10 @@ def test_build_preview_adjust_and_update(context, app_url):
     assert p.locator("#buildStatus").text_content() == "Aggiornata." and p.locator("#preview").get_attribute("src") != before
     assert q.evaluate("() => CLASSES.find(c => c.class === 'open_land').texture") == "none"
 
-    # Something changes on the page: what was built is not what it says any more.
+    # Something changes on the page: what was built is not what it says any more. Its buttons go away, and one is told why.
     p.get_by_label("Dettagliata").check()
     assert p.locator("#resultBox").is_hidden() and p.locator("#wrap").is_visible()
-    assert p.locator("#buildStatus").text_content() == ""
+    assert p.locator("#buildStatus").text_content() == "Hai cambiato qualcosa: premi di nuovo «Costruisci»."
 
 
 @pytest.mark.slow
@@ -394,10 +644,10 @@ def test_save_the_files_says_where(context, app_url):
     _small(p)
     _build(p)
     p.get_by_role("button", name="Salva i file").click()
-    p.wait_for_function("() => document.getElementById('saveStatus').textContent.includes('navile')")
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent === 'Salvata in C:\\\\Mappe\\\\navile.'")
     assert asked[0] == {"job": p.evaluate("() => built")}
     p.get_by_role("button", name="Salva i file").click()
-    p.wait_for_function("() => document.getElementById('saveStatus').textContent.startsWith('Non salvata')")
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent.startsWith('Non salvata')")
 
 
 def test_the_simple_plate_keeps_its_small_scale_bar_and_the_page_says_its_version(context, app_url):
@@ -417,6 +667,8 @@ def test_the_simple_plate_keeps_its_small_scale_bar_and_the_page_says_its_versio
 
 @pytest.mark.slow
 def test_the_other_options_of_the_adjust_window(context, app_url):
+    context.add_init_script("""window.drawn = 0; for (const how of ['drawElements', 'drawArrays']) { const real = WebGL2RenderingContext.prototype[how];
+        WebGL2RenderingContext.prototype[how] = function (...what) { drawn++; return real.apply(this, what); }; }""")
     p = _open(context, app_url)
     p.get_by_label("Dettagliata").check()
     p.click("#more > summary")
@@ -427,14 +679,59 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     # Opening the window changes nothing: it used to round to 0.1, 1.45 to 1.5 and 1.65 to 1.7.
     toml = q.evaluate("() => toml()")
     assert "base_mm = 1.8" in toml and "height_mm = 1.2" in toml
-    q.get_by_label("edificio, altezza in millimetri").fill("1.65")
+    # A number out of its limits became the nearest one without a word: it is said, and "Update" goes back to it.
+    height, said = q.get_by_label("edificio, altezza in millimetri"), "edificio, altezza in millimetri: scrivi un numero da -2 a 6."
+    window, update = q.viewport_size, q.locator("#appRebuild")
+    q.set_viewport_size({"width": 1400, "height": 1300})  # taller than the fields: the message that comes must not move the button
+    where = update.bounding_box()["y"]
+    height.fill("99")
+    height.press("Tab")
+    assert q.locator("#appStatus").text_content() == said and update.bounding_box()["y"] == where > 1100
+    q.set_viewport_size(window)
+    for wrong in ("99", ""):
+        height.fill(wrong)
+        height.press("Tab")
+        assert q.locator("#appStatus").text_content() == said and q.evaluate("() => toml()") == toml
+        q.click("#appRebuild")
+        assert height.evaluate("e => e === document.activeElement") and height.get_attribute("aria-invalid") == "true"
+        assert height.input_value() == wrong and q.locator("#appStatus").text_content() == said and not q.evaluate("() => running")
+        assert _in_view(q, "#appStatus")  # it was under the buttons, below the end of the screen
+        assert q.locator("#appStatus.alert").is_visible()  # marked in red, as on the first page
+    height.fill("1.65")
     q.keyboard.press("Tab")
-    assert "height_mm = 1.65" in q.evaluate("() => toml()")
+    assert "height_mm = 1.65" in q.evaluate("() => toml()") and q.locator("#appStatus:not(.alert)").text_content() == ""
+    # The 3D view is drawn again when something changes, not sixty times a second: that took the processor from "Update".
+    still = "() => new Promise(done => { const before = drawn; setTimeout(() => done(drawn === before), 300); })"
+    q.wait_for_function(still)
+    for field, change in ((height, "1.7"), (height, "1.65"), (q.locator("#view canvas"), None)):
+        before = q.evaluate("() => drawn")
+        if change:
+            field.fill(change)
+        field.press("Tab" if change else "ArrowLeft")
+        q.wait_for_function("n => drawn > n", arg=before)
+        q.wait_for_function(still)
+    # Something changed while the plate is made again: it stays as typed, not lost with the page.
+    job = {"state": "running", "lines": ["Passo 5 di 8: costruisco la tavoletta in 3D…"]}
+    q.route("**/api/rebuild?**", lambda r: r.fulfill(json={"job": "x"}))
+    q.route("**/api/job?id=x**", lambda r: r.fulfill(json=job))
+    q.click("#appRebuild")
+    q.wait_for_function("t => document.getElementById('appProgress').textContent === t", arg=job["lines"][0])
+    assert _in_view(q, "#appStatus") and _in_view(q, "#appProgress")
+    height.fill("1.6")
+    height.press("Tab")
+    job.update(state="done", page="/")
+    q.wait_for_function("() => document.getElementById('appStatus').textContent === 'Hai cambiato qualcosa: premi di nuovo «Aggiorna».'")
+    assert height.input_value() == "1.6" and q.locator("#appProgress").text_content() == ""
+    q.unroute("**/api/rebuild?**")
+    height.fill("1.65")
+    height.press("Tab")
     barrier = q.get_by_label("muro, altezza in millimetri")
     if barrier.count():
         assert barrier.input_value() == "1.2"
     q.click("#other > summary")
-    assert q.get_by_role("region", name="Altro").is_visible()
+    assert q.get_by_role("region", name="Altro").is_visible() and _in_view(q, "#appRebuild")
+    height.focus()
+    assert not _covered(q, "#appSave")
     # "Join to…": one layer joined to another, for the next Update.
     a, b = q.evaluate("() => CLASSES.filter(c => c.on_model).slice(0, 2).map(c => [c.class, c.label])")
     q.select_option(f"#jn-{a[0]}", b[0])
@@ -448,6 +745,11 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     assert q.locator("#fTextures").get_attribute("aria-describedby") == "tipTextures"
     q.keyboard.press("Escape")
     q.wait_for_selector("#tip", state="hidden")
+    q.click("#helpBtn")  # or written under each
+    assert q.locator("#tipTextures").is_visible() and q.locator("#printerTip").is_visible()
+    with q.expect_response("**/api/ui_help**"):
+        q.click("#helpBtn")
+    assert q.locator("#tipTextures").is_hidden()
     # A pattern changed number by number, and a raised border, for the next Update.
     c = q.evaluate("() => CLASSES.find(c => c.role === 'terrain' && c.texture_def && c.on_model && "
                    "!state.classes[c.class].same_as).class")
@@ -466,7 +768,7 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     put("size_mm", "9")  # larger than the distance: said at once, and not built
     assert q.locator(f"#pw-{c}").text_content()
     q.click("#appRebuild")
-    assert "deve essere più grande" in q.locator("#appStatus").text_content()
+    assert "deve essere più grande" in q.locator("#appStatus").text_content() and q.evaluate("() => document.activeElement.id") == f"size_mm-{c}"
     put("size_mm", "1")
     first = q.url
     q.click("#appRebuild")  # the changed pattern and border do build
@@ -474,8 +776,9 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     q.wait_for_load_state("load")
     assert q.evaluate(f"() => CLASSES.find(c => c.class === '{c}').border_mm") == 1.2
     q.wait_for_function("() => document.getElementById('appStatus').textContent.includes('pagina della mappa')")
-    with q.expect_event("close"):
-        q.click("#appClose")  # back to the map's page, which has updated itself
+    assert q.evaluate("() => document.activeElement.id") == "appRebuild"  # not back at the top of the page
+    with q.expect_event("close"):  # back to the map's page, which has updated itself; a window that closes under Playwright's own click is an error to it
+        q.evaluate("() => setTimeout(() => document.getElementById('appClose').click())")
     p = _open(context, app_url)
     assert p.evaluate("() => document.getElementById('plateW').value") == "120"  # the map remembers
     assert p.evaluate("() => preset()") == "detailed"  # which plate too
@@ -499,6 +802,33 @@ def test_a_narrow_window_has_the_fields_first_and_a_map_to_see(browser, app_url)
     top = [p.locator(i).bounding_box()["y"] for i in ("h1", "#buildBtn", "#page")]
     assert top == sorted(top) and not errors
     assert not p.evaluate("() => document.documentElement.scrollWidth > innerWidth")
+    context.close()
+
+
+@pytest.mark.parametrize("size", [(683, 384), (420, 800)])  # a small laptop with the page at 200 %, a phone
+def test_what_is_wrong_can_be_read_in_a_small_window(browser, app_url, size):
+    """There the bubble with the explanation has no room beside the fields: it opened over the message under them."""
+    context = browser.new_context(viewport={"width": size[0], "height": size[1]})
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    p.fill("#plateW", "20")
+    p.press("#plateW", "Tab")  # on its height: the message makes the bar taller, that covered the field one is in
+    p.wait_for_timeout(600)
+    for on, press in (("plateH", None), ("plateW", "Costruisci")):  # then "Build" goes back to the width: the page scrolls, the bubble with it
+        if press:
+            p.get_by_role("button", name=press).click()
+        p.wait_for_function("id => document.activeElement.id === id && !tip.hidden && tip.textContent.includes('scritte comprese')", arg=on)
+        p.wait_for_timeout(100)
+        assert p.locator("#buildStatus").text_content() == "Larghezza della tavoletta: scrivi un numero da 50 a 1000."
+        assert all(_in_view(p, x) for x in (f"#{on}", "#tip", "#buildStatus", "#buildBtn"))
+        rows = sorted((b["y"], b["y"] + b["height"]) for b in (p.locator(x).bounding_box() for x in (f"#{on}", "#tip", "#buildSection")))
+        assert all(end <= start + 1 for (_, end), (start, _) in pairwise(rows))  # one under the other
+    p.evaluate("() => more($('plateSize'), 'Una riga di prova. '.repeat(80))")  # longer than its room: the rest is read with the wheel
+    box = p.locator("#tip").bounding_box()
+    p.mouse.move(box["x"] + 20, box["y"] + box["height"] / 2)
+    p.mouse.wheel(0, 60)
+    p.wait_for_timeout(300)
+    assert p.evaluate("() => tip.scrollTop") > 0
     context.close()
 
 
@@ -617,9 +947,9 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     assert w.locator("h1").text_content() == "Tutte le regolazioni" == w.title()
     assert w.locator("#sub").text_content().endswith("tavoletta dettagliata")
     names = _tabs(w)  # the groups closed: a few stops
-    assert names[:6] == ["Italiano", "English", "Base", "Avanzate", "Cerca", "Solo quelle cambiate"]
+    assert names[:7] == ["Italiano", "English", "Mostra le spiegazioni", "Base", "Avanzate", "Cerca", "Solo quelle cambiate"]
     assert names[-3:] == ["Salva per questa mappa", "Salva come file", "Chiudi"]
-    groups = names[6:-3]
+    groups = names[7:-3]
     assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[1] == "Pezzi e incastri (6)"
 
     # "Uno switch che permette di passare da basic a advanced ... come negli slicer" (14 December 2026).
@@ -660,11 +990,31 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     assert w.locator("#pending").text_content() == ""
     gap.fill("boh")  # not a number: said, and not used
     gap.press("Enter")
-    assert gap.get_attribute("aria-invalid") == "true" and "Scrivi un numero" in w.locator(".setting .warn:not(:empty)").inner_text()
+    assert gap.get_attribute("aria-invalid") == "true"
+    assert w.locator(".setting .warn:not(:empty)").inner_text() == "Scrivi un numero, per esempio 0,1."  # its starting value
     assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_gap_mm').now") == 0.1
+    # A number, but one that the program does not take: said at its field, that gets the focus, whatever is searched for.
+    gap.fill("5")
+    gap.press("Tab")
+    w.fill("#search", "scritte")
+    assert gap.is_hidden()
+    w.get_by_role("button", name="Salva per questa mappa").click()
+    w.wait_for_function("id => document.activeElement.id === id", arg=gap.get_attribute("id"))
+    assert w.locator("#status").text_content() == "Prima correggi: Gioco dell'incastro." and gap.get_attribute("aria-invalid") == "true"
+    assert w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')").startswith("Questo valore non va bene: pieces.joint_gap_mm")
+    gap.fill("0,1")
+    gap.press("Enter")
+    assert gap.get_attribute("aria-invalid") is None and not w.locator(".setting .warn:not(:empty)").count()
     w.uncheck("#onlyChanged")
     language = w.locator("[data-key='output.language'] select, [data-key='output.language'] input").first  # page 1 chooses it: shown, not changed here
     assert language.is_disabled() and "Si sceglie nella pagina della mappa" in w.evaluate(f"() => ({describe})('{language.get_attribute('id')}')")
+    w.fill("#search", "")
+    for g in ("Tavoletta: base, titolo, file", "Pezzi e incastri"):
+        w.get_by_role("button", name=g).click()
+    w.focus("#onlyChanged")
+    assert not _covered(w, "footer")  # the bar at the bottom hid one field in four from whoever goes on with the Tab key
+    for g in ("Tavoletta: base, titolo, file", "Pezzi e incastri"):
+        w.get_by_role("button", name=g).click()
     if Axe:
         w.get_by_role("button", name="Avanzate").click()
         w.evaluate("() => GROUPS.forEach(g => show(g, true))")  # every field
@@ -679,16 +1029,30 @@ def test_what_a_setting_does_is_said_only_on_it(context, app_url):
     p = _open(context, app_url)
     p.click("#more > summary")
     p.fill("#plateW", "300")
-    assert p.locator("#tip").is_hidden() and "Larghezza e profondità del piatto" not in p.locator("main").inner_text()
+    assert p.locator("#tip").is_hidden() and "esce in pezzi che ci stanno" not in p.locator("main").inner_text()
     assert p.locator("#piecesInfo").text_content() == "In 2 pezzi"
     p.locator("#bedSize").hover()
     p.wait_for_selector("#tip:not([hidden])")
-    assert "Larghezza e profondità del piatto" in p.locator("#tip").inner_text() and "esce in 2 pezzi uno accanto all'altro" in p.locator("#tip").inner_text()
+    assert "esce in pezzi che ci stanno" in p.locator("#tip").inner_text() and "esce in 2 pezzi uno accanto all'altro" in p.locator("#tip").inner_text()
     p.keyboard.press("Escape")
     p.wait_for_selector("#tip", state="hidden")
-    p.locator("#plateName").focus()  # the keyboard: the same
+    p.locator("#more > summary").focus()
+    met = []
+    while "allSettings" not in met:  # down with the Tab key: the bubble of each, also where the panel scrolls to it (it closed it for good)
+        p.keyboard.press("Tab")
+        met.append(p.evaluate("() => document.activeElement.id"))
+        p.wait_for_function("""() => { const on = document.activeElement.closest('[data-tip]');
+            return !on || !tip.hidden && tip.textContent.startsWith(tips.get(on).firstElementChild.textContent); }""")
+    assert "plateW" in met
+    p.keyboard.press("Escape")
+    p.locator("#plateName").focus()  # the keyboard: the same, though the panel scrolls under a pointer that is still
     p.wait_for_selector("#tip:not([hidden])")
+    p.wait_for_timeout(500)
     assert "Il titolo in Braille" in p.locator("#tip").inner_text()
+    tops = "[tipOn, tip].map(e => Math.round(e.getBoundingClientRect().top)).join()"
+    field, said = map(int, p.evaluate(tops).split(","))
+    p.evaluate("() => document.querySelector('main').scrollBy(0, 40)")
+    p.wait_for_function(f"() => {tops} === '{field - 40},{said - 40}'")  # it goes with its field
     assert not p.evaluate("() => [...document.querySelectorAll('[data-tip]')].filter(e => !tips.get(e).textContent.trim() || tips.get(e).textContent.includes('tip_'))").__len__()
 
     w = _all_settings(context, p)
@@ -700,6 +1064,16 @@ def test_what_a_setting_does_is_said_only_on_it(context, app_url):
     assert "Coda di rondine" in w.locator("#tip").inner_text() and "pieces.joint" in w.locator("#tip").inner_text()
     w.mouse.move(2, 2)
     w.wait_for_selector("#tip", state="hidden")
+    row.hover()
+    w.get_by_role("button", name="Cono e QR code").click()
+    row.locator("select").focus()
+    for _ in range(14):  # down with the Tab key, the pointer still on the page: always what has the focus
+        w.keyboard.press("Tab")
+        w.wait_for_timeout(450)
+        now = w.evaluate("() => { const r = document.activeElement.closest('.setting'); return r && r.dataset.key; }")
+        if now:
+            assert now in w.locator("#tip:not([hidden])").inner_text(), now
+    w.keyboard.press("Escape")
     w.fill("#search", "size_scale")  # "non si capisce quali sono le alternative": automatic, or a number of one's own
     scale = w.locator("[data-key='recognition.size_scale']")
     assert scale.locator("option").all_text_contents() == ["Automatico", "Scelgo io"] and scale.locator(".num").is_hidden()
@@ -761,13 +1135,27 @@ def test_all_settings_build_again_and_adjust_keeps_them(context, app_url):
     w = _all_settings(context, q)  # from page 2, for the plate built
     assert w.get_by_role("button", name="Ricostruisci").is_visible()
     w.fill("#search", "linguette")
-    w.get_by_label("Linguette per ogni lato", exact=True).fill("2")
+    tabs = w.get_by_label("Linguette per ogni lato", exact=True)
+    tabs.fill("3")
     first = p.evaluate("() => built")
+    # Something changed while the plate is made again: it stays as typed, not lost with the page.
+    job = {"state": "running", "lines": ["Passo 5 di 8: costruisco la tavoletta in 3D…"]}
+    w.route("**/api/settings?**", lambda r: r.fulfill(json={"job": "x"}))
+    w.route("**/api/job?id=x**", lambda r: r.fulfill(json=job))
+    w.get_by_role("button", name="Ricostruisci").click()
+    w.wait_for_function("t => document.getElementById('progress').textContent === t", arg=job["lines"][0])
+    tabs.fill("2")
+    tabs.press("Tab")
+    job.update(state="done")
+    w.wait_for_function("() => document.getElementById('status').textContent === 'Hai cambiato qualcosa: premi di nuovo «Ricostruisci».'")
+    assert tabs.input_value() == "2" and w.locator("#pending").text_content() == "Da salvare: 1."
+    w.unroute("**/api/settings?**")
     w.get_by_role("button", name="Ricostruisci").click()
     w.wait_for_function("j => DATA.job !== j || document.getElementById('status').textContent.startsWith('Non')",
                         arg=first, timeout=180_000)
     assert w.evaluate("() => DATA.job") != first, w.locator("#status").text_content()
     w.wait_for_function("() => document.getElementById('status').textContent.startsWith('Fatto')")
+    assert w.locator("#search").input_value() == "linguette" and w.evaluate("() => document.activeElement.id") == "send"  # the window as it was
     q.wait_for_function("j => APP.job !== j", arg=first, timeout=60_000)  # page 2 shows the new plate
     q.wait_for_load_state("load")
     p.wait_for_function("j => built !== j", arg=first)  # page 1 too
