@@ -61,6 +61,7 @@ from .config import (
     to_toml,
     without_retired,
 )
+from .letters import LEGEND_FIRST
 from .letters import SHOW as LETTERS_SHOW
 
 # The groups of the window, in this order; a section added to the config comes after them.
@@ -70,13 +71,13 @@ LEFT_OUT = ("recognition.known",)  # the symbols told by hand: "Symbols" in page
 AUTO = ("output.width_mm", "recognition.size_scale", "recognition.outline_width_mm")  # a number, or "auto"
 # Chosen on page 1 at every build (app.build_options), which would undo a change made here: the text of its field.
 PAGE_ONE = {"output.language": "language", "letters.show": "writing", "output.title": "d_title",
-            "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "d_point",
+            "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "point_heading",
             "features.window_edge": "d_edge", "relief.enabled": "slopes", "relief.step_mm": "slope_step",
             "size.bed_mm": "bed", "output.map_scale": "map_scale", "output.width_mm": "width"}
 # The app reads these when it starts, for every map: they are changed in config/default.toml.
 WHOLE_APP = ("app.", "position.north_deg", "position.blank_share")
 # The order of a class's settings in the window: what is felt first.
-CLASS_ORDER = ("enabled", "role", "height_mm", "texture", "border_mm", "edge_mm", "shape", "size_mm", "min_width_mm", "profile",
+CLASS_ORDER = ("enabled", "role", "height_mm", "texture", "texture_gap_mm", "border_mm", "edge_mm", "shape", "size_mm", "min_width_mm", "profile",
                "feel", "pitch_mm", "notches", "notch_mm", "merge_gaps", "domes_mm", "dome_size_mm", "dome_height_mm",
                "merge_into", "same_as", "legend_as", "group", "choices", "label", "colour")
 FIXED_CHOICES = {
@@ -84,6 +85,7 @@ FIXED_CHOICES = {
     "features.map_edge": MAP_EDGES, "pieces.joint": JOINTS, "info.corner": CORNERS, "position.auto": AUTO_POINTS,
     "description.style": DESCRIPTION_STYLES, "app.start_shape": START_SHAPES,
     "app.start_preset": START_PRESETS, "app.settings_level": SETTINGS_LEVELS, "letters.show": LETTERS_SHOW,
+    "letters.legend_first": LEGEND_FIRST,
     "class.*.role": ROLES, "class.*.shape": ("as_drawn", *SHAPES), "class.*.profile": PROFILES, "class.*.feel": FEELS,
     "class.*.group": ("", *CLASS_GROUPS), "texture.*.kind": TEXTURE_KINDS, "texture.*.edge": EDGES,
 }
@@ -96,7 +98,7 @@ BASIC = {
     "output.base_mm", "output.title_scale", "output.window_edge_height_mm", "output.max_triangles", "output.split_over_max",
     "pieces.enabled", "pieces.joint", "pieces.joints_per_cut", "pieces.joint_mm", "pieces.joint_gap_mm", "pieces.label",
     "info.box_from_mm", "info.corner", "print.nozzle_mm", "print.layer_mm", "print.edge_layers",
-    "letters.height_mm", "letters.relief_mm", "letters.gap_mm", "letters.scale",
+    "letters.height_mm", "letters.relief_mm", "letters.gap_mm", "letters.scale", "letters.legend_first",
     "features.textures", "features.standard_symbols", "features.rose_mm", "features.map_edge",
     "relief.max_height_mm", "position.pin_mm", "position.pin_height_mm",
     "position.qr_module_mm", "description.style", "description.overview",
@@ -145,7 +147,8 @@ def _class_values(tc: TactileClass) -> dict:
         if tc.role == "terrain" or tc.texture:
             d["texture"] = (tc.texture.name or _texture_dict(tc.texture)) if tc.texture else "none"
         if tc.role == "terrain":
-            d.update(border_mm=tc.border_mm, edge_mm=tc.edge_mm, merge_into=tc.merge_into, choices=list(tc.choices))
+            d.update(texture_gap_mm=tc.texture_gap_mm, border_mm=tc.border_mm, edge_mm=tc.edge_mm, merge_into=tc.merge_into,
+                     choices=list(tc.choices))
         else:
             d.update(shape=tc.shape or "as_drawn", size_mm=tc.size_mm, min_width_mm=tc.min_width_mm, profile=tc.profile,
                      feel=tc.feel, pitch_mm=tc.pitch_mm, notches=tc.notches, notch_mm=tc.notch_mm, merge_gaps=tc.merge_gaps)

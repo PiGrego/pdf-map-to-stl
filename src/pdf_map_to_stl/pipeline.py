@@ -16,11 +16,14 @@ calls them in order and writes outputs.
 
 from __future__ import annotations
 
+import math
 import shutil
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+
+from shapely.geometry import Point, Polygon, box
 
 from . import i18n, pieces
 from .compose import build_map, classify
@@ -43,7 +46,7 @@ from .parts import build_parts, write_parts
 from .preview import check_image, crop_image, plate_pieces_image, relief_image, terraces_image
 from .relief import clip_relief, find_relief
 from .report import symbol_inventory, write_csv, write_json, write_layers_svg
-from .scene import PT_TO_MM, Scene, Window, load_scene, page_size_mm, read_map_scale
+from .scene import PT_TO_MM, Scene, Window, check_window, load_scene, page_size_mm, read_map_scale
 from .size import SizeSuggestion, describe_size, suggest_size
 from .tactile_check import check_model
 from .tuner import write_tuner
@@ -149,6 +152,17 @@ def set_map_scale(cfg: Config, map_scale: float | None, pdf: Path, page: int) ->
     return "unknown"
 
 
+def strips(o: BuildOptions, cfg: Config, w: float, h: float, scale: float) -> tuple[float, float]:
+    """The strips (mm) that the title, the north, the coordinates... take above and below a map ``w`` mm wide at this
+    tactile scale, as build() writes them; none where they go in a box in a corner of the map (``info.box_from_mm``).
+    ``h``: the height of the plate if it is fixed, else of the map."""
+    title, metres_per_mm = plate_title(o, cfg, scale), scale / 1000 or None  # 1:1000 = 1 m on the ground per mm
+    if info_box(cfg, w, h, title, o.geo, o.region_mm, metres_per_mm) is not None:
+        return 0.0, 0.0
+    mg = margins(cfg, w, title, o.geo, o.region_mm, metres_per_mm)
+    return mg.top, mg.bottom
+
+
 def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     """--plate: the window, in mm on the page, that fills a plate of exactly ``o.plate_mm``
     at the tactile scale ``o.scale``. It is centred where the picked window (--crop) is,
@@ -170,27 +184,65 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     else:
         x0, y0, x1, y1 = o.crop_mm
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    title = plate_title(o, cfg, o.scale)  # as build() writes it
-    metres_per_mm = o.scale / 1000  # 1:1000 = 1 m on the ground per mm
-    if info_box(cfg, w, h, title, o.geo, o.region_mm, metres_per_mm) is not None:
-        map_h = h
-    else:
-        mg = margins(cfg, w, title, o.geo, o.region_mm, metres_per_mm)
-        map_h = h - mg.top - mg.bottom
-    if map_h < MIN_PLATE_MAP_MM:
-        raise ValueError(f"a {w:g} by {h:g} mm plate leaves no room for the map: the Braille title, north symbols "
-                         f"and coordinates take {mg.top + mg.bottom:g} mm of its height. Give a shorter name (--title), "
-                         "a larger plate, or one writing only (--set letters.show=braille)")
+    map_h = h - sum(strips(o, cfg, w, h, o.scale))
+    if h < lowest(o, cfg):
+        name = o.title != "" and h >= lowest(replace(o, title="Giardini"), cfg)  # with a short name it would do
+        raise i18n.Problem("pipeline.plate_long_name" if name else "pipeline.plate_no_room", least=least_height(o, cfg))
     enlarge = cfg.map_scale / o.scale  # mm on the plate per mm on the page
     ww, wh = w / enlarge, map_h / enlarge
     if ww > page_w + 1e-6 or wh > page_h + 1e-6:
-        raise ValueError(f"at 1:{o.scale:g} a {w:g} by {h:g} mm plate needs {ww:.0f} by {wh:.0f} mm of the map page, "
-                         f"more than the whole page ({page_w:.0f} by {page_h:.0f} mm): use a larger scale number "
-                         "or a smaller plate")
+        raise i18n.Problem("pipeline.plate_past_page", most=largest_scale(o, cfg, page_w, page_h))
     x0 = min(max(cx - ww / 2, 0.0), page_w - ww)
     y0 = min(max(cy - wh / 2, 0.0), page_h - wh)
     # Rounded as the description and the rebuild command write it, so a rebuild is identical.
     return (round(x0, 3), round(y0, 3), round(x0 + ww, 3), round(y0 + wh, 3))
+
+
+def lowest(o: BuildOptions, cfg: Config) -> float:
+    """How tall this plate must be (mm) for its writing to leave the map ``size.min_map_share`` of it, 10 mm at least. A long
+    name on a small plate leaves a strip of map: who sees finds out on the page, a blind person with the plate in hand."""
+    taken = sum(strips(o, cfg, *o.plate_mm, o.scale))
+    return max(taken / (1 - cfg.size.min_map_share), taken + MIN_PLATE_MAP_MM) - 1e-6
+
+
+def least_height(o: BuildOptions, cfg: Config) -> int:
+    """The lowest plate as wide as this one, in whole mm, that is tall enough (``lowest``): the number ``plate_window`` gives
+    to whoever asked for a lower one."""
+    w, h = o.plate_mm
+    for _ in range(20):  # the strips can change with the height: until they hold
+        need = math.ceil(lowest(replace(o, plate_mm=(w, h)), cfg))
+        if need <= h:
+            break
+        h = need
+    return math.ceil(h)
+
+
+def largest_scale(o: BuildOptions, cfg: Config, page_w: float, page_h: float) -> int:
+    """The largest scale number, in two figures as one types it, at which the page still fills this plate: the number
+    ``plate_window`` gives to whoever asked for a larger one."""
+    w, h = o.plate_mm
+
+    def room(scale: float) -> float:  # how many times the part of the page this plate shows goes into the page
+        map_h = max(h - sum(strips(o, cfg, w, h, scale)), 1e-6)
+        return min(page_w / w, page_h / map_h) * cfg.map_scale / scale
+
+    n = o.scale * room(o.scale)
+    step = 10 ** max(math.floor(math.log10(n)) - 1, 0)
+    n = math.floor(n / step + 1e-6) * step
+    while n > step and room(n) < 1:  # the strips change a little with the scale (its bar, its number in the title)
+        n -= step
+    return int(n)
+
+
+def point_on_map(o: BuildOptions) -> None:
+    """Stops where the point asked is not on the part of the map that goes on the plate."""
+    if not o.geo:
+        return
+    page_w, page_h = page_size_mm(o.pdf, o.page)
+    v = o.crop_mm or (0.0, 0.0, page_w, page_h)
+    window = box(*v) if len(v) == 4 else Polygon(list(zip(v[::2], v[1::2], strict=True)))
+    if not window.buffer(1e-3).covers(Point(o.geo[0].x_mm, o.geo[0].y_mm)):
+        raise i18n.Problem("pipeline.point_outside")
 
 
 def map_centre(o: BuildOptions, cfg: Config) -> tuple[float, float] | None:
@@ -218,6 +270,51 @@ def located(o: BuildOptions, cfg: Config) -> BuildOptions:
         return replace(o, geo=(GeoPoint(p.x_mm, p.y_mm, *there),))
     cfg.position = replace(cfg.position, qr=False)
     return o
+
+
+def pointed(o: BuildOptions, cfg: Config) -> tuple[BuildOptions, bool, tuple[float, float] | None, bool]:
+    """The options with the point asked (``located``); whether the build puts one by itself (``wants_auto_point``), the
+    coordinate of the middle of the map for it, and whether its QR code has room on the plate. Where it has none, or
+    nobody knows where the map is, the code goes off (``cfg.position.qr``)."""
+    o = located(o, cfg)
+    auto = wants_auto_point(o, cfg)
+    centre = map_centre(o, cfg) if auto and cfg.map_scale else None
+    coded = not (centre and o.plate_mm) or auto_code_fits(o, cfg, centre)
+    if (auto and not centre) or not coded:
+        cfg.position = replace(cfg.position, qr=False)
+    return o, auto, centre, coded
+
+
+def with_code(o: BuildOptions, centre: tuple[float, float] | None) -> BuildOptions:
+    """The options with the point of ``position.auto``, for the room its QR code takes: its place comes later."""
+    return replace(o, geo=(GeoPoint(0.0, 0.0, *centre),)) if centre else o
+
+
+def plate_ahead(o: BuildOptions) -> dict:
+    """What page 1 of the app asks at every change, before a build: ``strips``, the ones of the plate as it will be built (its
+    name, its writing, the settings saved with the map: all counts), where its size is known; and ``problem``, what
+    would stop it."""
+    cfg = load_config(o.config, o.heights, o.settings, o.overrides)
+    set_map_scale(cfg, o.map_scale, o.pdf, o.page)
+    o, _, centre, _ = pointed(o, cfg)
+    whole, out = with_code(o, centre), {}
+    if o.plate_mm and not (o.scale and cfg.map_scale):
+        return out
+    try:
+        if o.plate_mm:
+            out["strips"] = strips(whole, cfg, *o.plate_mm, o.scale)
+            o = replace(o, crop_mm=plate_window(whole, cfg))
+        elif o.crop_mm:
+            check_window(o.pdf, o.page, o.crop_mm)
+            xs, ys = o.crop_mm[::2], o.crop_mm[1::2]
+            page_w, page_h = max(xs) - min(xs), max(ys) - min(ys)
+            if o.width_mm:
+                out["strips"] = strips(whole, cfg, o.width_mm, page_h * o.width_mm / page_w,
+                                       (cfg.map_scale or 0) * page_w / o.width_mm)
+        point_on_map(o)
+    except i18n.Problem as e:
+        out["problem"] = e
+    return out
 
 
 def wants_auto_point(o: BuildOptions, cfg: Config) -> bool:
@@ -461,11 +558,15 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
 PROGRESS_STEPS = ("settings", "page", "symbols", "size", "model", "legend", "check", "files", "validate")
 
 
-def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
-          progress_lang: Callable[[], str] | None = None) -> dict:
-    """Build the tactile model and every file of it in ``o.out``. ``progress``, if given,
-    is called with one line at each step ("Passo 2 di 9: …"), in the language ``progress_lang()``
-    says at that step (the app's interface, which can change during a build), else in the build's."""
+def step_line(n: int, total: int, name: str, code: str | None = None) -> str:
+    """The line of a step of ``build`` ("Passo 2 di 9: …"), in the language ``code`` (the current one if not given)."""
+    code = code or i18n.language()
+    return i18n.text_in(code, "progress.step", n=n, total=total, what=i18n.text_in(code, f"progress.{name}"))
+
+
+def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = None) -> dict:
+    """Build the tactile model and every file of it in ``o.out``. ``progress``, if given, is called at each step with
+    its number, how many there are and its name (one of ``PROGRESS_STEPS``): ``step_line`` puts it in words."""
     t0 = time.perf_counter()
     o.out.mkdir(parents=True, exist_ok=True)
     # Until the last file is written, a note says the build is not finished: a build stopped half
@@ -476,9 +577,7 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
 
     def step(name: str) -> None:
         if progress:
-            code = progress_lang() if progress_lang else i18n.language()
-            progress(i18n.text_in(code, "progress.step", n=steps.index(name) + 1, total=len(steps),
-                                  what=i18n.text_in(code, f"progress.{name}")))
+            progress(steps.index(name) + 1, len(steps), name)
 
     # 1. Configuration: symbol rules, tactile classes and every setting (+ settings files).
     cfg = load_config(o.config, o.heights, o.settings, o.overrides)
@@ -487,16 +586,10 @@ def build(o: BuildOptions, progress: Callable[[str], None] | None = None,
     # 2. Scene: every paint operation of the page (or crop) as a clipped polygon. A fixed
     #    plate (--plate) first sets the window that fills it.
     map_scale_source = set_map_scale(cfg, o.map_scale, o.pdf, o.page)
-    o = located(o, cfg)
-    auto = wants_auto_point(o, cfg)  # position.auto: a point at the middle
-    centre = map_centre(o, cfg) if auto and cfg.map_scale else None
-    if auto and not centre:
-        cfg.position = replace(cfg.position, qr=False)
-    coded = not (centre and o.plate_mm) or auto_code_fits(o, cfg, centre)
-    if not coded:
-        cfg.position = replace(cfg.position, qr=False)
-    if o.plate_mm:  # (its code takes room in the margins: there already, its place only once the window is known)
-        o = replace(o, crop_mm=plate_window(replace(o, geo=(GeoPoint(0.0, 0.0, *centre),)) if centre else o, cfg))
+    o, auto, centre, coded = pointed(o, cfg)  # auto: position.auto puts a point at the middle, once the window is known
+    if o.plate_mm:
+        o = replace(o, crop_mm=plate_window(with_code(o, centre), cfg))
+    point_on_map(o)
     step("page")
     scene = load_scene(o.pdf, o.page, o.crop_mm, cfg.smoothing.curve_step_mm)
 

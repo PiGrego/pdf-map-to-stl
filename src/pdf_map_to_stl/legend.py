@@ -1,7 +1,8 @@
 """The tactile legend: a separate plate that explains the map's symbols by touch.
 
 One entry per class: a sample (its height and texture, or the standard shape of an
-object) followed by its name in Braille. The plate starts with a Braille title ("key"
+object) followed by its name, in raised letters and in Braille, one above the other
+(``letters.legend_first``), or in one of the two. The plate starts with its title ("key"
 by default) at the top left; entries follow in Braille reading order, left to right
 and top to bottom, wrapping into columns so the plate fits a printer bed.
 
@@ -33,6 +34,7 @@ from .model3d import (
     border_layer,
     dome_shape,
     maze_geometry,
+    no_stubs,
     notches,
     own_grid,
     recess_depth,
@@ -52,7 +54,7 @@ SWATCH_H_MM = 10.0
 STEP_XS_MM = (3.5, 6.5, 9.5, 12.5)  # the steps of the stairs sample, from its left edge
 LABEL_GAP_MM = 6.0
 COLUMN_GAP_MM = 8.0
-STACK_GAP_MM = 3.0  # a name in Braille and, under it, in raised letters
+STACK_GAP_MM = 3.0  # between a name in raised letters and the same name in Braille, one above the other
 FRAME_MM = 0.8  # width of the frame around flat samples
 COLUMN_LINE_HEIGHT_MM = 0.6  # the line between two columns
 DEFAULT_TITLE = None  # the word for "legend" in the build's language (locales: legend.title)
@@ -164,7 +166,7 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
     dots: list[tuple[float, float]] = []
     raised = []
     for i, line in enumerate(lay.title_lines if let.braille else []):
-        dots += braille.dot_centres(line, spec, cfg.info.pad_mm, h - cfg.info.pad_mm - i * spec.line_spacing_mm)
+        dots += braille.dot_centres(line, spec, cfg.info.pad_mm, h - cfg.info.pad_mm - lay.title_braille_down - i * spec.line_spacing_mm)
     for i, line in enumerate(lay.title_letters):
         raised.append(letters.shape(line, let, lay.title_letters_x, h - cfg.info.pad_mm - lay.title_letters_down - i * let.line_spacing_mm))
 
@@ -178,11 +180,12 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
         row, col = divmod(i, lay.cols)  # reading order: left to right, then the next row
         x0 = lay.col_x[col]
         cy = h - cfg.info.pad_mm - lay.title_h - (row + 0.5) * lay.row_h
-        x_label, up = x0 + SWATCH_W_MM + LABEL_GAP_MM, lay.stack_h / 2  # stacked: the Braille, and the letters under it
+        x_label = x0 + SWATCH_W_MM + LABEL_GAP_MM
+        braille_top, letters_top = _tops(cy, lay.stack_h, spec.cell_height_mm, let)
         if let.braille:
-            dots += braille.dot_centres(label, spec, x_label, cy + (up or spec.cell_height_mm / 2))
+            dots += braille.dot_centres(label, spec, x_label, braille_top)
         if let.letters:
-            raised.append(letters.shape(label, let, x_label, cy + let.height_mm / (1 if up else 2) - up))
+            raised.append(letters.shape(label, let, x_label, letters_top))
         if cls is None:
             here = (x0 + SWATCH_W_MM / 2, cy)
             continue
@@ -214,18 +217,20 @@ def build_legend(classes: list[str], cfg: Config, title: str | None = DEFAULT_TI
             layers.append(Layer(f"{cls} notches", "groove", tc.height_mm, notched, z0_mm=round(tc.height_mm - depth, 6), on=cls))
         pattern = shown_pattern(cfg, cls, textures)
         if pattern is not None and pattern.kind in GROOVES:  # cut into the sample's top, as on the map
-            groove = maze_geometry(geom, pattern, land_mm=cfg.printer.min_raised_mm)
+            groove = maze_geometry(geom, pattern, land_mm=max(cfg.printer.min_raised_mm, tc.texture_gap_mm))
             if not groove.is_empty:
                 layers.append(Layer(f"{cls} texture", "groove", tc.height_mm, groove,
                                     z0_mm=round(tc.height_mm - pattern.height_mm, 6), on=cls))
         elif pattern is not None:
             border = tc.border_mm
-            room = geom.buffer(-(border + cfg.generalize.border_gap_mm)) if border > 0 else geom
+            inset = border + max(cfg.generalize.border_gap_mm if border > 0 else 0.0, tc.texture_gap_mm)
+            room = geom.buffer(-inset) if inset > 0 else geom
             if domes[cls]:
                 room = room.difference(unary_union(domes[cls]).buffer(cfg.generalize.object_clear_mm))
             tex = own_grid(room, pattern, cfg) if pattern.saddle_mm > 0 else texture_geometry(
                 room, pattern, margin_mm=cfg.generalize.texture_margin_mm, to_edge=cfg.generalize.texture_to_edge,
-                min_mm=cfg.printer.least(pattern.kind), min_share=cfg.generalize.cut_dot_share)
+                min_mm=cfg.printer.least(pattern.kind), min_share=1.0 if tc.texture_gap_mm > 0 else cfg.generalize.cut_dot_share)
+            tex = no_stubs(tex, pattern) if tc.texture_gap_mm > 0 else tex
             levels = None if tex.is_empty else texture_levels(tc.height_mm, pattern, cfg)
             if levels is not None:
                 area.height_mm, z0, top = levels
@@ -273,12 +278,13 @@ class Layout:
     title_letters: list[str]  # in raised letters
     title_letters_x: float
     title_letters_down: float  # from the top of the title
+    title_braille_down: float
     title_h: float  # with the space under it
     cols: int
     rows: int
     row_h: float
     entry_w: float  # of the widest entry
-    stack_h: float  # Braille and letters one under the other; 0 = only one of them
+    stack_h: float  # letters and Braille one above the other; 0 = only one of them
     width: float
     height: float
     col_x: list[float] = field(default_factory=list)  # the left edge of each column: each as wide as its widest entry
@@ -293,9 +299,19 @@ def legend_max_height(cfg: Config) -> float:
     return min(cfg.legend_max_height_mm, max(usable_bed(cfg)))
 
 
+def _tops(cy: float, stack_h: float, cell_h: float, let: letters.LetterSpec) -> tuple[float, float]:
+    """The tops of a name's Braille and of its letters, on a line whose middle is ``cy``: one above the other
+    (``stack_h``), the one of ``letters.legend_first`` above, or each alone on the line."""
+    if not stack_h:
+        return cy + cell_h / 2, cy + let.height_mm / 2
+    top, foot = cy + stack_h / 2, cy - stack_h / 2
+    return (top, foot + let.height_mm) if let.legend_first == "braille" else (foot + cell_h, top)
+
+
 def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
-    """The legend of these names. In Braille and in letters, a name's letters are under its Braille, beside a
-    sample as tall as both (blind readers, 6 December 2026)."""
+    """The legend of these names. With both writings, a name's letters and its Braille are one above the other
+    ("la prima riga in nero, la seconda braille", ``letters.legend_first``), beside a sample as tall as both
+    (blind readers, 6 December 2026)."""
     spec, let = cfg.braille, cfg.letters.for_legend(cfg.printer.min_raised_mm)
     title_lines = braille.wrap(title, 40) if title else []
     braille_w = max([braille.width_mm(s, spec) for s in labels] + [0.0]) if let.braille else 0.0
@@ -309,12 +325,15 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
     if title_lines and let.braille:
         title_w = max(braille.width_mm(s, spec) for s in title_lines)
         title_h = (len(title_lines) - 1) * spec.line_spacing_mm + spec.cell_height_mm
-    title_letters, x, down = [], cfg.info.pad_mm, 0.0
+    title_letters, x, down, braille_down = [], cfg.info.pad_mm, 0.0, 0.0
     if title and let.letters:
-        if title_h:
-            down = title_h + STACK_GAP_MM
         title_letters = letters.wrap(title, let.legend_max_width_mm - cfg.info.pad_mm - x, let)
-        title_h = max(title_h, down + let.block_height_mm(len(title_letters)))
+        block = let.block_height_mm(len(title_letters))
+        if title_h and let.legend_first == "braille":
+            down = title_h + STACK_GAP_MM
+        elif title_h:
+            braille_down = block + STACK_GAP_MM
+        title_h = max(down + block, braille_down + title_h)
         title_w = max([title_w, *(x - cfg.info.pad_mm + letters.width_mm(s, let) for s in title_letters)])
     title_h += 5.0 if title_h else 0.0
 
@@ -328,7 +347,7 @@ def _layout(labels: list[str], cfg: Config, title: str) -> Layout:
     col_x = [cfg.info.pad_mm + sum(col_w[:c]) + c * COLUMN_GAP_MM for c in range(cols)]
     width = 2 * cfg.info.pad_mm + max(sum(col_w) + (cols - 1) * COLUMN_GAP_MM, title_w)
     height = 2 * cfg.info.pad_mm + title_h + rows * row_h
-    return Layout(title_lines, title_letters, x, down, title_h, cols, rows, row_h, entry_w, stack_h, width, height,
+    return Layout(title_lines, title_letters, x, down, braille_down, title_h, cols, rows, row_h, entry_w, stack_h, width, height,
                   col_x)
 
 

@@ -106,7 +106,8 @@ def test_the_page_gives_no_plate_until_the_symbols_are_told(tmp_path):
         p.evaluate("() => { document.getElementById('plateW').value = document.getElementById('plateH').value = 120; centre = [12, 50]; update(); }")
         p.click("#buildBtn")
         p.wait_for_selector("#resultBox:not([hidden])", timeout=120_000)
-        assert p.locator("#buildStatus").text_content() == "Non conosco i colori di questa mappa: la tavoletta sarebbe sbagliata."
+        assert p.locator("#buildStatus").text_content() == ("Non conosco i colori di questa mappa: la tavoletta sarebbe "
+                                                                 "sbagliata. Premi «Regola» per dire che cosa sono.")
         assert p.locator("#saveBtn").is_hidden() and p.locator("#tuneBtn").is_visible()
         assert p.locator("#preview").is_hidden() and p.locator("#flip").is_hidden()  # nothing to look at either
         with context.expect_page() as other:
@@ -118,7 +119,8 @@ def test_the_page_gives_no_plate_until_the_symbols_are_told(tmp_path):
         # Still wrong after an update that tells nothing.
         q.get_by_role("button", name="Aggiorna").click()
         p.wait_for_function("j => built !== j", arg=first, timeout=120_000)
-        assert p.locator("#saveBtn").is_hidden() and "sbagliata" in p.locator("#buildStatus").text_content()
+        p.wait_for_function("() => document.getElementById('buildStatus').textContent.includes('sbagliata')")  # the same words, heard again
+        assert p.locator("#saveBtn").is_hidden()
         # Told what it is: the plate is right, and can be saved.
         q.wait_for_function("j => APP.job !== j", arg=first)
         q.wait_for_load_state("load")
@@ -127,7 +129,8 @@ def test_the_page_gives_no_plate_until_the_symbols_are_told(tmp_path):
         q.get_by_role("button", name="Aggiorna").click()
         p.wait_for_function("j => built !== j", arg=second, timeout=120_000)
         p.wait_for_function("() => document.getElementById('buildStatus').textContent === 'Aggiornata.'")
-        assert p.locator("#saveBtn").is_visible() and p.locator("#preview").is_visible() and p.locator("#flip").is_visible()
+        p.wait_for_selector("#preview")
+        assert p.locator("#saveBtn").is_visible() and p.locator("#flip").is_visible()
         assert not errors
         b.close()
     server.shutdown()

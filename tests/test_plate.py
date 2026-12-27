@@ -8,7 +8,7 @@ from sample_map import CROP_MM, NAVILE
 
 from pdf_map_to_stl.cli import _plate
 from pdf_map_to_stl.config import load_config
-from pdf_map_to_stl.pipeline import BuildOptions, auto_code_fits, build, plate_window
+from pdf_map_to_stl.pipeline import BuildOptions, auto_code_fits, build, plate_ahead, plate_window
 from pdf_map_to_stl.scene import page_size_mm
 
 
@@ -20,9 +20,13 @@ def _cfg():
 
 @pytest.mark.slow
 def test_the_plate_comes_out_at_its_size_centred_on_the_picked_window(tmp_path):
-    r = build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, scale=2500, plate_mm=(120.0, 100.0), validate=False,
-                           title="orienteering map sample Navile", overrides=("letters.show=braille",)))  # in both, no room for the map
+    o = BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, scale=2500, plate_mm=(120.0, 100.0), validate=False,
+                     title="orienteering map sample Navile", overrides=("letters.show=braille",))  # in both, no room for the map
+    ahead = plate_ahead(o)  # what page 1 of the app draws before the build
+    r = build(o)
     m = r["model"]
+    _, low, _, high = m["map_box_mm"]
+    assert ahead["strips"] == pytest.approx((m["height_mm"] - high, low), abs=0.01) and "problem" not in ahead
     assert m["width_mm"] == pytest.approx(120, abs=0.01) and m["height_mm"] == pytest.approx(100, abs=0.01)
     x0, y0, x1, y1 = r["size"]["window_mm"]
     assert x1 - x0 == pytest.approx(120 / 2, abs=0.002)  # 1:5000 printed at 1:2500: twice the size
@@ -76,8 +80,8 @@ def test_a_plate_near_the_edge_of_the_page_stays_on_the_page(tmp_path):
     ({"plate_mm": (100.0, 100.0)}, "--scale"),
     ({"plate_mm": (100.0, 100.0), "scale": 1000, "width_mm": 100}, "--width"),
     ({"plate_mm": (100.0, 100.0), "scale": 1000, "crop_mm": (70, 190, 120, 190, 95, 226)}, "rectangle"),
-    ({"plate_mm": (100.0, 30.0), "scale": 1000}, "no room"),  # the margins take it all
-    ({"plate_mm": (200.0, 200.0), "scale": 50000}, "more than the whole page"),
+    ({"plate_mm": (100.0, 30.0), "scale": 1000}, "Altezza della tavoletta: con queste scritte servono almeno"),  # the margins take it all
+    ({"plate_mm": (200.0, 200.0), "scale": 50000}, "Scala della mappa tattile: con questa tavoletta può arrivare a"),  # more than the whole page
 ])
 def test_a_plate_that_cannot_be_made_says_why(tmp_path, options, message):
     with pytest.raises(ValueError, match=message):

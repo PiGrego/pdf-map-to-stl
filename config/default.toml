@@ -58,6 +58,8 @@ detail_share = 0.9        # share of passages and parts that must meet the tacti
 ignore_below_mm = 0.15    # details narrower than this on the PDF page are drawing artefacts
 bed_mm = 256              # the printer's bed in mm: one number for a square bed, or [width, depth] (Bambu Lab X1 and P1:
                           # 256; A1 mini: 180). A larger plate comes out in pieces that each fit it (see [pieces])
+min_map_share = 0.25      # a plate of fixed size whose writing (a long name on a small plate) leaves the map less than this part of
+                          # its height is not built: the message says what to change. 0 = 10 mm of map are enough
 
 # ---------------------------------------------------------------- pieces
 # A plate larger than the printer's bed (size.bed_mm) is built whole, then cut into equal
@@ -155,8 +157,10 @@ centre_from_name = true   # a coordinate at the end of the PDF's name ("Navile 1
                           # "Middle of the map", the coordinate that comes with the map (5 December 2026)
 settings_level = "basic"  # "All settings" opens with the most used ones ("basic") or with all ("advanced"), until one is chosen
                           # there ("uno switch che permette di passare da basic a advanced", 14 December 2026)
+explanations = false      # true: what each choice does is written under it, and not only in a bubble with the pointer or the
+                          # focus on it; until "Show the explanations", at the top of a page, is pressed (26 December 2026)
 interface_language = ""   # language of the app's pages until one is chosen at the top of a page ("it", "en"); "" = the
-                          # language the app starts in. Never the plate's ("Language of the model") (8 December 2026)
+                          # language the app starts in. Never the plate's ("Language of the plate") (8 December 2026)
 
 # ---------------------------------------------------------------- description
 # description.txt is for whoever reads the plate: how to hold it, the legend, an overview
@@ -244,7 +248,12 @@ round_corners_mm = 0.0    # round sharp corners of areas and objects with this r
 trees_in_forest = false   # false: no tree symbol inside a forest with domes like trees (class.forest.domes_mm): it would feel like one of them
 clean_slivers = true      # strips narrower than sliver_mm are drawing artefacts: give them to the neighbour
 sliver_mm = 0.4
-open_passages = true      # widen passages between raised areas to tactile.min_gap_mm
+open_passages = true      # widen passages between raised areas, and the ways between walls, to tactile.min_gap_mm
+way_through_mm = 0.25     # two walls this far apart on the map (page mm) leave a way through: a gate, a stairway, an alley. The
+                          # standard asks for 0.4 mm ("passages between symbols representing uncrossable features should be 0.4 mm",
+                          # ISSprOM 2019-2, 3.3), but on five maps stairways and ramps go down to 0.26; below that are the gaps
+                          # between the pieces of one line. Nearer walls are joined (merge_close_objects). 0 = off: every gap up to
+                          # merge_gap_mm is closed, also a way through
 widen_thin = true         # widen raised areas narrower than tactile.min_feature_mm
 merge_close_objects = true # merge objects closer than merge_gap_mm (double walls); not classes with merge_gaps = false
 merge_gap_mm = 3.0
@@ -276,7 +285,8 @@ border_height = 0.5       # a raised border stands this share of its texture's h
 texture_margin_mm = 0.0   # a pattern keeps this clear of the edge of its area (0.15 until 5 December 2026)
 texture_to_edge = true    # the pattern goes on up to the edge of its area, cut by it, with or without a raised border ("le
                           # texture devono arrivare fino al bordo di default", 5 December 2026); bits narrower than two
-                          # nozzles ([print]) are left out. false = only whole dots and ridges, inside the area
+                          # nozzles ([print]) are left out. false = only whole dots and ridges, inside the area. The forbidden
+                          # areas leave a free space there (class.forbidden.texture_gap_mm)
 cut_dot_share = 0.0       # a dot the edge cuts to less than this share of itself is left out (0.4: no thin cut bits);
                           # 0 = every printable bit. The crescents round the forest's domes were smooth slivers instead
                           # (now left low), 6 December 2026
@@ -376,10 +386,13 @@ gap_mm = 3.5              # between two letters ("si sono troppo attaccate", bli
 scale = true              # "both": the scale in letters too ("la scala scrivila anche in nero", 14 December 2026): the 1:1000 in
                           # Braille and then in letters, on a line of its own between the name and the scale bar, and the
                           # distance of the bar, after its Braille where it fits. false: the scale only in Braille, after the name
-legend_max_width_mm = 170 # the legend's title in letters wraps at this width. "both": in the legend, the name in Braille,
-                          # the same in letters under it, beside a sample as tall as both ("il simbolo è attaccato al
+legend_max_width_mm = 170 # the legend's title in letters wraps at this width. "both": in the legend, each name in letters and
+                          # in Braille, one above the other, beside a sample as tall as both ("il simbolo è attaccato al
                           # braille, ma distante dalla scritta in nero ... allargare il simbolo ... di altezza", blind
                           # readers, 6 December 2026)
+legend_first = "letters"  # "both": the writing above in the legend, "letters" or "braille", the other under it ("diciamo la prima
+                          # riga in nero, la seconda braille", blind readers, 6 December 2026; Braille above until 0.8.6). The
+                          # American signs have the Braille under the letters too (docs/FONTI.md)
 legend_height_mm = 7.0    # the capitals of the legend, smaller than on the plate ("ridurre un po' l'altezza del font nero"):
                           # strokes and line spacing in proportion. At 10 mm a legend in letters is wider than a 180 mm bed
 edge_layers = 1.0         # the top edge of each letter rounded by this many layers ("smussare leggermente i bordi del font
@@ -508,6 +521,9 @@ role = "terrain"                    # as the buildings, pattern included ("per l
 colour = [180, 179, 22]             # texture) stessa altezza dei palazzi", 5 December 2026)
 height_mm = 1.2
 texture = "crosshatch"
+texture_gap_mm = 1.0                # free between the ridges and the edge of the area, or a wall on it ("un minimo di padding tra le
+                                    # strisce e il bordo", blind readers, 6 December 2026): about the narrowest groove a finger feels
+                                    # (docs/FONTI.md). Half of it, then none, where the area is too narrow for it and the ridges
 label = { it = "vietato", en = "forbidden" }
 choices = ["crosshatch", "hatching"]
 [class.forbidden_plants]            # ISOM 410 impassable vegetation: what grows and cannot be crossed: soft humps joined by saddles (14
@@ -550,7 +566,7 @@ height_mm = 1.2
 min_width_mm = 1.0
 shape = "as_drawn"
 label = { it = "muro", en = "barrier" }
-[class.hedge]                       # ISOM 421 impassable hedge: as high as a wall, but a row of small domes that touch, so it feels
+[class.hedge]                       # ISSprOM 411, uncrossable vegetation: a hedge, as high as a wall, but a row of small domes that touch, so it feels
 role = "object"                     # "grainy" where a wall is smooth: what grows is round, what is built is sharp (5 December 2026:
 colour = [8, 108, 49]               # "stessa cosa per siepe e muri"; a wall before)
 group = "lines"
@@ -771,7 +787,7 @@ rgb = [31, 127, 11]
 maker = "OpenOrienteering Mapper"
 [[symbol]]
 class = "hedge"
-isom = "421 impassable hedge? (dark green line)"
+isom = "411 uncrossable vegetation: a hedge? (dark green line)"
 kind = "stroke"
 rgb = [31, 127, 11]
 maker = "OpenOrienteering Mapper"
@@ -894,14 +910,14 @@ dot_mm = 0.615
 pitch_mm = 0.70
 [[symbol]]
 class = "open_land"
-isom = "412 orchard"
+isom = "413 orchard"
 kind = "dots"
 rgb = [45, 180, 87]
 dot_mm = 0.62
 pitch_mm = 1.12
 [[symbol]]
 class = "open_land"
-isom = "415 cultivated land"
+isom = "412 cultivated land"
 kind = "dots"
 rgb = [35, 31, 32]
 dot_mm = 0.28
@@ -961,7 +977,7 @@ rgb = [45, 180, 87]
 # -- barriers and forbidden areas
 [[symbol]]
 class = "hedge"
-isom = "421 impassable hedge?"
+isom = "411 uncrossable vegetation: a hedge?"
 kind = "any"
 rgb = [8, 108, 49]
 [[symbol]]
@@ -1090,6 +1106,14 @@ class = "grey_line"
 isom = "grey line?"
 kind = "any"
 rgb = [147, 149, 152]
+[[symbol]]                # four club maps made with OCAD have these walls in pure black, and all the rest in the black above: they
+class = "barrier"         # were taken for the frame of the page, and were missing from the plate (27 December 2026)
+isom = "515 / 518 impassable wall or fence, in pure black"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.25
+max_width_mm = 0.6
+max_extent_mm = 200.0     # longer: the frame of the page
 [[symbol]]
 class = "outline"
 isom = "black frame"

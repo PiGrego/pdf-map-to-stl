@@ -90,5 +90,5 @@ def test_the_point_becomes_a_cone_and_a_qr_code(geo_build):
 @pytest.mark.slow
 def test_a_point_outside_the_window_is_an_error(tmp_path):
     outside = GeoPoint(10, 10, 44.5, 11.3)
-    with pytest.raises(ValueError, match="outside the window"):
+    with pytest.raises(ValueError, match="Cono: è fuori dalla parte di mappa scelta"):
         build(BuildOptions(NAVILE, tmp_path, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, validate=False, geo=(outside,)))

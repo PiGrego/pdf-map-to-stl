@@ -32,7 +32,7 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | open land | raised 0.6 mm, small close domes (1.2 mm at the foot, 0.8 on top, every 2), no border | 401, 402, 403, 412, 415 |
 | forest | the open-land domes, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); in the legend it is the tree | 405, 406, 408 |
 | impassable vegetation ("cespugli") | soft: a base 0.6 mm high with a round edge, humps 0.6 high on it (2.2 mm wide, every 2.8, up to 3.6 on wide areas), joined by thin saddles half as high: no way through | 410 |
-| forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross | 520 out of bounds |
+| forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross; 1 mm free between them and the edge | 520 out of bounds |
 | building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
 | wall | smooth ridge 1.2 mm high | walls, fences |
@@ -45,7 +45,8 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | where I am | cone with a round tip, 6 mm across, 3.6 mm high | the point you choose |
 
 Heights are multiples of 0.6 mm: streets are 0, what can be walked on is low (0.6), what cannot is
-high (1.2), water is a hollow. Patterns run up to the edge of their area. The plate is made for the
+high (1.2), water is a hollow. Patterns run up to the edge of their area; only the ridges of the forbidden areas
+stop 1 mm before it, so that a finger feels where they end. The plate is made for the
 nozzle and the layer height in `[print]` (0.4 and 0.12 mm by default; "Nozzle" and "Layer" in "Adjust"):
 nothing raised and no gap is narrower than two nozzles (0.8 mm), no ridge narrower than one printed
 line (0.45 mm), no groove narrower than one nozzle, every height is a whole number of
@@ -74,8 +75,8 @@ Every model also has:
 - A **raised line where the map ends**, between the map and the margins with the title and the
   QR code, so that a margin is not taken for a street (`features.map_edge`).
 - **A tactile legend** (`legend.stl`) with one sample of every symbol on the plate, and
-  nothing else, each with its name in Braille (and in letters under it, beside a sample as tall as
-  both). Flat symbols get a raised frame so they can be found; a low line parts two columns.
+  nothing else, each with its name in raised letters and in Braille under them, beside a sample as
+  tall as both. Flat symbols get a raised frame so they can be found; a low line parts two columns.
 - A **cone** and its **QR code**, which opens the place in a map app: at the middle of the plate, or at the point you
   choose on the map; one on a plate. The code needs the coordinates of the middle of the map, from its file name or
   from you; without them the cone is there alone. The code is left of
@@ -84,7 +85,8 @@ Every model also has:
   written in Braille, in Braille and raised capitals, or in capitals only ("Writing" in the app,
   `[letters]` in docs/SETTINGS.md).
 - **Tactile generalisation:** drawing artefacts removed, passages narrower than 3 mm
-  widened, areas narrower than 1 mm widened, walls closer than 3 mm merged. Walls are
+  widened, areas narrower than 1 mm widened, walls closer than 3 mm merged, but a gate, a
+  stairway or an alley between two walls stays open. Walls are
   redrawn along their centre line at least 1 mm wide, with round ends and corners.
 - **A tactile check** of what is still too thin, too close or too similar to feel,
   with locations (`build_notes.txt`, `tactile_check.png`).
@@ -185,7 +187,7 @@ on your computer.
 legend, `description.txt`) and every page and message is in Italian by default, or in
 English with `--lang en` (`output.language`). In the app, **Interface language** at the top of
 each page changes the words of every page (Italiano or English) and never the plate's language,
-which is **Language of the model** under Other options. Braille follows the code of the language:
+which is **Language of the plate** on the first page. Braille follows the code of the language:
 Italian Braille has its own accented letters and punctuation. The texts are in
 `src/pdf_map_to_stl/locales/`: copy `en.toml` to add a language.
 
@@ -195,14 +197,16 @@ Double-click **`Avvia mappe tattili.cmd`** in the project folder (or run
 `pdf-map-to-stl app`). The browser opens one page; there is nothing to type in a terminal.
 
 1. **Map:** choose it from the list, the PDFs in `maps\` and `samples\`. With the keyboard,
-   Enter opens the chosen one. To add one: **Add a map**, under Other options, or drag its PDF
-   onto the page.
-2. **Simple or detailed.**
+   Enter opens the chosen one. To add one: **Add a map (PDF)**, or drag its PDF onto the page. Its
+   name on the plate can be changed.
+2. **Simple or detailed**; Braille, print letters or both; the language of the plate.
 3. **Middle of the map**, which comes with the map, and **Where I am**, from a phone
-   (latitude, longitude). The page answers "Found", "You are near the edge" or "You are off
-   the map". Good to some tens of metres. Both can be left empty: then move the plate on the
-   map with the mouse.
-4. **Build.** The preview of the plate takes the place of the map.
+   (latitude, longitude). The page answers "Found", "You are near the edge" or that the place is
+   off the map. Good to some tens of metres. Both can be left empty: then move the plate on the
+   map with the mouse. The **cone** marks the middle of the plate, or the place you choose. **Slopes** are off.
+4. **Build**, always in view at the bottom of the panel. If something is to be put right it goes to that field and says what
+   to type there. Changed your mind while it builds? Change it and press **Build** again, or **Stop**. The preview of the
+   plate takes the place of the map.
 5. **Save the files** asks for a folder, then saves the plate as one model (`model.stl`) and as
    separate parts (`parts\`), the legend and `description.txt`. Everything else goes in a
    `dettagli` (details) folder.
@@ -216,10 +220,9 @@ page then shows and saves the new one. Under **Other**: pattern and border of ea
 test tile to try by touch. If the map has symbols the program does not know, the window shows
 each with a picture and asks what it is; the map remembers it.
 
-**All settings** (at the end of **Adjust**, and in **Other options** on the first page) opens a
+**All settings** (at the end of **Adjust**, and in **More options** on the first page) opens a
 window with the settings of the program, in Italian or in English: **Basic**, the most used ones, or
-**Advanced**, all of them. Beside each one there is a short title; with the pointer (or the keyboard) on it, what it does
-and its starting value. Search for a word, change what you need, **Rebuild**. Changed settings are marked, each
+**Advanced**, all of them, each with a short title, what it does and its starting value. Search for a word, change what you need, **Rebuild**. Changed settings are marked, each
 can be put back to its starting value, and they are kept for that map and that plate only, together
 with those of **Adjust**. **Save as a file** gives them as a `settings.toml` for the terminal way.
 
@@ -231,9 +234,12 @@ OpenOrienteering Mapper and its sprint symbol set (ISSprOM 2019): it reads in th
 program made it. Maps from other programs may need **Adjust** the first time; what is still
 missing is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), "Maps from other programs".
 
-**Other options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
-a polygon), where the cone is, what goes on the plate besides the map, its name on the plate, the scale, the
-language. Here too the explanations open with the pointer or the keyboard on a choice.
+**More options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
+a polygon), drawn on the map or typed in mm, the two sizes of the print bed (a larger plate comes out in pieces that fit it),
+what goes on the plate besides the map, the scale.
+
+What a choice does is said with the pointer or the keyboard on it; **Show the explanations**, at the top of every page, writes
+it under each one. With a screen reader each part that opens is a region or a group with the name of its button.
 
 Each map remembers its area, its details and its settings (in `maps\.app\`). Keep the
 black window open while you work; close it to quit. The settings are in `[app]`

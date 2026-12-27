@@ -86,6 +86,7 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "margins_by_width": {f"{w:g}": by_details if w == MARGIN_WIDTH_MM else _margins_by_details(w) for w in MARGIN_WIDTHS_MM},
         # the title, north... in a box on the map, no margins, from this plate width up (info.box_from_mm)
         "box_from_mm": cfg.info.box_from_mm,
+        "min_map_share": cfg.size.min_map_share,  # a fixed plate must leave its map this part of its height
         # with no point put by hand, one at the middle of the plate (position.auto), where the middle of the map is known
         "auto_point": cfg.position.auto == "middle",
         "auto_map_share": cfg.position.auto_map_share,  # ...without its code where the map would have less than this
@@ -93,7 +94,8 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "north_deg": cfg.position.north_deg,  # for the coordinates of a point chosen on the page (geo.on_earth)
         "lang": i18n.language(),  # the page's language; the command it writes asks for the chosen one (--lang)
         "languages": {code: i18n.catalogue(code)["meta.name"] for code in i18n.languages()},
-        "text": {k.removeprefix("pick."): v for k, v in i18n.catalogue(i18n.language()).items() if k.startswith("pick.")},
+        "text": {k.removeprefix("pick."): v for k, v in i18n.catalogue(i18n.language()).items()
+                 if k.startswith("pick.") or k == "pipeline.point_outside"},
         "image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
     }
 

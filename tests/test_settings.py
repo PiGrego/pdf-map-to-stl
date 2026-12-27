@@ -76,6 +76,18 @@ def test_settings_used_builds_the_same_config(tmp_path):
         assert getattr(again, part) == getattr(cfg, part), part
 
 
+@pytest.mark.parametrize("emptied", [
+    'class.canopy.merge_into=""', 'class.forest.legend_as=""', "class.forest.domes_mm=0", "class.forbidden_plants.edge_mm=0",
+    'class.hedge.feel=""', 'class.stairs.group=""', "class.open_land.choices=[]"])
+def test_what_is_emptied_stays_empty_in_settings_used(tmp_path, emptied):
+    """The file is read over config/default.toml: left out, the value would come back, and the plate built again from it differ."""
+    cfg = load_config(overrides=[emptied])
+    assert cfg.classes != load_config().classes
+    f = tmp_path / "settings_used.toml"
+    f.write_text(to_toml(settings_dict(cfg)), encoding="utf-8")
+    assert load_config(settings=[f]).classes == cfg.classes
+
+
 # ----------------------------------------------------------------------------- switches
 
 

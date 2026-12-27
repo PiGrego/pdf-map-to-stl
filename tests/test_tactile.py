@@ -1,5 +1,6 @@
 """Tactile readability: generalisation, checks, textures, legend and model features."""
 
+from pathlib import Path
 
 import pytest
 from sample_map import CROP_MM, NAVILE, TEST_WIDTH_MM
@@ -9,7 +10,7 @@ from pdf_map_to_stl.config import Texture, load_config
 from pdf_map_to_stl.generalize import generalize
 from pdf_map_to_stl.legend import build_legend, classes_in_model
 from pdf_map_to_stl.model3d import Layer, TactileModel, _clip_layer, build_solid, texture_geometry
-from pdf_map_to_stl.pipeline import BuildOptions, build
+from pdf_map_to_stl.pipeline import BuildOptions, build, plate_ahead
 from pdf_map_to_stl.tactile_check import check_model
 
 
@@ -153,6 +154,8 @@ def test_model_has_a_compass_rose_and_braille_title(built):
     assert r["model"]["braille_title"].replace(" / ", " ").startswith("Navile 1:")  # the file name, short
     _, y0, _, y1 = r["model"]["map_box_mm"]
     assert 0 == y0 and y1 < r["model"]["height_mm"]  # a margin above the map; none below without coordinates (5 December 2026)
+    ahead = plate_ahead(BuildOptions(NAVILE, crop_mm=CROP_MM, width_mm=TEST_WIDTH_MM, out=Path("out")))  # page 1 knew it before the build
+    assert ahead["strips"] == pytest.approx((r["model"]["height_mm"] - y1, y0), abs=0.01)
     assert r["legend_stl"]["genus"] == 0
 
 
@@ -160,7 +163,7 @@ def test_model_has_a_compass_rose_and_braille_title(built):
 def test_description_tells_how_to_hold_the_model(built):
     out, _ = built
     text = (out / "description.txt").read_text(encoding="utf-8")
-    assert "In alto a destra c'è una rosa dei venti, una stella" in text and "con sopra una N in lettere" in text
+    assert "In alto a destra c'è una rosa dei venti, una stella" in text and "con sopra una N in nero" in text
     assert "LEGENDA" in text and "CONTROLLO TATTILE" in (out / "build_notes.txt").read_text(encoding="utf-8")
 
 

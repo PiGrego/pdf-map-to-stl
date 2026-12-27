@@ -140,7 +140,7 @@ def test_a_wrong_page_a_password_or_not_a_pdf_get_a_message(tmp_path, italian, c
     with pytest.raises(SystemExit):  # the command line says it, with no traceback (R1)
         main(["size", str(two), "--page", "5"])
     assert "Errore: La pagina 5 non c'è" in capsys.readouterr().err
-    with pytest.raises(ValueError, match=r"La finestra 300,300,310,310 mm è fuori dalla pagina, che è 210 per 297 mm"):
+    with pytest.raises(ValueError, match=r"Angoli del poligono: 300,300,310,310 mm sono fuori dalla pagina, che è 210 per 297 mm"):
         window_pt(pymupdf.Rect(0, 0, 595.28, 841.89), (300, 300, 310, 310))  # R4: in Italian, with the page size
 
 

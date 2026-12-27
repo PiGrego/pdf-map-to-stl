@@ -22,6 +22,7 @@ from shapely.geometry import box
 from . import braille
 from .compose import RING_NOTE, Classified
 from .config import Config
+from .generalize import BLOCKS
 from .i18n import num, t, version_text, whole
 from .legend import classes_in_model, feel, shown_pattern
 from .model3d import TactileModel
@@ -471,7 +472,6 @@ def short_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str
     return "\n".join([*lines, "", *short_legend(tm, cfg)]) + "\n"
 
 
-BLOCKS = {"building", "forbidden", "forbidden_plants", "barrier", "hedge"}  # what nobody walks through
 LARGE_DOT_MM = 1.6  # dots at least this wide are "large" in the short text (big_dots 2.2; the meadow's domes, 1.2 at the foot, are not)
 
 

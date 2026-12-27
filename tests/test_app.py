@@ -17,7 +17,8 @@ from urllib.request import Request, urlopen
 import pytest
 from sample_map import CROP_MM, NAVILE, ROOT
 
-from pdf_map_to_stl.app import EXPORT_TOP, build_options, make_server
+from pdf_map_to_stl import i18n
+from pdf_map_to_stl.app import EXPORT_TOP, Job, build_options, make_server
 from pdf_map_to_stl.config import load_config
 from pdf_map_to_stl.geo import name_parts
 from pdf_map_to_stl.pipeline import CROP_FILES
@@ -102,8 +103,13 @@ def test_the_interface_language_changes_the_pages_never_the_plate(app):
         html = call(f"/zona?map={quote(NAVILE_ID)}")
         page, data = _page_data(html, "PAGE"), _page_data(html, "APP")
         assert page["lang"] == "en" and page["text"]["build"] == "Build"
-        assert page["plate_lang"] == "it"  # "Language of the model" starts from the plate's language, not the switch's
-        assert data["ui"] == {"lang": "en", "label": "Interface language", "names": {"it": "Italiano", "en": "English"}}
+        assert page["plate_lang"] == "it"  # "Language of the plate" starts from the plate's language, not the switch's
+        assert data["ui"] == {"lang": "en", "label": "Interface language", "names": {"it": "Italiano", "en": "English"},
+                              "help": False, "help_label": "Show the explanations", "announce_every_s": 30,
+                              "closed": i18n.text_in("en", "app.closed"), "stopped": "Stopped from another window."}
+        building = Job("x", "build", NAVILE_ID, {"lang": "it"}, "", ROOT, steps=[(1, 8, "settings"), (5, 8, "model")])
+        building.began -= 185  # the longest step takes minutes
+        assert state.lines(building)[-1] == "Step 5 of 8: building the 3D plate… For 3 minutes."
         assert data["version"].startswith("Program version")
         window = _page_data(call(f"/regolazioni?map={quote(NAVILE_ID)}&preset=detailed"), "DATA")
         assert window["lang"] == "en" and window["text"]["heading"] == "All settings" and window["ui"]["lang"] == "en"
@@ -121,6 +127,23 @@ def test_the_interface_language_changes_the_pages_never_the_plate(app):
         call("/api/ui_lang", {"lang": "it"})
     with pytest.raises(ValueError, match="interface_language"):
         load_config(overrides=('app.interface_language="xx"',))
+
+
+def test_the_explanations_stay_as_they_were_left(app):
+    """ "Show the explanations", at the top of every page: remembered for the whole app, over ``app.explanations``."""
+    call, state, _ = app
+    try:
+        assert not state.ui_help() and not load_config().app.explanations
+        state.rules = replace(state.rules, explanations=True)
+        assert state.ui_help()
+        assert call("/api/ui_help", {"on": False}) == {"on": False}
+        assert state.memory("__app__")["ui_help"] is False and not state.ui_help()
+        with pytest.raises(HTTPError) as e:
+            call("/api/ui_help", {"on": "yes"})
+        assert e.value.code == 400
+    finally:
+        state.rules = replace(state.rules, explanations=False)
+        state.remember("__app__", ui_help=None)
 
 
 @pytest.mark.slow
@@ -178,21 +201,56 @@ def test_build_update_tile_and_export(app):
     assert len(top & set(CROP_FILES)) == 1  # the picture of the chosen part of the map, named in the build's language
     assert (tmp / "export" / next(iter(names)) / "dettagli" / "build_notes.txt").exists()
 
-
-@pytest.mark.slow
-def test_one_build_at_a_time_and_clear_errors(app):
-    call, _, _ = app
-    job = call("/api/build", {"map": NAVILE_ID, "options": OPTIONS})["job"]
+    # A folder where nothing can be written (here a file): what to do, not a number.
     with pytest.raises(HTTPError) as e:
-        call("/api/build", {"map": NAVILE_ID, "options": OPTIONS})
-    assert e.value.code == 409 and "già una costruzione" in json.loads(e.value.read())["error"]
-    assert _wait(call, job)["state"] == "done"
+        call("/api/export", {"job": job2, "folder": str(ROOT / "pyproject.toml")})
+    assert e.value.code == 400 and "scegline un'altra" in json.loads(e.value.read())["error"]
+
+
+@pytest.mark.slow  # some seconds: the processes start
+def test_the_last_build_asked_is_the_one_that_is_made(app):
+    """A second build was refused ("wait until it ends"): with a wrong number one waited, even half an hour, for a plate not wanted."""
+    call, state, _ = app
+
+    def build(**more):
+        return call("/api/build", {"map": NAVILE_ID, "options": {**OPTIONS, **more}})["job"]
+
+    def until(true, what):
+        for _ in range(300):
+            if true():
+                return
+            time.sleep(0.1)
+        raise AssertionError(what)
+
+    first = build()
+    until(lambda: call(f"/api/job?id={first}")["lines"], "no step")
+    assert build() == first and call(f"/api/job?id={first}")["state"] == "running"  # pressed twice: the same one goes on
+    assert state.running.id == first and '"running": "' + first in call(f"/zona?map={quote(NAVILE_ID)}")  # after F5 too
+    second = build(name="Nuovo")
+    assert second != first and call(f"/api/job?id={first}")["state"] == "stopped"
+    assert call("/api/stop", {"job": second}) == {"state": "stopped"}  # "Stop", though it is just starting
+    assert state.running is None
+    until(lambda: not state.job(first).out.exists() and not state.job(second).out.exists(), "half a build left in its folder")
+
+    third = build(name="Terzo")  # Windows closes it, short of memory: nobody says anything
+    until(lambda: call(f"/api/job?id={third}")["lines"], "no step")
+    state.job(third).process.kill()
+    until(lambda: call(f"/api/job?id={third}")["state"] == "error", "the build is still waited for")
+    assert "memoria del computer non basta" in call(f"/api/job?id={third}")["error"] and state.running is None
+
+
+def test_clear_errors(app):
+    call, _, _ = app
     with pytest.raises(HTTPError) as e:
         call("/api/build", {"options": OPTIONS})  # no map
     assert e.value.code == 400
     with pytest.raises(HTTPError) as e:
         call("/api/job?id=nothing")
     assert e.value.code == 404 and "non c'è più" in json.loads(e.value.read())["error"]
+    with pytest.raises(HTTPError) as e:  # a page, not a request of a page: something to read, with a way back
+        call("/tavoletta?job=nothing")
+    said = e.value.read().decode("utf-8")
+    assert e.value.code == 404 and "<html lang=it>" in said and "non c&#x27;è più" in said and ">Torna alle mappe</a>" in said
 
 
 def test_all_settings_are_saved_for_the_map_and_its_plate(app):
@@ -209,7 +267,7 @@ def test_all_settings_are_saved_for_the_map_and_its_plate(app):
     assert state.saved_settings(NAVILE_ID, "detailed") == detailed  # each plate its own
     with pytest.raises(HTTPError) as e:
         call("/api/settings", {**change, "changes": {"pieces.joint_gap_mm": 5}, "save": True})
-    assert e.value.code == 400 and "non vanno" in json.loads(e.value.read())["error"]
+    assert e.value.code == 400 and "non va bene" in json.loads(e.value.read())["error"]
     assert "joint_gap_mm = 0.15" in state.saved_settings(NAVILE_ID, "simple")  # nothing saved
     call("/api/settings", {**change, "changes": {}, "reset": ["pieces.joint_gap_mm"], "save": True})
     assert "joint_gap_mm" not in state.saved_settings(NAVILE_ID, "simple")

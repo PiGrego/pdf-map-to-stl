@@ -57,7 +57,7 @@ def test_a_build_keeps_its_language_while_the_app_reads_settings_in_another():
         i18n.set_language("en")  # what load_config does at the start of a build with output.language = "en"
         ready.set()
         go.wait(10)
-        words.append((i18n.language(), i18n.t("app.busy")))
+        words.append((i18n.language(), i18n.t("app.not_pdf")))
 
     build = threading.Thread(target=build_in_english)
     build.start()
@@ -66,7 +66,7 @@ def test_a_build_keeps_its_language_while_the_app_reads_settings_in_another():
     i18n.set_language("it")
     go.set()
     build.join(10)
-    assert words == [("en", "A build is already running: wait until it ends.")]
+    assert words == [("en", "This file is not a PDF: the map must be a PDF.")]
     assert i18n.language() == "it"
     other = []  # a thread that has not chosen one speaks the main thread's language (--lang, the app's start)
     later = threading.Thread(target=lambda: other.append(i18n.language()))

@@ -14,13 +14,13 @@
 <style>
   :root {
     --bg: #f4f4f2; --panel: #ffffff; --text: #1d1d1b; --muted: #55554f; --line: #d6d6cf;
-    --accent: #1a5fb4; --accent-text: #ffffff; --warn: #8a4b00; --ok: #26662b; --field: #ffffff;
+    --accent: #1a5fb4; --accent-text: #ffffff; --warn: #8a4b00; --bad: #b3261e; --ok: #26662b; --field: #ffffff;
     --view-bg: #eeeeea;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #161615; --panel: #1f1f1e; --text: #f0f0ec; --muted: #c2c2bb; --line: #3d3d3a;
-      --accent: #8ab4f8; --accent-text: #10131a; --warn: #f2b45c; --ok: #8fd694; --field: #2a2a28;
+      --accent: #8ab4f8; --accent-text: #10131a; --warn: #f2b45c; --bad: #ff8a80; --ok: #8fd694; --field: #2a2a28;
       --view-bg: #2a2a28;
     }
   }
@@ -58,6 +58,8 @@
     border: 1px solid var(--muted); border-radius: 4px; }
   select { font: inherit; font-size: 14px; padding: 2px 4px; background: var(--field); color: var(--text);
     border: 1px solid var(--muted); border-radius: 4px; max-width: 100%; }
+  [aria-invalid=true] { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); }
+  .alert { border-left: 4px solid var(--bad); padding: 4px 0 4px 10px; font-weight: 600; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
   input[type=checkbox] { accent-color: var(--accent); }
   .switches { display: grid; gap: 4px; }
@@ -82,7 +84,7 @@
   fieldset.joined .fields > input, fieldset.joined .fields > select:not([id^=jn-]) { border-style: dashed; color: var(--muted); }
   /* What a choice does, with the pointer or the focus on it: beside the fields, over the picture. */
   #tip { position: fixed; z-index: 5; width: min(23rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
-    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; }
+    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; overflow: auto; }
   #quickPatterns > details { margin: 4px 0; }
   .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
   .pattern .warn { grid-column: 1 / -1; margin: 0; } .pattern .warn:empty { display: none; }
@@ -92,10 +94,20 @@
   .quick { display: grid; grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.4fr); gap: 8px 10px; align-items: center; margin: 12px 0; }
   .quick .head { color: var(--muted); font-size: 14px; } .quick select { grid-column: auto; width: 100%; }
   .app #view { order: -1; } #other { margin-top: 16px; } #other > summary { cursor: pointer; padding: 4px 0; }
+  /* "Update" is last and always in view, as "Build" on the first page, with what it answers over the buttons: under them, on a
+     screen not very tall, an error or the step it is at was never seen. --bar: its height, kept free of the focus. The room at
+     the top is for the name of a field, over it. */
+  html { scroll-padding: 56px 0 var(--bar, 0px); }
+  .app main { display: flex; flex-direction: column; padding-bottom: 0; } .app main > * { flex: none; }
+  .app #helpBtn { align-self: flex-start; } .app #allBox { margin-bottom: 16px; }
+  #appSave { position: sticky; bottom: 0; z-index: 1; margin: auto -20px 0; padding: 10px 20px 14px; background: var(--panel);
+    border-top: 2px solid var(--line); }
+  #appSave p { margin: 0; } #appSave p:not(:empty) { margin-bottom: 8px; } #appSave .buttons { margin: 0; }
+  @media (max-height: 300px) { #appSave { position: relative; } }  /* a very short window, as at 400 % zoom: it would cover too much */
   /* "Interface language", at the top: the one in use is the coloured button. */
   .uilang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; margin: 4px 0 8px; }
-  .uilang button { padding: 3px 10px; }
-  .uilang button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .uilang button, #helpBtn { padding: 3px 10px; font-size: 14px; }
+  .uilang button[aria-pressed=true], #helpBtn[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   [hidden] { display: none !important; }  /* also where a rule above sets display */
 </style>
 </head>
@@ -122,30 +134,32 @@
   <main id="controls" tabindex="-1">
     <h1 data-t="heading"></h1>
     <div id="uiLang" class="uilang" role="group" aria-labelledby="uiLangLabel" hidden><span id="uiLangLabel"></span></div>
+    <button type="button" id="helpBtn" aria-pressed="false" hidden></button>
     <p class="sub" id="source"></p>
     <p class="hint" id="intro" data-t="intro"></p>
     <div id="appSave" hidden>
+      <h2 class="visually-hidden" data-t="app_actions"></h2>
+      <p id="appStatus" role="status" aria-live="polite"></p>
+      <p id="appProgress" aria-hidden="true" class="hint"></p>
+      <p id="appHeard" role="status" aria-live="polite" class="visually-hidden"></p>
       <div class="buttons">
         <button type="button" class="primary" id="appRebuild" data-t="app_rebuild"></button>
         <button type="button" id="appClose" data-t="app_close"></button>
       </div>
-      <p id="appStatus" role="status" aria-live="polite" class="hint"></p>
     </div>
 
-    <div id="quick" hidden>
-      <div id="quickRows" class="quick"></div>
-      <div class="buttons" id="quickButtons"></div>
-    </div>
-    <details id="other" hidden><summary data-t="app_other"></summary><div id="otherBox"></div></details>
+    <div id="quick" hidden><div id="quickRows" class="quick"></div></div>
+    <details id="other" hidden><summary id="otherTitle" data-t="app_other"></summary>
+      <div id="otherBox" role="region" aria-labelledby="otherTitle"></div></details>
     <div class="buttons" id="allBox" hidden><button type="button" id="allSettings" data-t="app_all_settings"></button></div>
 
     <div id="symbolsBox" hidden>
       <h2 id="symbolsTitle"></h2>
       <p class="hint" data-t="symbols_hint"></p>
       <div id="symUnknown"></div>
-      <details id="symMore" hidden><summary></summary><div></div></details>
-      <details id="symGuessed" hidden><summary></summary><div></div></details>
-      <details id="symTold" hidden><summary></summary><div></div></details>
+      <details id="symMore" hidden><summary id="symMoreTitle"></summary><div role="group" aria-labelledby="symMoreTitle"></div></details>
+      <details id="symGuessed" hidden><summary id="symGuessedTitle"></summary><div role="group" aria-labelledby="symGuessedTitle"></div></details>
+      <details id="symTold" hidden><summary id="symToldTitle"></summary><div role="group" aria-labelledby="symToldTitle"></div></details>
     </div>
 
     <h2 id="printerTitle" data-t="printer_title"></h2>
@@ -154,15 +168,15 @@
       <input id="nozzle" type="number" min="0.2" max="1" step="0.05" aria-describedby="printerTip"><span></span>
       <label for="layer" data-t="layer"></label>
       <input id="layer" type="number" min="0.04" max="0.4" step="0.02" aria-describedby="printerTip"><span></span>
-      <span id="printerTip" data-t="printer_help" hidden></span>
+      <span id="printerTip" class="meta" data-t="printer_help" hidden></span>
     </div>
 
     <h2 data-t="features"></h2>
     <div class="switches" role="group" data-t-aria="features_aria">
       <label data-tip="tipTextures"><input type="checkbox" id="fTextures" aria-describedby="tipTextures"> <span data-t="f_textures"></span></label>
-      <span id="tipTextures" data-t="f_textures_help" hidden></span>
+      <span id="tipTextures" class="hint" data-t="f_textures_help" hidden></span>
       <label data-tip="tipSymbols"><input type="checkbox" id="fSymbols" aria-describedby="tipSymbols"> <span data-t="f_symbols"></span></label>
-      <span id="tipSymbols" data-t="f_symbols_help" hidden></span>
+      <span id="tipSymbols" class="hint" data-t="f_symbols_help" hidden></span>
     </div>
 
     <div class="fields" id="smallBox">
@@ -213,7 +227,7 @@
       <p class="hint" data-t="put_settings"></p>
       <pre id="cmd"></pre>
     </div>
-    <details><summary data-t="show_toml"></summary><pre id="toml"></pre></details>
+    <details><summary id="tomlTitle" data-t="show_toml"></summary><div role="group" aria-labelledby="tomlTitle"><pre id="toml"></pre></div></details>
 
     <h2 id="tileTitle" data-t="tile_title"></h2>
     <p class="hint" data-t="tile_hint"></p>
@@ -295,7 +309,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const CLASSES = MODEL.classes;
 const BY_NAME = Object.fromEntries(CLASSES.map(c => [c.class, c]));
 const TEXTURES = MODEL.layers.filter(l => l.role === "texture");
-const FIXED_ROLES = ["braille", "letters", "north", "frame", "edge", "pin", "scale_bar", "qr", "qr_frame"];  // fixed size: not tuned here
+const FIXED_ROLES = ["braille", "letters", "north", "frame", "edge", "pin", "scale_bar", "qr", "qr_frame", "domes"];  // fixed size: not tuned here
 const FIXED = MODEL.layers.filter(l => FIXED_ROLES.includes(l.role));
 const TEXTURE_TEXT = Object.fromEntries(MODEL.texture_library.map(t => [t.name, t.text]));
 // A kind of symbol, written the same way wherever its numbers come from.
@@ -348,8 +362,8 @@ function viewState() {
     heights[c.class] = h;
     if (visible[c.class] === false) hidden[c.class] = true;
   }
-  for (const t of TEXTURES) {
-    if (hidden[t.on] || textureOf(t.on) === "none") hidden[t.class] = true;
+  for (const l of MODEL.layers) if (BY_NAME[l.on]) {  // what is on a layer goes with it: its texture, the maze cut into it, the domes of a forest
+    if (hidden[l.on] || l.class === l.on + " texture" && textureOf(l.on) === "none" || l.role === "domes" && !state.features.textures) hidden[l.class] = true;
   }
   return { base: state.base, heights, hidden };
 }
@@ -369,6 +383,20 @@ function areaHeight(cls, v) {
   const h = v.heights[cls], th = TEX_THICK[cls];
   if (!MODEL.heights_include_texture || !th || v.hidden[cls + " texture"]) return h;
   return h >= 0 ? Math.max(h - Math.min(th, h), 0) : h;
+}
+
+// Where a layer is in the 3D view: how high its bottom is over the bed, and how thick it is, in mm.
+function placeOf(l, v) {
+  const base = v.base, sunk = h => Math.min(-h, base - MIN_FLOOR);
+  if (FIXED_ROLES.includes(l.role)) return [base, l.height_mm];
+  if (l.role === "groove")  // cut into the top of what it is on (the maze of the buildings, the compass rose): there, a thin dark sheet
+    return [base + (l.on in v.heights ? areaHeight(l.on, v) : l.height_mm), 0.05];
+  if (l.role === "texture") {  // on top of its class; on the floor of a recessed class (water waves)
+    const a = areaHeight(l.on, v), thick = l.height_mm - l.z0_mm;
+    return [base + (a >= 0 ? a : -sunk(a)), Math.max(MODEL.heights_include_texture && v.heights[l.on] > 0 ? Math.min(thick, v.heights[l.on]) : thick, 0.001)];
+  }
+  const h = areaHeight(l.class, v);
+  return h >= 0 ? [base, Math.max(h, 0.02)] : [0, base - sunk(h)];
 }
 
 // ---------------------------------------------------------------- one labelled group per layer
@@ -430,7 +458,7 @@ function classRow(c) {
     extra = `<label for="tx-${key}">${T("texture")}</label>
       <select id="tx-${key}">${own}${c.choices.length ? part("tex_best", best) + part("tex_all", every.filter(n => !best.includes(n)))
         : every.map(option).join("")}</select>
-      <details class="wide" id="px-${key}"><summary>${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern">
+      <details class="wide" id="px-${key}"><summary id="ps-${key}">${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern" role="group" aria-labelledby="ps-${key}">
         ${PATTERN_FIELDS.map(([f, t, min, max, step]) => `<label for="${f}-${key}">${esc(T(t))}</label>
         <input type="number" id="${f}-${key}" min="${min}" max="${max}" step="${step}">`).join("")}
         <label for="ed-${key}">${esc(T("tex_edge"))}</label>
@@ -441,7 +469,7 @@ function classRow(c) {
   } else {
     extra = `<label for="sh-${key}">${T("shape")}</label>
       <select id="sh-${key}">${formsOf(c).map(v => `<option value="${v}">${esc(formText(v))}</option>`).join("")}</select>
-      ${c.point_symbol ? `<details class="wide" id="px-${key}"><summary>${esc(T("form_adjust", { label: c.label }))}</summary><div class="pattern">
+      ${c.point_symbol ? `<details class="wide" id="px-${key}"><summary id="ps-${key}">${esc(T("form_adjust", { label: c.label }))}</summary><div class="pattern" role="group" aria-labelledby="ps-${key}">
         <label for="sz-${key}">${esc(T("form_size"))}</label><input type="number" id="sz-${key}" min="1.5" max="20" step="0.1"></div></details>` : ""}`;
   }
   // "Join to…": this layer becomes part of another (its height, texture, STL part, legend entry).
@@ -481,6 +509,7 @@ function classRow(c) {
     $(`px-${key}`).hidden = !p;
     if (!p) return;
     for (const [f] of PATTERN_FIELDS) $(`${f}-${key}`).value = p[f];
+    $(`size_mm-${key}`).setAttribute("aria-invalid", String(!patternOk(p)));
     const turns = ["lines", "waves", "crosshatch"].includes(p.kind);
     $(`angle_deg-${key}`).hidden = document.querySelector(`label[for="angle_deg-${key}"]`).hidden = !turns;
     if (p.edge === "dome" && p.kind !== "dots") p.edge = "round";  // domes are for dots only
@@ -820,53 +849,79 @@ document.querySelectorAll("#viewControls button").forEach(b => b.addEventListene
 async function api(path, body) {
   const url = `${path}${path.includes("?") ? "&" : "?"}t=${APP.token}`;
   const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
-                                                         body: JSON.stringify(body) });
+                                                         body: JSON.stringify(body) }).catch(() => { throw gone(); });
+  if (r.status === 403) throw gone();
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
-async function follow(job) {
-  for (;;) {
-    const j = await api(`/api/job?id=${job}`);
-    if (j.state === "done") return j;
-    if (j.state === "error") throw new Error(j.error);
-    await new Promise(r => setTimeout(r, 600));
-  }
+const gone = () => Object.assign(new Error(APP.ui.closed), { gone: true, all: true });  // nobody answers: the program was closed
+const failed = e => e.all ? e.message : T("app_failed", { text: e.message });  // all: the message says it all
+async function follow(job, still) {  // until it is done; null: no longer to be followed (still()). The step it is at: to see, and to
+  // hear at most every app.announce_every_s seconds (0 = never)
+  const seen = $("appProgress"), heard = $("appHeard"), every = APP.ui.announce_every_s * 1000;
+  let last = Date.now(), lost = 0;
+  try {
+    while (still()) {
+      try {
+        const j = await api(`/api/job?id=${job}`);
+        lost = 0;
+        if (!still()) break;
+        if (j.state === "done") return j;
+        if (j.state !== "running") throw j.state === "stopped" ? Object.assign(new Error(APP.ui.stopped), { all: true, stopped: true })
+          : new Error(j.error);
+        seen.textContent = j.lines.at(-1) || "";
+        if (every && heard.textContent !== seen.textContent && Date.now() - last >= every) [heard.textContent, last] = [seen.textContent, Date.now()];
+      } catch (e) { if (!e.gone || ++lost > 5) throw e; }  // an answer lost (the computer was asleep) is not the end
+      await new Promise(r => setTimeout(r, 600 + 400 * lost));
+    }
+    return null;
+  } finally { if (still()) seen.textContent = heard.textContent = ""; }
 }
 async function exportJob(job, status) {
   status.textContent = T("app_exporting");
   try {
     const r = await api("/api/export", { job });
     status.textContent = r.folder ? T("app_exported", { folder: r.folder }) : T("app_export_cancelled");
-  } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
+  } catch (e) { status.textContent = failed(e); }
 }
 let tileJob = null, tileRegion = null, running = null;  // the test tile built; a build this page follows
+let turn = 0;  // only the last thing asked is followed: the program stops the build before it
+function note(text, bad = false) {  // the line over "Update"; bad: something to put right, marked as on the first page
+  $("appStatus").textContent = text;
+  $("appStatus").classList.toggle("alert", bad);
+}
 async function appTile(region, started = null) {  // started: a tile already building (before a change of language)
-  const status = $("tileStatus");
+  const status = $("tileStatus"), mine = ++turn;
   $("appTileExport").hidden = true;
+  note("");
   view("showTile", region);
   status.textContent = T("app_tile_building");
   try {
     const job = started || (await api("/api/tile", { job: APP.job, region, toml: toml() })).job;
+    if (mine !== turn) return;
     running = { kind: "tile", job, region };
-    await follow(job);
+    if (!await follow(job, () => mine === turn)) return;
     [tileJob, tileRegion] = [job, region];
     status.textContent = T("app_tile_ready", { w: fmt(region[2] - region[0]), h: fmt(region[3] - region[1]) });
     $("appTileExport").hidden = false;
-  } catch (e) { status.textContent = T("app_failed", { text: e.message }); }
+  } catch (e) { if (mine !== turn) return; status.textContent = failed(e); }
   running = null;
 }
 async function rebuilding(start) {  // "Update": the plate built again, then this page shows it and tells the first
-  const status = $("appStatus");
-  $("appRebuild").disabled = true;
-  status.textContent = T("app_rebuilding");
+  const mine = ++turn, asked = toml();
+  if (running?.kind === "tile") $("tileStatus").textContent = "";
+  note(T("app_rebuilding"));
   try {
     const job = await start();
+    if (mine !== turn) return;
     running = { kind: "rebuild", job };
-    const done = await follow(job);
+    const done = await follow(job, () => mine === turn);
+    if (!done) return;
+    if (toml() !== asked) { running = null; note(T("app_again")); return; }  // changed meanwhile: it stays as typed
     new BroadcastChannel("pdf-map-to-stl").postMessage({ from: APP.job, job });
     location.href = done.page + (done.page.includes("?") ? "&" : "?") + "updated=1";
-  } catch (e) { running = null; status.textContent = T("app_failed", { text: e.message }); $("appRebuild").disabled = false; }
+  } catch (e) { if (mine !== turn) return; running = null; note(failed(e), !e.stopped); }
 }
 // "Interface language", at the top of each page of the app: the words of every page and message, never the
 // plate's language. The server remembers it; every open page reloads in it, and keep() first saves what this
@@ -893,6 +948,22 @@ function languageSwitch(ui, keep, say) {
     if (sessionStorage.getItem("pdf-map-to-stl:ui-focus")) box.querySelector("[aria-pressed=true]").focus();
     sessionStorage.removeItem("pdf-map-to-stl:ui-focus");
   } catch (e) { /* not kept */ }
+}
+// "Show the explanations", under the language: written under each choice, not in a bubble (show(on)). For every page of the app,
+// remembered by the server; the open pages follow without reloading.
+function helpSwitch(ui, show) {
+  const b = $("helpBtn"), channel = new BroadcastChannel("pdf-map-to-stl");
+  const set = on => { b.setAttribute("aria-pressed", String(on)); show(on); };
+  b.textContent = ui.help_label;
+  b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    set(on);
+    channel.postMessage({ by: "help", on });
+    api("/api/ui_help", { on }).catch(() => { /* only not remembered */ });
+  });
+  channel.addEventListener("message", e => { if (e.data.by === "help") set(e.data.on); });
+  set(ui.help);
+  b.hidden = false;
 }
 const KEPT = "pdf-map-to-stl:tuner:" + (APP && APP.job);
 const TILE_FIELDS = ["tileX0", "tileY0", "tileX1", "tileY1"];
@@ -924,19 +995,38 @@ if (APP) {
   $("download").hidden = true;
   $("saveTitle").textContent = T("app_save_title");
   $("tileMake").textContent = T("app_tile_make");
-  $("appRebuild").addEventListener("click", async () => {
-    const status = $("appStatus"), bad = badPatterns();
-    if (bad.length) { status.textContent = T("bad_pattern", { label: bad.join(", ") }); return; }
-    rebuilding(async () => (await api("/api/rebuild", { job: APP.job, toml: toml() })).job);
+  // A number out of its limits, or none, is not used, and is said on leaving its field (it became the nearest one without a word);
+  // "Update" goes back to it.
+  const range = el => el.value === "" || el.validity.rangeUnderflow || el.validity.rangeOverflow;
+  const limit = v => Number(v).toLocaleString(APP.lang);
+  const wrong = el => !range(el) ? T("bad_pattern", { label: badPatterns()[0] }) : T("wrong_number",
+    { field: el.getAttribute("aria-label") || el.labels[0].textContent.trim(), min: limit(el.min), max: limit(el.max) });
+  let said = "";  // what is wrong, while the page says it
+  $("controls").addEventListener("change", e => {
+    const el = e.target;
+    if (!el.matches("input[type=number]") || TILE_FIELDS.includes(el.id)) return;
+    if ($("appStatus").textContent === said) note("");
+    el.setAttribute("aria-invalid", String(range(el)));
+    if (!range(el)) return;
+    e.stopPropagation();
+    note(said = wrong(el), true);
+  }, true);
+  $("appRebuild").addEventListener("click", () => {
+    const bad = [...document.querySelectorAll("#controls [aria-invalid=true]")].find(el => !el.closest("[hidden]"));
+    if (!bad) { rebuilding(async () => (await api("/api/rebuild", { job: APP.job, toml: toml() })).job); return; }
+    for (let d = bad.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    bad.focus();
+    bad.select();
+    note(said = wrong(bad), true);
   });
   // The map's page updates itself; this window is closed with a button (it was opened by "Adjust").
   $("appClose").addEventListener("click", () => {
     try { window.opener?.focus(); } catch (e) { /* another page */ }
     window.close();
-    setTimeout(() => { $("appStatus").textContent = T("app_close_failed"); }, 300);
+    setTimeout(() => note(T("app_close_failed")), 300);
   });
-  if (new URLSearchParams(location.search).has("updated"))  // after the reload, so that it is read out
-    setTimeout(() => { $("appStatus").textContent = T("app_updated"); }, 600);
+  if (new URLSearchParams(location.search).has("updated"))  // after the reload, so that it is read out; the focus where it was
+    setTimeout(() => { $("appRebuild").focus(); note(T("app_updated")); }, 600);
   $("appTileExport").addEventListener("click", () => exportJob(tileJob, $("tileStatus")));
   $("allSettings").addEventListener("click", () => window.open(`/regolazioni?job=${encodeURIComponent(APP.job)}&t=${APP.token}`,
                                                                "regolazioni"));
@@ -950,7 +1040,7 @@ if (APP) {
 function quickForm() {  // the app: only height and texture of what is on the plate; the same fields, moved
   document.body.classList.add("app");
   $("quickRows").before($("printerTitle"), $("printerBox"));  // nozzle and layer at the top (5 December 2026)
-  const main = $("controls"), rest = [...main.children].filter(e => e.tagName !== "H1" && !["uiLang", "quick", "other", "allBox"].includes(e.id));
+  const main = $("controls"), rest = [...main.children].filter(e => e.tagName !== "H1" && !["uiLang", "helpBtn", "quick", "other", "allBox"].includes(e.id));
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
   $("quickRows").innerHTML = ["app_layer", "app_mm", "texture"].map(k => `<span class="head" aria-hidden="true">${esc(T(k))}</span>`).join("");
   for (const c of [...CLASSES].filter(x => x.on_model && x.enabled).sort((a, b) => a.height_mm - b.height_mm)) {
@@ -972,52 +1062,81 @@ function quickForm() {  // the app: only height and texture of what is on the pl
     const px = $("px-" + c.class.replace(/\W/g, "_"));
     if (px) patterns.append(px);
   }
-  $("quickButtons").before(patterns);
+  $("quick").append(patterns);
   $("quick").hidden = $("other").hidden = false;
-  $("quickButtons").append($("appRebuild"), $("appClose"));
-  $("quick").append($("appStatus"));
   const unknown = MODEL.symbols.some(s => s.state === "unknown");
   for (const e of rest) if (e.id !== "appSave" && !(e.id === "symbolsBox" && unknown)) $("otherBox").append(e);
   if (unknown) $("quick").before($("symbolsBox"));
-  main.append($("other"), $("allBox"));
+  main.append($("other"), $("allBox"), $("appSave"));
   $("allBox").hidden = false;  // every setting, in a window of its own (/regolazioni)
   $("app").append($("view"));  // the picture after the fields, also for the Tab key
-  document.querySelector(".skip").hidden = $("appSave").hidden = $("hud").hidden = true;
+  document.querySelector(".skip").hidden = $("hud").hidden = true;
 }
 buildForm();
 changed(true);
 if (APP) {
   quickForm();
   restorePage();
-  languageSwitch(APP.ui, keepPage, t => { $("appStatus").textContent = t; });
+  languageSwitch(APP.ui, keepPage, note);
 }
-// What a choice does: only with the pointer or the focus on it (14 December 2026); a screen reader reads it as its description.
-let tipTimer = null;
-function hush(wait) {  // not at once: the pointer may go onto the bubble
+// What a choice does: only with the pointer or the focus on it (14 December 2026), or under it with "Show the explanations"; a
+// screen reader reads it as its description.
+let tipTimer = null, told = null, tipOn = null;  // told: the choice the bubble is about, shown or about to be; tipOn: the one it is open on
+let focused = -1000, at = "";  // when the focus last moved, and where the pointer is
+document.addEventListener("focusin", () => { focused = performance.now(); }, true);
+document.addEventListener("mousemove", e => { at = `${e.clientX} ${e.clientY}`; });
+const still = e => performance.now() - focused < 300 && at === `${e.clientX} ${e.clientY}`;  // it is the page that moved, to the focus
+function hush(wait, el = told) {  // not at once: the pointer may go onto the bubble; and only what it is about puts it away
+  if (el !== told) return;
   clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => { $("tip").hidden = true; }, wait);
+  tipTimer = setTimeout(() => { $("tip").hidden = true; told = tipOn = null; }, wait);
 }
+function putTip() {  // the open bubble, beside its choice wherever this goes: the page scrolls, the bar at the bottom grows
+  const tip = $("tip"), bar = $("appSave");
+  if (tip.hidden) return;
+  tip.style.maxHeight = "";
+  const r = tipOn.getBoundingClientRect(), panel = document.querySelector("main").getBoundingClientRect(), [w, h] = [tip.offsetWidth, tip.offsetHeight];
+  if (!r.width || r.bottom < 0 || r.top > innerHeight) { tip.hidden = true; return; }
+  const left = panel.left >= w + 16 ? panel.left - w - 8 : innerWidth - panel.right >= w + 16 ? panel.right + 8 : null;
+  tip.style.left = `${left ?? Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
+  if (left !== null) { tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`; return; }
+  // No room beside the panel: under the choice, or over it; not on it, nor on the bar at the bottom while it says something.
+  const end = bar.offsetHeight ? Math.min(innerHeight, bar.getBoundingClientRect().top) : innerHeight, above = r.top - 12;
+  const tight = h > Math.max(end - r.bottom - 8, above) && !$("appStatus").textContent;
+  const below = (tight ? innerHeight : end) - r.bottom - 8, under = h <= below || below >= above;
+  tip.style.maxHeight = `${Math.max(40, under ? below : above)}px`;
+  tip.style.top = `${under ? r.bottom + 4 : r.top - 4 - tip.offsetHeight}px`;
+}
+document.addEventListener("scroll", putTip, { passive: true });
+let before = 0;  // the bar's height: when a message makes it grow over the field one is in, the page goes up as much
+if (APP) new ResizeObserver(() => {
+  const bar = $("appSave"), on = document.activeElement, r = on.getBoundingClientRect(), high = bar.offsetHeight;
+  document.documentElement.style.setProperty("--bar", `${high}px`);
+  if (high > before && !bar.contains(on) && r.top < innerHeight - before && r.bottom > innerHeight - high) on.scrollIntoView({ block: "nearest" });
+  before = high;
+  putTip();
+}).observe($("appSave"));
 document.querySelectorAll("[data-tip]").forEach(el => {
   const tell = () => {
+    if (!$(el.dataset.tip).hidden) return;  // written under it
     clearTimeout(tipTimer);
+    told = el;
     tipTimer = setTimeout(() => {
-      const tip = $("tip"), r = el.getBoundingClientRect(), panel = document.querySelector("main").getBoundingClientRect();
-      tip.textContent = $(el.dataset.tip).textContent;
-      tip.hidden = false;
-      const [w, h] = [tip.offsetWidth, tip.offsetHeight];
-      const left = panel.left >= w + 16 ? panel.left - w - 8 : innerWidth - panel.right >= w + 16 ? panel.right + 8 : null;
-      tip.style.left = `${left ?? Math.max(12, Math.min(r.left, innerWidth - w - 12))}px`;
-      tip.style.top = `${left === null ? (r.bottom + 4 + h <= innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) : Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`;
+      $("tip").textContent = $(el.dataset.tip).textContent;
+      $("tip").hidden = false;
+      tipOn = el;
+      putTip();
     }, 350);
   };
-  el.addEventListener("mouseenter", tell);
-  el.addEventListener("mouseleave", () => hush(150));
+  el.addEventListener("mouseenter", e => { if (!still(e)) tell(); });
+  el.addEventListener("mouseleave", e => { if (!still(e)) hush(150, el); });
   el.addEventListener("focusin", e => { if (e.target.matches(":focus-visible")) tell(); });
-  el.addEventListener("focusout", () => hush(100));
+  el.addEventListener("focusout", () => hush(100, el));
 });
 $("tip").addEventListener("mouseenter", () => clearTimeout(tipTimer));
-$("tip").addEventListener("mouseleave", () => hush(100));
+$("tip").addEventListener("mouseleave", e => { if (!still(e)) hush(100); });  // not when the bubble itself went where the focus is
 document.addEventListener("keydown", e => { if (e.key === "Escape") hush(0); });
+if (APP) helpSwitch(APP.ui, on => { hush(0); document.querySelectorAll("[data-tip]").forEach(el => { $(el.dataset.tip).hidden = !on; }); });
 </script>
 
 <script type="importmap">
@@ -1051,6 +1170,7 @@ const home = new THREE.Vector3(cx - W * 0.25, cy - H * 1.65, W * 1.3);  // the w
 camera.position.copy(home);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(cx, cy, 0);
+controls.update();
 scene.add(new THREE.HemisphereLight(0xffffff, 0x888880, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(-60, 80, 120);
@@ -1077,6 +1197,11 @@ let plate = null, plateKey = "";
 const tileBox = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd0021b }));
 scene.add(tileBox);
 let exag = 1, last = null;
+// Drawn again only when something changes: a still view, sixty times a second, took the processor from the plate being made again.
+let stale = true;
+function redraw() { stale = true; }
+controls.addEventListener("change", redraw);
+renderer.domElement.addEventListener("webglcontextrestored", redraw);
 
 function rebuildPlate(v) {
   // The plate gets holes where a layer is recessed; the recessed layer is the floor of the hole.
@@ -1097,25 +1222,13 @@ function apply(v) {                        // v = { base, heights: {class: mm}, 
   const base = v.base;
   plate.scale.z = base * exag;
   for (const l of MODEL.layers) {
-    const m = meshes[l.class];
+    const m = meshes[l.class], [z, thick] = placeOf(l, v);
     m.visible = !v.hidden[l.class];
-    if (FIXED_ROLES.includes(l.role)) {
-      m.position.z = base * exag; m.scale.z = l.height_mm * exag; continue;
-    }
-    if (l.role === "texture") {
-      // On top of its class; on the floor of a recessed class (water waves).
-      const a = areaHeight(l.on, v);
-      const z = a >= 0 ? a : -Math.min(-a, base - MIN_FLOOR);
-      const thick = MODEL.heights_include_texture && v.heights[l.on] > 0
-        ? Math.min(l.height_mm - l.z0_mm, v.heights[l.on]) : l.height_mm - l.z0_mm;
-      m.position.z = (base + z) * exag; m.scale.z = Math.max(thick, 0.001) * exag;
-      continue;
-    }
-    const h = areaHeight(l.class, v);
-    if (h >= 0) { m.position.z = base * exag; m.scale.z = Math.max(h, 0.02) * exag; }
-    else { const d = Math.min(-h, base - MIN_FLOOR); m.position.z = 0; m.scale.z = (base - d) * exag; }
+    m.position.z = z * exag;
+    m.scale.z = thick * exag;
   }
   tileBox.position.z = (base + 6) * exag;
+  redraw();
 }
 
 function move(what) {
@@ -1138,6 +1251,7 @@ renderer.domElement.addEventListener("keydown", e => {
 });
 
 function showTile(c) {
+  redraw();
   if (!c) { tileBox.geometry.setFromPoints([]); return; }
   const oy = MODEL.map_box[1];
   const [x0, y0, x1, y1] = [c[0], c[1] + oy, c[2], c[3] + oy];
@@ -1167,6 +1281,7 @@ renderer.domElement.addEventListener("click", ev => {
 function resize() {
   const w = box.clientWidth, h = box.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  redraw();
 }
 window.addEventListener("resize", resize);
 window.view3d = {
@@ -1175,7 +1290,9 @@ window.view3d = {
 };
 apply(window.tunerState());
 resize();
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => {
+  if (stale) { stale = false; renderer.render(scene, camera); }
+});
 </script>
 <script>
 // Without internet, three.js cannot load and the 3D view script above never runs: say so.

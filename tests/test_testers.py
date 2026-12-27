@@ -21,9 +21,10 @@ GUIDE = ROOT / "COME_PROVARE.md"
 
 # What the app says or shows, as the guide names it: if the app changes a word, the guide must too.
 APP_WORDS = ["Mappa", "Altre opzioni", "Aggiungi una mappa (PDF)", "Tavoletta", "Dettagliata", "Semplice", "Scritte",
-             "Braille", "Braille e lettere", "Solo lettere", "Centro della mappa", "Dove sono io", "Trovato.",
-             "Sei vicino al bordo.", "Sei fuori dalla mappa.", "Costruisci", "Fatta.", "Salva i file", "Regola",
-             "Altro", "Unisci a…", "Aggiorna"]
+             "Braille", "Braille e testo in nero", "Solo testo in nero", "Centro della mappa", "Dove sono io", "Trovato.",
+             "Sei vicino al bordo.", "Costruisci", "Ferma", "Fatta.", "Salva i file", "Regola",
+             "Altro", "Unisci a…", "Aggiorna", "Nome sulla tavoletta", "Lingua della tavoletta", "Cono", "Dove scelgo io", "Piatto di stampa",
+             "Mostra le spiegazioni", "Lingua dell'interfaccia", "Tutte le regolazioni"]
 
 
 def _italian_texts() -> set[str]:
@@ -35,9 +36,10 @@ def test_the_version_and_its_day():
     day = datetime.date.fromisoformat(__date__)
     try:
         i18n.set_language("it")
-        assert i18n.version_text() == f"Versione del programma: {__version__}, del {day.day} dicembre 2026."
+        month = f"version.month_{day.month}"
+        assert i18n.version_text() == f"Versione del programma: {__version__}, del {day.day} {i18n.t(month)} {day.year}."
         i18n.set_language("en")
-        assert i18n.version_text() == f"Program version: {__version__}, of {day.day} December 2026."
+        assert i18n.version_text() == f"Program version: {__version__}, of {day.day} {i18n.t(month)} {day.year}."
     finally:
         load_config()  # the default language again
 

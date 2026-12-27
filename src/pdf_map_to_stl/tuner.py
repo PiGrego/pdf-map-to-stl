@@ -22,6 +22,7 @@ from . import i18n
 from .config import Config
 from .geometry import polygons
 from .model3d import TactileModel
+from .preview import GROOVE_SHADE, HOLLOW
 from .tactile_check import summary_lines
 from .unknown import class_options, symbol_words
 
@@ -116,6 +117,8 @@ def tuner_data(t: TactileModel, colours: dict, pdf_name: str, cfg: Config, check
     for layer in t.layers:
         if layer.role == "texture":
             colour = _hex([c * 0.8 for c in colours.get(layer.on, (255, 255, 255))])
+        elif layer.role == "groove":  # as in the first page's picture: darker than what it is cut into, lighter in the black rose
+            colour = _hex(HOLLOW if layer.on == "north" else [c * GROOVE_SHADE for c in colours.get(layer.on, (255, 255, 255))])
         elif layer.role in ("braille", "letters", "north", "frame", "edge", "pin", "scale_bar", "qr", "qr_frame"):
             colour = "#282828"
         else:

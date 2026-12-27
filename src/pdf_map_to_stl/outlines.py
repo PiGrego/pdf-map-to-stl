@@ -8,7 +8,9 @@ measured on the map itself, and
 
 * a wall as thin as the lines around buildings is an outline;
 * a short wall, a little wider, with paved ground beside it, is a dash of the edge of a path;
-* short walls one after the other in a row, with gaps, are a dashed line: a path.
+* short walls one after the other in a row, with gaps, are a dashed line: a path. Two are enough
+  when they are as the map standards draw the shortest path, and so is a line that the PDF
+  itself holds in pieces.
 
 Settings: ``recognition.outline_width_mm`` and the four after it.
 """
@@ -36,10 +38,15 @@ STEP_MM = 0.3  # ...and how often along it
 AROUND = 0.8  # a line with a building on one side along this much of it goes around it
 MIN_LENGTH_MM = 60.0  # this much of such lines says how wide they are; a window with less asks the whole page
 ROW_DASH_MM = 2.5  # the dashes of a path are at most so long
-ROW_MIN = 3  # a dashed line has at least so many dashes in a row
+ROW_MIN = 3  # a dashed line has at least so many dashes in a row, its two ends too
 ROW_SPAN_MM = 3.0  # ...and is at least so long
-ROW_BENT = 0.95  # a dash whose ends are nearer than this times its length goes around a corner: a ruin, not a path
-ROW_MAX_WIDTH_MM = 0.45  # ...and no wider: wider dashes are not paths
+PAIR_GAP = (0.15, 0.35)  # shorter ones ("minimum length: two dashes", ISOM and ISSprOM 506): the gap this share of a dash
+PAIR_EVEN = 0.06  # ...and every dash as long as the longest, or half of it, to this share
+ROW_ENDS = ("dotted_line", "footpath")  # what the rules take the half dashes at the two ends for; more of them in a row are dots
+ROW_BENT = 0.95  # a dash whose ends are nearer than this times its length, and that turns more than
+ROW_TURN = 0.5  # ...this (the cosine), goes around a corner: a ruin, not a path
+ROW_MAX_WIDTH_MM = 0.38  # no wider, on a map drawn at the size of the standards: the pieces of a wall between its gates are 0.4
+DOT_MM = 1.0  # a black dot up to so wide on a line makes it a low wall (513.1), also in pieces: the parapet of a portico
 ROW_TOUCH_MM = 0.12  # closer ends touch: a corner, not a gap
 ROW_STRAIGHT = 0.94  # the cosine of how much a dashed line may turn from one dash to the next
 BLACK = 60  # every part of the colour is below this
@@ -106,24 +113,52 @@ def outline_width(items, scene: Scene, cfg: Config, classify) -> float:
     return width if length >= MIN_LENGTH_MM else 0.0
 
 
+def _dash(ln) -> list[tuple[np.ndarray, np.ndarray]] | None:
+    """The two ends of a line that can be a dash, each with the way it points; None if it is too long or turns a corner."""
+    if not 0 < np.ptp(ln.coords, axis=0).max() * PT_TO_MM <= ROW_DASH_MM:
+        return None
+    a, near_a, near_b, b = shapely.get_coordinates(shapely.line_interpolate_point(ln, (0.0, 0.1, 0.9, 1.0), normalized=True))
+    ends = [(end, (end - inner) / (np.hypot(*(end - inner)) or 1.0)) for end, inner in ((a, near_a), (b, near_b))]
+    return ends if -(ends[0][1] @ ends[1][1]) >= ROW_TURN or np.hypot(*(b - a)) >= ROW_BENT * ln.length else None
+
+
+def _standard_dashes(lengths: list[float], gaps: list[float]) -> bool:
+    """Whether these few dashes are as the map standards draw them: equally long (half as long at the ends), the gaps about
+    a quarter as long."""
+    full = max(lengths)
+    whole = [abs(v - full) <= PAIR_EVEN * full for v in lengths]
+    return ((sum(whole) >= 2 or len(lengths) >= ROW_MIN) and all(PAIR_GAP[0] * full <= g <= PAIR_GAP[1] * full for g in gaps)
+            and all(w or abs(v - full / 2) <= PAIR_EVEN * full for w, v in zip(whole, lengths, strict=True)))
+
+
+def _dots(items) -> shapely.STRtree:
+    """The middles of the black dots."""
+    return shapely.STRtree([c.prim.geom.centroid for c in items if c.prim.kind == "fill" and max(c.prim.rgb) < BLACK
+                            and np.ptp(np.reshape(c.prim.geom.bounds, (2, 2)), axis=0).max() * PT_TO_MM <= DOT_MM])
+
+
 def dash_rows(items, walls: list[int], cfg: Config) -> set[int]:
     """The walls that are dashes of a dashed line: short, of one width, each going on where the
-    one before it stopped, after a gap."""
-    rec = cfg.recognition
-    ends, owner, way = [], [], []
-    for i in walls:
-        p = items[i].prim
-        xy = np.array(p.lines[0].coords)
-        if (len(p.lines) != 1 or p.extent_mm > ROW_DASH_MM or p.width_mm > ROW_MAX_WIDTH_MM or len(xy) < 2
-                or np.hypot(*(xy[-1] - xy[0])) < ROW_BENT * p.lines[0].length):
+    one before it stopped, after a gap. One dash is one line of the PDF, or one piece of it: some programs
+    write a whole dashed path as one line (the map of a park, 27 December 2026)."""
+    rec, mine, widest = cfg.recognition, set(walls), ROW_MAX_WIDTH_MM * cfg.size_scale_used
+    ends, owner, way, dashes = [], [], [], []  # each end of a dash, its dash, which way it points; the dashes: (item, length)
+    for i, c in enumerate(items):
+        p = c.prim
+        if i not in mine and not (c.source in ROW_ENDS and p.kind == "stroke" and p.lines and max(p.rgb) < BLACK):
             continue
-        for end, inner in ((xy[0], xy[1]), (xy[-1], xy[-2])):
-            ends.append(end)
-            owner.append(i)
-            way.append((end - inner) / (np.hypot(*(end - inner)) or 1.0))
+        found = [_dash(ln) for ln in p.lines]
+        if p.width_mm > widest or None in found:
+            continue
+        for ln, two in zip(p.lines, found, strict=True):
+            for end, points in two:
+                ends.append(end)
+                owner.append(len(dashes))
+                way.append(points)
+            dashes.append((i, ln.length * PT_TO_MM))
     if not ends or not rec.dashed_gap_mm:
         return set()
-    row = {i: i for i in owner}
+    row = list(range(len(dashes)))
 
     def first(i):
         while row[i] != i:
@@ -131,23 +166,40 @@ def dash_rows(items, walls: list[int], cfg: Config) -> set[int]:
             i = row[i]
         return i
 
+    links = []
     for a, b in cKDTree(np.array(ends)).query_pairs(rec.dashed_gap_mm / PT_TO_MM):
         i, j = owner[a], owner[b]
         gap = ends[b] - ends[a]
         d = float(np.hypot(*gap))
-        if i == j or d * PT_TO_MM < ROW_TOUCH_MM or abs(items[i].prim.width_mm - items[j].prim.width_mm) > 0.02:
+        if (i == j or d * PT_TO_MM < ROW_TOUCH_MM
+                or abs(items[dashes[i][0]].prim.width_mm - items[dashes[j][0]].prim.width_mm) > 0.02):
             continue
         if way[a] @ gap > ROW_STRAIGHT * d and -(way[b] @ gap) > ROW_STRAIGHT * d:
             row[first(i)] = first(j)
-    rows = defaultdict(list)
-    for i in row:
+            links.append((i, d * PT_TO_MM))
+    rows, gaps = defaultdict(list), defaultdict(list)
+    for i in range(len(dashes)):
         rows[first(i)].append(i)
-    found = set()
-    for members in rows.values():
-        x0, y0, x1, y1 = shapely.total_bounds([ln for i in members for ln in items[i].prim.lines])
-        if len(members) >= ROW_MIN and np.hypot(x1 - x0, y1 - y0) * PT_TO_MM >= ROW_SPAN_MM:
-            found.update(members)
-    return found
+    for i, d in links:
+        gaps[first(i)].append(d)
+    at, dots, paths = np.array(ends).reshape(len(dashes), 4), _dots(items), set()
+    for k, members in rows.items():
+        if len(members) < 2:
+            continue
+        xy = at[members].reshape(-1, 2)
+        long = np.hypot(*(xy.max(axis=0) - xy.min(axis=0))) * PT_TO_MM >= ROW_SPAN_MM
+        if sum(items[dashes[i][0]].source == "dotted_line" for i in members) > max(2, len(members) / 2):
+            continue  # an underpass, and the wall at its mouth
+        own = sorted({dashes[i][0] for i in members})
+        if 2 * len(set(dots.query([items[i].prim.geom for i in own], predicate="intersects")[0])) >= len(own):
+            continue  # a low wall in pieces
+        if (len(members) >= ROW_MIN and long or len(own) == 1
+                or _standard_dashes([dashes[i][1] for i in members], gaps[k])):
+            paths.update(members)
+    whole = defaultdict(list)
+    for i, (item, _) in enumerate(dashes):
+        whole[item].append(i in paths)
+    return {item for item, in_a_row in whole.items() if item in mine and all(in_a_row)}
 
 
 def not_walls(items, terrain: dict[str, BaseGeometry], scene: Scene, cfg: Config, classify) -> tuple[list, dict]:

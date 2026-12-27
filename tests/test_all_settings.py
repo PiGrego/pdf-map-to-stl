@@ -32,7 +32,7 @@ def test_every_setting_of_the_file_is_in_the_window(preset):
     assert not missing
     assert not any(k.startswith(("symbol", "recognition.known")) for k in start)  # lists of their own
     keys = {e["key"] for e in _every(allsettings.page_data("it", preset, ""))}
-    assert keys == set(start) and len(keys) > 600  # 196 of the sections, the others of each class and texture
+    assert keys == set(start) and len(keys) > 600  # 176 of the sections, the others of each class and texture
     if preset == "simple":  # the simple plate starts from its profile
         assert start["description.style"] == "short" and start["class.barrier.same_as"] == "forbidden"
 
@@ -53,6 +53,14 @@ def test_every_setting_says_what_it_does_in_both_languages(code):
     assert set(texts) == set(allsettings.explanations("en"))  # the same keys in both
     page = allsettings.page_data(code, "detailed", "")
     assert all(e["help"] and e["title"] for e in _every(page)) and set(page["text"]) == set(allsettings.page_data("en", "detailed", "")["text"])
+
+
+def test_what_page_1_chooses_is_said_by_the_name_of_its_field():
+    """ "Si sceglie nella pagina della mappa: «d_point»": a field that was no longer there."""
+    for code in i18n.languages():
+        assert not [n for n in allsettings.PAGE_ONE.values() if f"pick.{n}" not in i18n.catalogue(code)]
+    by_key = {e["key"]: e for e in _every(allsettings.page_data("it", "detailed", ""))}
+    assert "«Cono»" in by_key["position.auto"]["fixed"] and "«Piatto di stampa»" in by_key["size.bed_mm"]["fixed"]
 
 
 def test_each_setting_has_its_field():
@@ -147,8 +155,8 @@ def _load(folder, text):
     ({"recognition.known": []}, [], "non si cambia qui"),  # "Symbols" in page 2
     ({"pieces.no_such_thing": 1}, [], "non si cambia qui"),
     ({}, ["output.language"], "non si cambia qui"),
-    ({"pieces.joint_gap_mm": 5.0}, [], "Questi valori non vanno"),  # a hole that large holds nothing
-    ({"smoothing.line_join": "zigzag"}, [], "Questi valori non vanno"),
+    ({"pieces.joint_gap_mm": 5.0}, [], "Questo valore non va bene"),  # a hole that large holds nothing
+    ({"smoothing.line_join": "zigzag"}, [], "Questo valore non va bene"),
 ])
 def test_what_does_not_go_is_said(changes, reset, says):
     with pytest.raises(ValueError, match=says):

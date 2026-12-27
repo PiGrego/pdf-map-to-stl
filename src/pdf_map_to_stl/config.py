@@ -24,14 +24,15 @@ import re
 import statistics
 import tomllib
 from dataclasses import asdict, dataclass, field, fields, replace
+from functools import cache
 from pathlib import Path
 
 from shapely.geometry import LineString, Point
 
 from . import i18n
 from .braille import BrailleSpec
+from .letters import LEGEND_FIRST, LetterSpec
 from .letters import SHOW as LETTERS_SHOW
-from .letters import LetterSpec
 from .scene import PT_TO_MM, Primitive
 
 DOT_TOLERANCE = 0.15
@@ -301,6 +302,7 @@ class TactileClass:
     choices: tuple = ()  # the textures recommended for it: first in the menu of the Adjust page, which has all of them
     edge_mm: float = 0.0  # ground: its top edge rounded with this radius, under its pattern too (thickets: soft); 0 = [print] edge_layers
     legend_as: str = ""  # in the tactile legend this class is that other class's entry (the forest: its trees); "" = its own
+    texture_gap_mm: float = 0.0  # ground: free space between its edge (or a wall on it) and its pattern; 0 = the pattern reaches the edge
 
     @property
     def legend_label(self) -> str:
@@ -350,7 +352,8 @@ class Generalize:
 
     clean_slivers: bool = True  # give strips narrower than sliver_mm to their neighbour
     sliver_mm: float = 0.4
-    open_passages: bool = True  # widen passages between raised areas to tactile.min_gap_mm
+    open_passages: bool = True  # widen passages between raised areas, and the ways between walls, to tactile.min_gap_mm
+    way_through_mm: float = 0.25  # two walls this far apart on the map (page mm) leave a way through; nearer ones join; 0 = off
     widen_thin: bool = True  # widen raised areas narrower than tactile.min_feature_mm
     merge_close_objects: bool = True  # merge objects closer than merge_gap_mm (double walls)
     merge_gap_mm: float = 3.0
@@ -404,6 +407,7 @@ class SizeRules:
     detail_share: float = 0.9  # share of passages and parts that must meet the tactile rules
     ignore_below_mm: float = 0.15  # narrower details on the PDF page are drawing artefacts
     bed_mm: float | tuple = 256.0  # the printer's bed: one number (square) or (width, depth); larger plates come out in pieces
+    min_map_share: float = 0.25  # a plate of fixed size leaves its map at least this part of its height, or it is not built
 
     @property
     def bed(self) -> tuple[float, float]:
@@ -611,10 +615,12 @@ class AppRules:
     centre_from_name: bool = True  # a coordinate at the end of the PDF's name fills in "Middle of the map"
     # The language of the app's pages and messages until one is chosen at the top of a page ("Interface
     # language", remembered for the whole app); "" = the language the app starts in (--lang, else
-    # output.language). Never the plate's: that is "Language of the model" on page 1 (output.language).
+    # output.language). Never the plate's: that is "Language of the plate" on page 1 (output.language).
     interface_language: str = ""
     settings_level: str = "basic"  # "All settings" opens with the "basic" ones or with all of them ("advanced"), until one is
     # chosen at its top (remembered for the whole app; 14 December 2026: "come negli slicer")
+    explanations: bool = False  # true: what each choice does is written under it, not only in a bubble; until "Show the
+    # explanations", at the top of a page, is pressed (remembered for the whole app)
 
 
 @dataclass(frozen=True)
@@ -851,6 +857,12 @@ class Config:
         return self.printer.whole(self.north_height_mm / 2)
 
     @property
+    def walked_on(self) -> set[str]:
+        """The ground made to walk on: street, and what becomes street when it is off (portici)."""
+        street = self.recognition.stairs_ground or "paved"
+        return {street} | {name for name, tc in self.classes.items() if tc.merge_into == street}
+
+    @property
     def fountain(self) -> str:
         """The point symbol small rings of water become (``recognition.fill_rings``): the class "fountain", a little
         basin; "" where the rules have no such symbol (the rings are then full discs, as when it is switched off)."""
@@ -946,7 +958,7 @@ RETIRED = {
         "overview_near", "overview_cover", "overview_max_places", "overview_spread", "overview_only")},
     # Choices a later decision replaced (17 December 2026: "togli qualsiasi cosa obsoleta")
     "braille.dot_shape": "nothing: Braille dots are domes", "letters.style": "nothing: the letters have no serifs",
-    "letters.legend_layout": "nothing: in the legend the letters are under the Braille",
+    "letters.legend_layout": "letters.legend_first: in the legend the two writings are one above the other",
     "position.pin_shape": "nothing: the point is a cone",
     "position.coordinates": "nothing: the coordinates are in the QR code and in description.txt, not on the plate",
     "position.qr_place": "nothing: the QR code goes where it takes least of the plate",
@@ -984,23 +996,39 @@ def without_retired(data: dict) -> dict:
     return out
 
 
+class SettingError(ValueError):
+    """A setting that cannot be used: its message says which one and why."""
+
+
 def load_config(
     path: str | Path | None = None,
     heights: str | Path | None = None,
-    settings: list[str | Path] | tuple = (),
+    settings: list[str | Path | dict] | tuple = (),
     overrides: list[str] | tuple = (),
 ) -> Config:
-    """Load a config file, then apply settings files and ``--set`` overrides in order.
+    """Load a config file, then apply settings files (or what they say, already read) and ``--set`` overrides in order.
     ``heights`` (the tuner's file) is applied as the first settings file."""
-    path = Path(path or DEFAULT_CONFIG)
+    try:
+        cfg = _load(Path(path or DEFAULT_CONFIG), ([heights] if heights else []) + list(settings), overrides)
+    except (ValueError, TypeError) as e:
+        raise SettingError(str(e)) from e
+    i18n.set_language(cfg.language)  # every text from here on (Braille, legend, description) in this language
+    return cfg
+
+
+def _load(path: Path, settings: list, overrides: list[str] | tuple) -> Config:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     sources = [_shown(path)]
-    for s in ([heights] if heights else []) + list(settings):
-        p = resolve_settings(s)
-        over = without_retired(tomllib.loads(p.read_text(encoding="utf-8")))  # an older file: what it asked, where it still can
-        _check_overlay(over, data, str(p))
+    for s in settings:
+        if isinstance(s, dict):  # already read: the settings the app keeps with a map
+            over, shown = s, "saved settings"
+        else:
+            p = resolve_settings(s)
+            over, shown = tomllib.loads(p.read_text(encoding="utf-8")), _shown(p)
+        over = without_retired(over)  # an older file: what it asked, where it still can
+        _check_overlay(over, data, shown)
         data = _merge(data, over)
-        sources.append(_shown(p))
+        sources.append(shown)
     for text in overrides:
         path_, value = parse_override(text)
         if ".".join(path_) in RETIRED:
@@ -1012,9 +1040,7 @@ def load_config(
         _check_overlay(over, data, f"--set {text}")
         data = _merge(data, over)
         sources.append(f"--set {text}")
-    cfg = from_dict(data, sources)
-    i18n.set_language(cfg.language)  # every text from here on (Braille, legend, description) in this language
-    return cfg
+    return from_dict(data, sources)
 
 
 def _section(kind, d: dict, name: str):
@@ -1222,6 +1248,8 @@ def _size(d: dict) -> SizeRules:
     bed = float(bed) if isinstance(bed, (int, float)) else (float(bed[0]), float(bed[1]))
     if min(bed if isinstance(bed, tuple) else (bed,)) <= 0:
         raise ValueError(f"size.bed_mm must be above 0, not {s.bed_mm!r}")
+    if not 0 <= s.min_map_share < 1:
+        raise ValueError(f"size.min_map_share is 0 or more and less than 1, not {s.min_map_share:g}")
     return replace(s, bed_mm=bed)
 
 
@@ -1313,7 +1341,7 @@ def _app(d: dict) -> AppRules:
         raise ValueError(f"app.announce_every_s is 0 (never) or more seconds, not {r.announce_every_s}")
     if r.interface_language and r.interface_language not in i18n.languages():
         raise ValueError(f"app.interface_language is empty or one of {', '.join(i18n.languages())}, not {r.interface_language!r}")
-    return AppRules(**{**asdict(r), "map_folders": tuple(r.map_folders)})
+    return replace(r, map_folders=tuple(r.map_folders))
 
 
 def _language(code) -> str:
@@ -1330,6 +1358,8 @@ def _letters(d: dict) -> LetterSpec:
     spec = _section(LetterSpec, d, "letters")
     if spec.show not in LETTERS_SHOW:
         raise ValueError(f"letters.show must be one of {LETTERS_SHOW}, not {spec.show!r}")
+    if spec.legend_first not in LEGEND_FIRST:
+        raise ValueError(f"letters.legend_first must be one of {LEGEND_FIRST}, not {spec.legend_first!r}")
     if not 0 < spec.stroke_mm <= spec.height_mm / 4 or spec.relief_mm <= 0:
         raise ValueError("letters: stroke_mm is above 0 and at most a quarter of height_mm, relief_mm is above 0")
     if spec.gap_mm < 0:
@@ -1389,7 +1419,7 @@ def _texture(t: dict, where: str, name: str = "") -> Texture:
 
 CLASS_KEYS = {"role", "enabled", "merge_into", "height_mm", "min_width_mm", "label", "texture", "merge_gaps",
               "shape", "size_mm", "colour", "profile", "same_as", "group", "border_mm", "feel", "pitch_mm", "notches",
-              "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices", "legend_as", "edge_mm"}
+              "notch_mm", "domes_mm", "dome_size_mm", "dome_height_mm", "choices", "legend_as", "edge_mm", "texture_gap_mm"}
 PROFILES = ("flat", "dome")
 FEELS = ("", "steps", "basin", "beads")
 
@@ -1428,8 +1458,9 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
     border = float(c.get("border_mm", 0.0))
     if border < 0:
         raise ValueError(f"class {name}: border_mm must be 0 (no border) or more, not {border:g}")
-    if float(c.get("edge_mm", 0.0)) < 0:
-        raise ValueError(f"class {name}: edge_mm is 0 or more, not {float(c['edge_mm']):g}")
+    for key in ("edge_mm", "texture_gap_mm"):
+        if float(c.get(key, 0.0)) < 0:
+            raise ValueError(f"class {name}: {key} is 0 or more, not {float(c[key]):g}")
     if feel == "beads" and not 0 < float(c.get("pitch_mm", 0.0)) <= float(c.get("size_mm", 0.0)):
         raise ValueError(f"class {name}: feel = \"beads\" needs size_mm (each dome) and pitch_mm above 0 and at most size_mm, "
                          "so that the domes touch")
@@ -1469,6 +1500,7 @@ def _tactile_class(name: str, c: dict, library: dict[str, Texture]) -> TactileCl
         choices,
         float(c.get("edge_mm", 0.0)),
         str(c.get("legend_as", "")),
+        float(c.get("texture_gap_mm", 0.0)),
     )
 
 
@@ -1479,6 +1511,16 @@ def _texture_dict(t: Texture) -> dict:
     d = asdict(t)
     d.pop("name")
     return d
+
+
+# What settings_dict leaves out of a class when it is empty...
+EMPTY = {"merge_into": "", "same_as": "", "group": "", "border_mm": 0.0, "edge_mm": 0.0, "feel": "", "domes_mm": 0.0,
+         "legend_as": "", "choices": []}
+
+
+@cache
+def _default_classes() -> dict:
+    return tomllib.loads(DEFAULT_CONFIG.read_text(encoding="utf-8"))["class"]
 
 
 def settings_dict(cfg: Config) -> dict:
@@ -1501,6 +1543,8 @@ def settings_dict(cfg: Config) -> dict:
             d["border_mm"] = tc.border_mm
         if tc.edge_mm:
             d["edge_mm"] = tc.edge_mm
+        if tc.role == "terrain":  # 0 too: a file is read over config/default.toml, where it may be more
+            d["texture_gap_mm"] = tc.texture_gap_mm
         if tc.role == "terrain" or tc.texture:
             d["texture"] = (tc.texture.name or _texture_dict(tc.texture)) if tc.texture else "none"
         if tc.role == "object":
@@ -1521,6 +1565,9 @@ def settings_dict(cfg: Config) -> dict:
         d["label"] = dict(tc.labels) if tc.labels else tc.legend_label
         if tc.colour:
             d["colour"] = list(tc.colour)
+        # ...but not where config/default.toml has something there: the file is read over it, and would bring it back.
+        there = _default_classes().get(name, {})
+        d.update({k: v for k, v in EMPTY.items() if k not in d and there.get(k, v) != v})
         classes[name] = d
     return {
         "output": {

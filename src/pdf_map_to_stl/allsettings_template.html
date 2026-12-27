@@ -5,10 +5,12 @@
 
   Each setting is one line: what it is, in a few words, and its name in the files, small; its field, with the
   unit. What it does, what its values mean and where it starts from are in a bubble, as in slicers: with the
-  pointer on the line, or the focus on the field; Esc closes it, and the pointer can go onto it.
+  pointer on the line, or the focus on the field; Esc closes it, and the pointer can go onto it. With "Show the
+  explanations", at the top, they are written under every setting instead.
   "Basic" and "Advanced", at the top: the most used settings, or all. The search looks in all of them.
 
-  Keyboard and screen reader: each group is a heading with a button that opens it; each field has what it is
+  Keyboard and screen reader: each group is a heading with a button that opens it, and what it opens has its name
+  (a region; the groups inside it, groups: some 50 landmarks would be too many); each field has what it is
   as label, and is described by all that the bubble says. Numbers are typed with a comma or a dot; lists with
   ";" between the items; lists of names are boxes to tick.
 -->
@@ -20,17 +22,17 @@
 <style>
   :root {
     --bg: #f4f4f2; --panel: #ffffff; --text: #1d1d1b; --muted: #55554f; --line: #d6d6cf;
-    --accent: #1a5fb4; --accent-text: #ffffff; --warn: #8a4b00; --field: #ffffff; --changed: #e8f0fb;
+    --accent: #1a5fb4; --accent-text: #ffffff; --bad: #b3261e; --field: #ffffff; --changed: #e8f0fb;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #161615; --panel: #1f1f1e; --text: #f0f0ec; --muted: #c2c2bb; --line: #3d3d3a;
-      --accent: #8ab4f8; --accent-text: #10131a; --warn: #f2b45c; --field: #2a2a28; --changed: #26303d;
+      --accent: #8ab4f8; --accent-text: #10131a; --bad: #ff8a80; --field: #2a2a28; --changed: #26303d;
     }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 980px; min-height: calc(100vh - 92px); margin: 0 auto; padding: 16px 20px 24px; background: var(--panel); }
+  main { max-width: 980px; min-height: calc(100vh - var(--bar, 60px)); margin: 0 auto; padding: 16px 20px 24px; background: var(--panel); }
   .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
@@ -44,11 +46,11 @@
   input[type=text] { width: 14em; }
   input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
   input:disabled, select:disabled { border-style: dashed; color: var(--muted); }
-  input[aria-invalid=true] { border: 2px solid var(--warn); }
+  input[aria-invalid=true] { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad); }
+  .alert { border-left: 4px solid var(--bad); padding: 4px 0 4px 10px; font-weight: 600; }
   button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--muted); background: var(--field);
     color: var(--text); cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-  button[aria-disabled=true] { opacity: .6; cursor: progress; }
   .group { border-top: 1px solid var(--line); }
   .group .group { margin-left: 16px; }
   .opener { display: flex; gap: 8px; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 8px 2px;
@@ -66,28 +68,31 @@
   .many { max-width: 100%; } .many > summary { cursor: pointer; padding: 3px 6px; border: 1px solid var(--muted); border-radius: 4px;
     background: var(--field); } .many label { display: block; padding: 2px 6px; }
   .many > div { max-height: 16em; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 2px; }
-  .setting .warn { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--warn); font-weight: 600; }
+  .setting .help { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+  .setting .warn { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--bad); font-weight: 600; }
   /* What a setting does, with the pointer or the focus on it. */
   #tip { position: fixed; z-index: 5; width: min(34rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
-    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; }
+    border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; overflow: auto; }
   #tip p { margin: 0 0 6px; } #tip p:last-child { margin: 0; color: var(--muted); font-size: 14px; }
   .level { display: flex; gap: 6px; align-items: center; } .level button { padding: 4px 14px; }
   .level button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   .setting .warn:empty { display: none; }
   .setting.changed { background: var(--changed); box-shadow: inset 4px 0 0 var(--accent); }
   .reset { font-size: 14px; padding: 2px 10px; }
-  footer { position: sticky; bottom: 0; max-width: 980px; margin: 0 auto; padding: 8px 20px 12px; background: var(--panel);
+  footer { position: sticky; bottom: 0; max-width: 980px; margin: 0 auto; padding: 10px 20px 14px; background: var(--panel);
     border-top: 2px solid var(--line); }
+  html { scroll-padding: 56px 0 var(--bar, 0px); }  /* the footer's height, kept free of the focus: it hid one field in four; at the top, room for a name */
+  @media (max-height: 300px) { footer { position: relative; } }  /* a very short window, as at 400 % zoom: it would cover too much */
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  footer p { margin: 4px 0 0; font-size: 14px; }
-  /* Nothing under the buttons moves them: a value typed and then "Rebuild" clicked at once changes "To save" and the
-     message line while the mouse button is down, and a click that moved would be lost. */
-  #pending { margin: 0 0 0 8px; } #status { min-height: 1.5em; }
+  /* The messages are over the buttons, as on the other pages, and the bar grows upwards: a value typed and then "Rebuild"
+     clicked at once changes them while the mouse button is down, and a click on a button that moved would be lost. */
+  footer p { margin: 0; } footer p:not(:empty) { margin-bottom: 8px; }
+  #pending { margin: 0 0 0 8px; }
   #progress { color: var(--muted); }
   /* "Interface language", at the top: the one in use is the coloured button. */
   .uilang { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; margin: 4px 0 8px; }
-  .uilang button { padding: 3px 10px; }
-  .uilang button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .uilang button, #helpBtn { padding: 3px 10px; font-size: 14px; }
+  .uilang button[aria-pressed=true], #helpBtn[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   [hidden] { display: none !important; }
   @media (max-width: 640px) {
     .setting { grid-template-columns: 1fr; }
@@ -99,8 +104,9 @@
 <main>
   <h1 id="heading"></h1>
   <div id="uiLang" class="uilang" role="group" aria-labelledby="uiLangLabel" hidden><span id="uiLangLabel"></span></div>
+  <button type="button" id="helpBtn" aria-pressed="false" hidden></button>
   <p class="sub" id="sub"></p>
-  <p class="hint" id="intro"></p>
+  <p class="hint"><span id="introTip"></span> <span id="intro"></span></p>
   <div class="tools">
     <div class="level" role="group" aria-labelledby="levelLabel"><span id="levelLabel"></span>
       <button type="button" id="basic"></button><button type="button" id="advanced"></button></div>
@@ -115,14 +121,15 @@
 <div id="tip" aria-hidden="true" hidden></div>
 <footer>
   <h2 id="actionsTitle" class="visually-hidden"></h2>
+  <p id="status" role="status" aria-live="polite"></p>
+  <p id="progress" aria-hidden="true"></p>
+  <p id="heard" class="visually-hidden" role="status" aria-live="polite"></p>
   <div class="buttons">
     <button type="button" class="primary" id="send"></button>
     <button type="button" id="saveFile"></button>
     <button type="button" id="close"></button>
     <span id="pending" class="hint"></span>
   </div>
-  <p id="status" role="status" aria-live="polite"></p>
-  <p id="progress" aria-hidden="true"></p>
 </footer>
 <script>
 const DATA = /*__DATA__*/null;  // allsettings.page_data, and the app's token, job, map and plate (app.py)
@@ -134,6 +141,7 @@ const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "
 document.documentElement.lang = DATA.lang;
 document.title = $("heading").textContent = T("heading");
 $("sub").textContent = T("sub", { map: DATA.name, preset: T(`preset_${DATA.preset}`) });
+$("introTip").textContent = T("intro_tip");
 $("intro").textContent = T("intro");
 $("searchLabel").textContent = T("search");
 $("search").placeholder = T("search_hint");
@@ -170,7 +178,7 @@ function read(e) {  // the value in the field; with e.error set when it cannot b
     case "many": return e.choices.filter((c, k) => e.boxes[k].checked);
     case "number": {
       const v = number(el.value);
-      if (v === undefined) e.error = T("bad_number");
+      if (v === undefined) e.error = T("bad_number", { value: text(e.start) });
       return v;
     }
     case "auto": {
@@ -232,7 +240,8 @@ function settingRow(e) {
   row.innerHTML = `<div class="name">${e.kind === "many" ? `<span id="l-${i}">${esc(e.title)}</span>` : `<label for="${id}">${esc(e.title)}</label>`
     } <span class="key" aria-hidden="true">${esc(e.name)}</span></div>
     <div class="control">${control}<button type="button" class="reset" hidden>${esc(T("reset"))}</button></div>
-    <span class="visually-hidden" id="h-${i}">${esc(e.help)} ${esc(T("start", { value: saidOf(e, e.start) }))} ${esc(e.fixed || "")}</span>
+    <span class="help visually-hidden" id="h-${i}">${esc(e.help)} ${esc(e.fixed || "")} ${esc(T("start", { value: saidOf(e, e.start) }))}<span aria-hidden="true"> · ${
+      esc(T("key_name", { key: e.key }))}</span></span>
     <p class="warn" id="e-${i}"></p>`;
   e.row = row;
   e.field = row.querySelector(`#${id}`);
@@ -240,10 +249,11 @@ function settingRow(e) {
   e.unitBox = row.querySelector(".unit");
   e.boxes = [...row.querySelectorAll(".many input")];
   if (e.kind === "many") e.field.setAttribute("aria-labelledby", `l-${i} ${id}`);
-  e.field.setAttribute("aria-describedby", `h-${i} e-${i}`);
+  e.field.setAttribute("aria-describedby", `e-${i} h-${i}`);  // what is wrong first
   for (const el of [e.kind === "many" ? null : e.field, e.num, ...e.boxes]) if (el) el.disabled = !!e.fixed;
   e.reset = row.querySelector(".reset");
   e.errorBox = row.querySelector(`#e-${i}`);
+  e.helpBox = row.querySelector(`#h-${i}`);
   e.reset.setAttribute("aria-label", T("reset_aria", { name: e.title, value: saidOf(e, e.start) }));
   e.now = e.value;
   put(e, e.value);
@@ -251,7 +261,9 @@ function settingRow(e) {
     const v = read(e);
     e.bad = !!e.error;
     if (!e.bad) e.now = v;
+    for (const x of ENTRIES) if (x.refused) { x.refused = ""; changed(x); }
     changed(e);
+    if (e.bad) say(`${e.title}. ${e.error}`, true); else if ($("status").classList.contains("alert")) say("");  // said on leaving the field, as on the other pages
   };
   if (e.kind === "auto") {
     e.field.addEventListener("change", () => {
@@ -264,20 +276,20 @@ function settingRow(e) {
   else e.field.addEventListener("change", update);
   const typed = e.num || (e.field.type === "text" ? e.field : null);
   if (typed) typed.addEventListener("keydown", ev => { if (ev.key === "Enter") update(); });
-  row.addEventListener("mouseenter", () => tell(e, 350));
-  row.addEventListener("mouseleave", () => hush(200));
+  row.addEventListener("mouseenter", ev => { if (!still(ev)) tell(e, 350); });
+  row.addEventListener("mouseleave", ev => { if (!still(ev)) hush(200, e); });
   row.addEventListener("focusin", ev => { if (ev.target.matches(":focus-visible")) tell(e, 0); });
-  row.addEventListener("focusout", () => hush(0));
+  row.addEventListener("focusout", () => hush(0, e));
   e.reset.addEventListener("click", () => { put(e, e.start); update(); e.field.focus(); });
   return row;
 }
 function groupBox(g, level, parent) {
-  const n = GROUPS.length, box = document.createElement("div");  // not a landmark: some 50 would be too many
+  const n = GROUPS.length, box = document.createElement("div");
   const group = { title: g.title, entries: [], subs: [], open: false, parent };
   GROUPS.push(group);
   box.className = "group";
   box.innerHTML = `<h${level}><button type="button" class="opener" id="gb-${n}" aria-expanded="false" aria-controls="gd-${n}"></button></h${level}>
-    <div id="gd-${n}" hidden></div>`;
+    <div id="gd-${n}" role="${parent ? "group" : "region"}" aria-labelledby="gb-${n}" hidden></div>`;
   group.box = box;
   group.button = box.querySelector("button");
   group.body = box.querySelector(`#gd-${n}`);
@@ -298,31 +310,52 @@ function groupBox(g, level, parent) {
   return group;
 }
 function show(g, on) { g.body.hidden = !on; g.button.setAttribute("aria-expanded", String(on)); }
-// ---------------------------------------------------------------- what a setting does: the bubble
+// ---------------------------------------------------------------- what a setting does: the bubble, or under it
 const tip = $("tip");
-let tipTimer = null, told = null;
+let tipTimer = null, told = null, tipOn = null, explained = false;  // told: the setting the bubble is about, shown or about to be; tipOn: the one it is open on
+let focused = -1000, at = "";  // when the focus last moved, and where the pointer is
+document.addEventListener("focusin", () => { focused = performance.now(); }, true);
+document.addEventListener("mousemove", ev => { at = `${ev.clientX} ${ev.clientY}`; });
+const still = ev => performance.now() - focused < 300 && at === `${ev.clientX} ${ev.clientY}`;  // it is the page that moved, to the focus
+function explain(on) {
+  explained = on;
+  hush(0);
+  $("introTip").hidden = on;
+  for (const e of ENTRIES) e.helpBox.classList.toggle("visually-hidden", !on);
+}
+function putTip() {  // the open bubble, under its setting or over it, wherever this goes: the page scrolls, the bar at the bottom grows
+  if (tip.hidden) return;
+  tip.style.maxHeight = "";
+  const r = tipOn.row.getBoundingClientRect(), h = tip.offsetHeight, end = Math.min(innerHeight, bar.getBoundingClientRect().top), above = r.top - 12;
+  if (!r.width || r.bottom < 0 || r.top > innerHeight) { tip.hidden = true; return; }
+  // Not on it (what is wrong is written there), nor on the bar at the bottom while there is room.
+  const below = (h > Math.max(end - r.bottom - 8, above) ? innerHeight : end) - r.bottom - 8, under = h <= below || below >= above;
+  tip.style.maxHeight = `${Math.max(40, under ? below : above)}px`;
+  tip.style.top = `${under ? r.bottom + 4 : r.top - 4 - tip.offsetHeight}px`;
+  tip.style.left = `${Math.max(12, Math.min(r.left + 12, innerWidth - tip.offsetWidth - 12))}px`;
+}
+document.addEventListener("scroll", putTip, { passive: true });
 function tell(e, wait) {
+  if (explained) return;  // written under it
   clearTimeout(tipTimer);
-  if (told === e) return;
+  if (told === e && !tip.hidden) return;
+  told = e;
   tipTimer = setTimeout(() => {
-    told = e;
     tip.innerHTML = `<p><strong>${esc(e.title)}</strong></p><p>${esc(e.help)}</p>${e.fixed ? `<p>${esc(e.fixed)}</p>` : ""}<p>${
       esc(T("start", { value: saidOf(e, e.start) }))} · ${esc(T("key_name", { key: e.key }))}</p>`;
     tip.hidden = false;
-    const r = e.row.getBoundingClientRect(), bottom = document.querySelector("footer").getBoundingClientRect().top;
-    const under = r.bottom + 4 + tip.offsetHeight <= bottom || r.top < tip.offsetHeight + 8;
-    tip.style.top = `${under ? r.bottom + 4 : r.top - tip.offsetHeight - 4}px`;
-    tip.style.left = `${Math.max(12, Math.min(r.left + 12, innerWidth - tip.offsetWidth - 12))}px`;
+    tipOn = e;
+    putTip();
   }, wait);
 }
-function hush(wait) {  // not at once: the pointer may go onto the bubble
+function hush(wait, e = told) {  // not at once: the pointer may go onto the bubble; and only what it is about puts it away
+  if (e !== told) return;
   clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => { tip.hidden = true; told = null; }, wait);
+  tipTimer = setTimeout(() => { tip.hidden = true; told = tipOn = null; }, wait);
 }
 tip.addEventListener("mouseenter", () => clearTimeout(tipTimer));
-tip.addEventListener("mouseleave", () => hush(100));
+tip.addEventListener("mouseleave", ev => { if (!still(ev)) hush(100); });  // not when the bubble itself went where the focus is
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") hush(0); });
-addEventListener("scroll", () => { if (!tip.hidden) hush(0); }, { passive: true });
 
 const all = g => [...g.entries, ...g.subs.flatMap(all)];
 for (const g of DATA.groups) $("groups").append(groupBox(g, 2, null).box);
@@ -342,9 +375,9 @@ function changed(e) {
   const on = isChanged(e);
   e.row.classList.toggle("changed", on);
   e.reset.hidden = !on || !!e.fixed;
-  e.errorBox.textContent = e.error || "";
+  e.errorBox.textContent = e.error || e.refused || "";
   const el = e.num || e.field;
-  if (e.bad) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid");
+  if (e.bad || e.refused) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid");
   counts();
 }
 // "Basic" and "Advanced", as in slicers; the app remembers the last one. What is changed is shown in both.
@@ -376,6 +409,7 @@ function filter() {
   for (const g of [...GROUPS].reverse()) {  // the inner groups first
     g.hits = g.entries.filter(e => !e.row.hidden).length + g.subs.reduce((n, s) => n + s.hits, 0);
     g.box.hidden = !g.hits;
+    if (!g.parent) g.body.setAttribute("role", filtering ? "group" : "region");  // a search opens many at once: no landmarks then
     show(g, filtering ? g.hits > 0 : g.open);
   }
   clearTimeout(foundTimer);  // said once the typing stops
@@ -387,34 +421,70 @@ $("search").addEventListener("input", filter);
 $("onlyChanged").addEventListener("change", filter);
 for (const e of ENTRIES) changed(e);
 filter();
+const bar = document.querySelector("footer");
+let before = 0;  // the bar's height: when a message makes it grow over the field one is in, the page goes up as much
+new ResizeObserver(() => {
+  const on = document.activeElement, r = on.getBoundingClientRect(), high = bar.offsetHeight;
+  document.documentElement.style.setProperty("--bar", `${high}px`);
+  if (high > before && !bar.contains(on) && r.top < innerHeight - before && r.bottom > innerHeight - high) on.scrollIntoView({ block: "nearest" });
+  before = high;
+  putTip();
+}).observe(bar);
 
 // ---------------------------------------------------------------- saving and building
 async function api(path, body) {
   const url = `${path}${path.includes("?") ? "&" : "?"}t=${DATA.token}`;
   const r = await fetch(url, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
-                                                         body: JSON.stringify(body) });
+                                                         body: JSON.stringify(body) }).catch(() => { throw gone(); });
+  if (r.status === 403) throw gone();
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
-async function follow(job) {  // the build's progress lines, to see; the end is said
-  for (;;) {
-    const j = await api(`/api/job?id=${job}`);
-    if (j.lines.length) $("progress").textContent = j.lines[j.lines.length - 1];
-    if (j.state === "done") return j;
-    if (j.state === "error") throw new Error(j.error);
-    await new Promise(r => setTimeout(r, 600));
-  }
+const gone = () => Object.assign(new Error(DATA.ui.closed), { gone: true, all: true });  // nobody answers: the program was closed
+function failed(e) {  // a value that the program does not take: the reason names the settings as the files do, and is said at the field
+  const words = new Set(e.message.match(/\w+/g)), named = ENTRIES.filter(x => !x.fixed && x.key.split(".").every(w => words.has(w)));
+  const bad = named.find(isPending) || named[0];  // of two that do not go together, the one just changed
+  if (!bad) { say(e.all ? e.message : T("failed", { text: e.message }), !e.all || !!e.gone); return; }  // all: the message says it all
+  bad.refused = e.message;
+  changed(bad);
+  goTo([bad]);
 }
-const say = t => { $("status").textContent = t; };
+function goTo(bad) {  // to the first field to put right, whatever is searched for or closed
+  const e = bad[0];
+  if (e.row.hidden) { $("search").value = ""; $("onlyChanged").checked = false; filter(); }
+  if (e.row.hidden) $("advanced").click();
+  for (let g = GROUPS.find(x => x.entries.includes(e)); g; g = g.parent) { g.open = true; show(g, true); }
+  (e.num && !e.num.hidden ? e.num : e.field).focus();
+  say(T("fix_first", { list: bad.map(x => x.title).join(", ") }), true);
+}
+async function follow(job, still) {  // until it is done; null: no longer to be followed (still()). The step it is at: to see, and to
+  // hear at most every app.announce_every_s seconds (0 = never)
+  const seen = $("progress"), heard = $("heard"), every = DATA.ui.announce_every_s * 1000;
+  let last = Date.now(), lost = 0;
+  try {
+    while (still()) {
+      try {
+        const j = await api(`/api/job?id=${job}`);
+        lost = 0;
+        if (!still()) break;
+        if (j.state === "done") return j;
+        if (j.state !== "running") throw j.state === "stopped" ? Object.assign(new Error(DATA.ui.stopped), { all: true }) : new Error(j.error);
+        seen.textContent = j.lines.at(-1) || "";
+        if (every && heard.textContent !== seen.textContent && Date.now() - last >= every) [heard.textContent, last] = [seen.textContent, Date.now()];
+      } catch (e) { if (!e.gone || ++lost > 5) throw e; }  // an answer lost (the computer was asleep) is not the end
+      await new Promise(r => setTimeout(r, 600 + 400 * lost));
+    }
+    return null;
+  } finally { if (still()) seen.textContent = heard.textContent = ""; }
+}
+function say(text, bad = false) {  // the line over the buttons; bad: something to put right, marked as on the other pages
+  $("status").textContent = text;
+  $("status").classList.toggle("alert", bad);
+}
 function collect() {  // the settings changed in this window: new values, and those back to the start
   const bad = ENTRIES.filter(e => e.bad);
-  if (bad.length) {
-    say(T("fix_first", { list: bad.map(e => e.title).join(", ") }));
-    for (let g = GROUPS.find(x => x.entries.includes(bad[0])); g; g = g.parent) { g.open = true; show(g, true); }
-    (bad[0].num || bad[0].field).focus();
-    return null;
-  }
+  if (bad.length) { goTo(bad); return null; }
   const changes = {}, reset = [];
   for (const e of ENTRIES.filter(isPending)) {
     if (e.start !== null && e.start !== undefined && same(e.now, e.start)) reset.push(e.key);
@@ -422,40 +492,37 @@ function collect() {  // the settings changed in this window: new values, and th
   }
   return { job: DATA.job, map: DATA.map, preset: DATA.preset, changes, reset };
 }
-let busy = false, leaving = false, running = null;
-async function send(job = null) {  // job: a build of "Rebuild" going on before a change of language
-  const btn = $("send"), body = job ? {} : collect();
-  if (!body || busy) return;
-  busy = true;
-  btn.setAttribute("aria-disabled", "true");  // the focus stays here, unlike with "disabled"
+let turn = 0, leaving = false, running = null;  // turn: only the last thing asked is followed: the program stops the build before it
+const values = () => JSON.stringify(ENTRIES.map(e => [e.now, !!e.bad]));
+async function save() {  // for the next build of this map
+  const body = collect();
+  if (!body) return;
+  say(T("saving"));
   try {
-    if (DATA.job) {
-      await rebuilt(job || (await api("/api/settings", { ...body, save: true, build: true })).job);
-      return;
-    }
-    say(T("saving"));
     await api("/api/settings", { ...body, save: true });
     for (const e of ENTRIES) e.value = e.now;
     counts();
     say(T("saved"));
-  } catch (err) {
-    say(T("failed", { text: err.message }));
-  } finally {
-    $("progress").textContent = "";
-    busy = false;
-    running = null;
-    btn.removeAttribute("aria-disabled");
-  }
+  } catch (err) { failed(err); }
 }
-async function rebuilt(job) {  // the build of "Rebuild" (or one going on before a change of language), until it is done
+async function rebuild(going = null) {  // the plate built again, then this window shows it; going: a build of before a change of language
+  const body = going ? {} : collect(), asked = values();
+  if (!body) return;
+  const mine = ++turn;
   say(T("rebuilding"));
-  running = job;
-  await follow(job);
-  new BroadcastChannel("pdf-map-to-stl").postMessage({ from: DATA.job, job, by: "all" });  // page 1 and "Adjust" follow
-  leaving = true;
-  location.href = `/regolazioni?job=${encodeURIComponent(job)}&t=${DATA.token}&updated=1`;
+  try {
+    const job = going || (await api("/api/settings", { ...body, save: true, build: true })).job;
+    if (mine !== turn) return;
+    running = job;
+    if (!await follow(job, () => mine === turn)) return;
+    running = null;
+    if (values() !== asked) { say(T("again")); return; }  // changed meanwhile: it stays as typed
+    new BroadcastChannel("pdf-map-to-stl").postMessage({ from: DATA.job, job, by: "all" });  // page 1 and "Adjust" follow
+    keepWindow(job);
+    location.href = `/regolazioni?job=${encodeURIComponent(job)}&t=${DATA.token}&updated=1`;
+  } catch (err) { if (mine === turn) { running = null; failed(err); } }
 }
-$("send").addEventListener("click", () => send());
+$("send").addEventListener("click", () => DATA.job ? rebuild() : save());
 $("saveFile").addEventListener("click", async () => {
   const body = collect();
   if (!body) return;
@@ -467,7 +534,7 @@ $("saveFile").addEventListener("click", async () => {
     a.click();
     URL.revokeObjectURL(a.href);
     say(T("file_saved"));
-  } catch (err) { say(T("failed", { text: err.message })); }
+  } catch (err) { failed(err); }
 });
 $("close").addEventListener("click", () => {
   try { window.opener?.focus(); } catch (e) { /* another page */ }
@@ -477,8 +544,8 @@ $("close").addEventListener("click", () => {
 window.addEventListener("beforeunload", ev => {  // changes not saved yet: the browser asks before they are lost
   if (!leaving && ENTRIES.some(isPending)) { ev.preventDefault(); ev.returnValue = ""; }
 });
-if (new URLSearchParams(location.search).has("updated"))  // after the reload, so that it is read out
-  setTimeout(() => say(T("rebuilt")), 600);
+if (new URLSearchParams(location.search).has("updated"))  // after the reload, so that it is read out; the focus where it was
+  setTimeout(() => { $("send").focus(); say(T("rebuilt")); }, 600);
 
 // ---------------------------------------------------------------- the interface's language
 // "Interface language", at the top of each page of the app: the words of every page and message, never the
@@ -507,8 +574,24 @@ function languageSwitch(ui, keep, say) {
     sessionStorage.removeItem("pdf-map-to-stl:ui-focus");
   } catch (e) { /* not kept */ }
 }
-const KEPT = `pdf-map-to-stl:all:${DATA.job || `${DATA.map}:${DATA.preset}`}`;
-function keepWindow() {
+// "Show the explanations", under the language: written under each choice, not in a bubble (show(on)). For every page of the app,
+// remembered by the server; the open pages follow without reloading.
+function helpSwitch(ui, show) {
+  const b = $("helpBtn"), channel = new BroadcastChannel("pdf-map-to-stl");
+  const set = on => { b.setAttribute("aria-pressed", String(on)); show(on); };
+  b.textContent = ui.help_label;
+  b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    set(on);
+    channel.postMessage({ by: "help", on });
+    api("/api/ui_help", { on }).catch(() => { /* only not remembered */ });
+  });
+  channel.addEventListener("message", e => { if (e.data.by === "help") set(e.data.on); });
+  set(ui.help);
+  b.hidden = false;
+}
+const KEPT = job => `pdf-map-to-stl:all:${job || `${DATA.map}:${DATA.preset}`}`;
+function keepWindow(job = DATA.job) {  // job: the plate the window shows next
   leaving = true;  // what is not saved yet is kept here, so the browser need not ask
   const typed = {};
   for (const e of ENTRIES) {
@@ -516,13 +599,13 @@ function keepWindow() {
     else if (isPending(e)) typed[e.key] = { value: e.now };
   }
   try {
-    sessionStorage.setItem(KEPT, JSON.stringify({ typed, search: $("search").value, only: $("onlyChanged").checked,
+    sessionStorage.setItem(KEPT(job), JSON.stringify({ typed, search: $("search").value, only: $("onlyChanged").checked,
       open: GROUPS.map(g => g.open), running }));
   } catch (e) { /* not kept */ }
 }
 (function restoreWindow() {
   let k = null;
-  try { k = JSON.parse(sessionStorage.getItem(KEPT)); sessionStorage.removeItem(KEPT); } catch (e) { return; }
+  try { k = JSON.parse(sessionStorage.getItem(KEPT(DATA.job))); sessionStorage.removeItem(KEPT(DATA.job)); } catch (e) { return; }
   if (!k) return;
   for (const e of ENTRIES) {
     const t = k.typed[e.key];
@@ -540,9 +623,9 @@ function keepWindow() {
   $("search").value = k.search;
   $("onlyChanged").checked = k.only;
   if (k.search || k.only) filter();
-  if (k.running) send(k.running);
+  if (k.running) rebuild(k.running);
 })();
-if (DATA.ui) languageSwitch(DATA.ui, keepWindow, say);
+if (DATA.ui) { languageSwitch(DATA.ui, () => keepWindow(), say); helpSwitch(DATA.ui, explain); }
 </script>
 </body>
 </html>

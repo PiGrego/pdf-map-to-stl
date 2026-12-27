@@ -1,5 +1,5 @@
 """The blind readers' second round and Gregorio's words on the 0.4.0 plates (6 December 2026):
-domed meadow dots, the legend (Braille over letters, the forest shown by the tree), the QR code's
+domed meadow dots, the legend (letters over Braille, the forest shown by the tree), the QR code's
 corners, letters spaced and rounded by one layer."""
 import pytest
 from shapely.geometry import Point
@@ -36,8 +36,11 @@ def test_the_legend_shows_the_forest_by_the_tree_and_the_cone_as_the_qr_point():
         load_config(overrides=("class.forest.legend_as=nothing",))
 
 
-def test_in_the_legend_the_braille_is_over_the_letters_beside_a_tall_sample():
-    cfg = load_config(overrides=("letters.show=both",))
+@pytest.mark.parametrize("first", ["letters", "braille"])
+def test_in_the_legend_the_two_writings_are_one_above_the_other_beside_a_tall_sample(first):
+    # "la prima riga in nero, la seconda braille" (blind readers, 6 December 2026): the starting value since 0.9.0
+    cfg = load_config(overrides=("letters.show=both", *(() if first == "letters" else ("letters.legend_first=braille",))))
+    assert cfg.letters.legend_first == first
     t = build_legend(["paved", "open_land", "building"], cfg, you=True)
     let = cfg.letters.for_legend(cfg.printer.min_raised_mm)
     assert let.height_mm == 7.0 and let.stroke_mm >= cfg.printer.min_raised_mm
@@ -45,9 +48,37 @@ def test_in_the_legend_the_braille_is_over_the_letters_beside_a_tall_sample():
     road = next(lyr for lyr in t.layers if lyr.cls == "paved")
     _, y0, _, y1 = road.geom.bounds
     assert y1 - y0 >= cfg.braille.cell_height_mm + let.height_mm  # the sample as tall as the two rows
-    beside = [p for p in polygons(letters_layer.geom) if y0 - 0.5 < p.centroid.y < y1 + 0.5]
+    beside = [p.bounds for p in polygons(letters_layer.geom) if y0 - 0.5 < p.centroid.y < y1 + 0.5]
     dots = [y for _, y in t.braille_dots if y0 - 0.5 < y < y1 + 0.5]
-    assert beside and dots and min(dots) > max(p.bounds[3] for p in beside) - 0.01  # the Braille over the letters
+    assert beside and dots
+    r = cfg.braille.dot_diameter_mm / 2
+    gap = min(b[1] for b in beside) - max(dots) - r if first == "letters" else min(dots) - r - max(b[3] for b in beside)
+    assert 2.0 < gap < 4.0  # close enough to be one entry, never touching
+
+
+@pytest.mark.parametrize("first", ["letters", "braille"])
+def test_the_legends_title_follows_the_same_order(first):
+    cfg = load_config(overrides=(f"letters.legend_first={first}",))
+    t = build_legend(["paved", "building"], cfg, title="legenda della mappa di Casteldebole sud")  # two lines of letters
+    top = max(lyr.geom.bounds[3] for lyr in t.layers if lyr.cls not in ("letters", "braille"))  # the first sample
+    letters_y = [p.bounds for lyr in t.layers if lyr.role == "letters" for p in polygons(lyr.geom) if p.bounds[1] > top]
+    dots_y = [y for _, y in t.braille_dots if y > top]
+    r = cfg.braille.dot_diameter_mm / 2
+    assert letters_y and dots_y
+    if first == "letters":
+        assert min(b[1] for b in letters_y) > max(dots_y) + r + 1.0
+    else:
+        assert min(dots_y) - r > max(b[3] for b in letters_y) + 1.0
+    assert max(max(b[3] for b in letters_y), max(dots_y) + r) <= t.height_mm - cfg.info.pad_mm + 0.01  # inside the plate
+
+
+def test_only_one_writing_does_not_care_for_the_order():
+    for show in ("braille", "letters"):
+        a, b = (build_legend(["paved", "building"], load_config(overrides=(f"letters.show={show}", f"letters.legend_first={f}")))
+                for f in ("letters", "braille"))
+        assert (a.width_mm, a.height_mm, a.braille_dots, a.letters) == (b.width_mm, b.height_mm, b.braille_dots, b.letters)
+    with pytest.raises(ValueError, match="legend_first"):
+        load_config(overrides=("letters.legend_first=side",))
 
 
 def test_two_legend_columns_are_close_with_a_line_between():
