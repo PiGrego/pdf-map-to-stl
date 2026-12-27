@@ -21,7 +21,7 @@ GUIDE = ROOT / "COME_PROVARE.md"
 
 # What the app says or shows, as the guide names it: if the app changes a word, the guide must too.
 APP_WORDS = ["Mappa", "Altre opzioni", "Aggiungi una mappa (PDF)", "Tavoletta", "Dettagliata", "Semplice", "Scritte",
-             "Braille", "Braille e lettere", "Solo lettere", "Centro della mappa", "Dove sono io", "Trovato.",
+             "Braille", "Braille e testo in nero", "Solo testo in nero", "Centro della mappa", "Dove sono io", "Trovato.",
              "Sei vicino al bordo.", "Sei fuori dalla mappa.", "Costruisci", "Fatta.", "Salva i file", "Regola",
              "Altro", "Unisci a…", "Aggiorna"]
 

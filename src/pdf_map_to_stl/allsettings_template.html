@@ -8,7 +8,8 @@
   pointer on the line, or the focus on the field; Esc closes it, and the pointer can go onto it.
   "Basic" and "Advanced", at the top: the most used settings, or all. The search looks in all of them.
 
-  Keyboard and screen reader: each group is a heading with a button that opens it; each field has what it is
+  Keyboard and screen reader: each group is a heading with a button that opens it, and what it opens has its name
+  (a region; the groups inside it, groups: some 50 landmarks would be too many); each field has what it is
   as label, and is described by all that the bubble says. Numbers are typed with a comma or a dot; lists with
   ";" between the items; lists of names are boxes to tick.
 -->
@@ -272,12 +273,12 @@ function settingRow(e) {
   return row;
 }
 function groupBox(g, level, parent) {
-  const n = GROUPS.length, box = document.createElement("div");  // not a landmark: some 50 would be too many
+  const n = GROUPS.length, box = document.createElement("div");
   const group = { title: g.title, entries: [], subs: [], open: false, parent };
   GROUPS.push(group);
   box.className = "group";
   box.innerHTML = `<h${level}><button type="button" class="opener" id="gb-${n}" aria-expanded="false" aria-controls="gd-${n}"></button></h${level}>
-    <div id="gd-${n}" hidden></div>`;
+    <div id="gd-${n}" role="${parent ? "group" : "region"}" aria-labelledby="gb-${n}" hidden></div>`;
   group.box = box;
   group.button = box.querySelector("button");
   group.body = box.querySelector(`#gd-${n}`);
@@ -376,6 +377,7 @@ function filter() {
   for (const g of [...GROUPS].reverse()) {  // the inner groups first
     g.hits = g.entries.filter(e => !e.row.hidden).length + g.subs.reduce((n, s) => n + s.hits, 0);
     g.box.hidden = !g.hits;
+    if (!g.parent) g.body.setAttribute("role", filtering ? "group" : "region");  // a search opens many at once: no landmarks then
     show(g, filtering ? g.hits > 0 : g.open);
   }
   clearTimeout(foundTimer);  // said once the typing stops

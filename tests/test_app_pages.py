@@ -198,16 +198,91 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
     p = _open(context, app_url)
     assert not p.locator("#cmdSection").is_visible()
     assert [t.split(" ")[0] for t in _tabs(p)] == ["Italiano", "English",  # "Interface language" (8 December 2026)
-                                                   "Mappa", "Dettagliata", "Braille", "Centro", "Dove", "Costruisci", "Altre", "Zoom", "Zoom"]
-    words = p.evaluate("() => document.body.innerText.trim().split(/\\s+/).length")
-    assert words < 40, p.evaluate("() => document.body.innerText")  # it was 94; three sample maps since 5 December 2026,
-    # "Lingua dell'interfaccia: Italiano English" since 8 December 2026
+                                                   "Mappa", "Dettagliata", "Braille", "Centro", "Dove", "Altre", "Costruisci", "Zoom", "Zoom"]
+    words = p.evaluate("""() => { const heard = document.querySelectorAll('.visually-hidden'); heard.forEach(e => { e.hidden = true; });
+        const n = document.body.innerText.trim().split(/\\s+/).length; heard.forEach(e => { e.hidden = false; }); return n; }""")
+    assert words < 45, p.evaluate("() => document.body.innerText")  # to see: it was 94; three sample maps since 5 December 2026,
+    # "Lingua dell'interfaccia: Italiano English" since 8 December 2026, "testo in nero" for "lettere" since 26 December 2026
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
     assert p.evaluate("() => buildOptions().preset") == "detailed" and p.evaluate("() => mode") == "fixed"
     assert p.locator("#resultBox").is_hidden() and p.locator("#preview").is_hidden()
     p.click("#more > summary")  # everything else is still there
     for i in ("shapeBox", "fixedBox", "detailsBox", "pointBox", "lang", "slopes"):
         assert p.locator(f"#{i}").is_visible(), i
+
+
+@pytest.mark.parametrize("size", [(1400, 900), (1280, 620), (420, 800), (320, 640)])
+def test_build_is_last_and_always_in_view(browser, app_url, size):
+    """ "Costruisci" was lost once the other options were open (a blind reader, 21 December 2026); after "Altre opzioni", whoever
+    does not see the page knows that they are there (another one, 23 December)."""
+    context = browser.new_context(viewport={"width": size[0], "height": size[1]})
+    p = _open(context, app_url)
+    build = p.get_by_role("button", name="Costruisci")
+    where = build.bounding_box()
+    assert where["y"] + where["height"] <= size[1]
+    p.click("#more > summary")
+    assert build.bounding_box()["y"] == pytest.approx(where["y"], abs=1) or size[0] < 760  # in the same place, whatever is open
+    p.evaluate("() => { document.activeElement.blur(); document.querySelector('main').scrollTo(0, 0); scrollTo(0, 0); }")
+    met = []
+    for _ in range(60):
+        p.keyboard.press("Tab")
+        met.append(p.evaluate("""() => { const e = document.activeElement, bar = document.getElementById('buildSection').getBoundingClientRect();
+            const r = e.getBoundingClientRect(), own = e.closest('#buildSection'), map = e.closest('#stage');
+            return [e.id, !own && r.bottom > bar.top + 1 && r.top < bar.bottom && r.right > bar.left, !!map || bar.bottom <= innerHeight + 1]; }"""))
+        if met[-1][0] == "zout":
+            break
+    ids = [i for i, _, _ in met]
+    assert ids[-3:] == ["buildBtn", "zin", "zout"] and "allSettings" in ids[:-3]
+    assert not [i for i, covered, _ in met if covered]  # the bar never hides what has the focus
+    assert all(shown for _, _, shown in met)
+    assert not p.evaluate("() => document.documentElement.scrollWidth > innerWidth")
+    context.close()
+
+
+def test_what_build_answers_does_not_move_it(context, app_url):
+    """A field left by clicking on "Costruisci" makes "Fatta." and its buttons go away: the button must stay under the pointer."""
+    p = _open(context, app_url)
+    y = "() => document.getElementById('buildBtn').getBoundingClientRect().y"
+    alone = p.evaluate(y)
+    p.evaluate("() => { built = 'x'; $('resultBox').hidden = false; $('buildStatus').textContent = 'Fatta. '.repeat(20); }")
+    assert p.evaluate(y) == alone and p.locator("#saveBtn").is_visible()
+    p.evaluate("() => stale()")
+    assert p.evaluate(y) == alone and p.locator("#buildStatus").text_content() == ""
+
+
+def test_the_steps_of_a_build_are_shown_once_and_read_aloud(context, app_url):
+    """ "Passo 5 di 9" was on the page twice: the line to see and the line to hear."""
+    p = _open(context, app_url)
+    line = "Passo 5 di 9: costruisco la tavoletta in 3D…"
+    p.route("**/api/build?**", lambda r: r.fulfill(json={"job": "x"}))
+    p.route("**/api/job?**", lambda r: r.fulfill(json={"state": "running", "lines": [line]}))
+    p.evaluate("() => { APP.announce_every_s = 0.1; }")
+    p.get_by_role("button", name="Costruisci").click()
+    p.wait_for_function("t => document.getElementById('buildHeard').textContent === t", arg=line)
+    assert p.locator("#buildHeard").get_attribute("role") == "status" and p.locator("#buildHeard").bounding_box()["width"] <= 1
+    assert p.locator("#buildProgress").text_content() == line and p.locator("#buildProgress").get_attribute("aria-hidden") == "true"
+    assert p.locator("#buildStatus").text_content() == "Costruisco…"
+
+
+def test_every_part_that_opens_has_its_name(context, app_url):
+    """ "role=region e aria-labelledby che punta al pulsante che lo apre": otherwise, among many options, one gets lost (a blind
+    reader who knows HTML, 23 December 2026)."""
+    p = _open(context, app_url)
+    other = p.get_by_role("region", name="Altre opzioni")
+    assert other.count() == 0 and p.get_by_role("heading", name="Costruisci la tavoletta").count() == 1
+    p.click("#more > summary")
+    assert other.is_visible() and other.locator("#allSettings").count() == 1
+    w = _all_settings(context, p)
+    w.get_by_role("button", name="Pezzi e incastri").click()
+    assert w.get_by_role("region", name="Pezzi e incastri").is_visible() and w.get_by_role("region").count() == 1
+    w.get_by_role("button", name="Avanzate").click()
+    w.evaluate("() => GROUPS.forEach(g => show(g, true))")
+    inner = w.evaluate("() => [...document.querySelectorAll('.group .group > [aria-labelledby]')].map(e => e.getAttribute('role'))")
+    assert len(inner) > 30 and set(inner) == {"group"}  # some 50 landmarks would be too many
+    assert w.evaluate("() => GROUPS.every(g => document.getElementById(g.body.getAttribute('aria-labelledby')) === g.button)")
+    w.fill("#search", "mm")  # a search opens many at once
+    assert w.get_by_role("region").count() == 0 and w.locator("#groups > .group > [role=group]:visible").count() > 6
+    w.get_by_role("button", name="Base", exact=True).click()  # as it starts, for the other tests
 
 
 @pytest.mark.slow  # a page in the browser
@@ -234,19 +309,19 @@ def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url
 def test_the_plate_can_be_written_in_letters(context, app_url):
     p = _open(context, app_url)
     p.get_by_label("Semplice").check()  # the detailed plate's 30 mm margins hold the letters too
-    assert p.get_by_role("radio", name="Braille e lettere").is_checked()  # the start since 8 December 2026
+    assert p.get_by_role("radio", name="Braille e testo in nero").is_checked()  # the start since 8 December 2026
     p.get_by_role("radio", name="Braille", exact=True).check()
     fixed = p.evaluate("() => fixedSize().mapH")
     p.get_by_role("radio", name="Braille", exact=True).focus()
     p.keyboard.press("ArrowRight")  # without a mouse
-    assert p.get_by_role("radio", name="Braille e lettere").is_checked()
+    assert p.get_by_role("radio", name="Braille e testo in nero").is_checked()
     assert p.evaluate("() => buildOptions().writing") == "both"
     assert p.evaluate("() => fixedSize().mapH") <= fixed  # the letters fit beside the 20 mm compass rose (5 December 2026)
-    p.get_by_role("radio", name="Solo lettere").check()
+    p.get_by_role("radio", name="Solo testo in nero").check()
     assert p.evaluate("() => pageState().writing") == "letters"
     p.reload()
     p.wait_for_function("() => document.getElementById('page').complete")
-    assert p.get_by_role("radio", name="Braille e lettere").is_checked()  # kept only with a build (pageState)
+    assert p.get_by_role("radio", name="Braille e testo in nero").is_checked()  # kept only with a build (pageState)
 
 
 @pytest.mark.slow
@@ -359,6 +434,7 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     if barrier.count():
         assert barrier.input_value() == "1.2"
     q.click("#other > summary")
+    assert q.get_by_role("region", name="Altro").is_visible()
     # "Join to…": one layer joined to another, for the next Update.
     a, b = q.evaluate("() => CLASSES.filter(c => c.on_model).slice(0, 2).map(c => [c.class, c.label])")
     q.select_option(f"#jn-{a[0]}", b[0])
@@ -377,6 +453,7 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
                    "!state.classes[c.class].same_as).class")
     assert q.locator(f"#quick #px-{c}").count() == 1  # at hand, not in "Other"
     q.click(f"#px-{c} > summary")
+    assert q.locator(f"#px-{c} > [role=group]").get_attribute("aria-labelledby") == f"ps-{c}" and "Regola motivo e bordo" in q.locator(f"#ps-{c}").text_content()
 
     def put(field, value):
         q.fill(f"#{field}-{c}", value)
@@ -502,15 +579,15 @@ def test_adjust_speaks_the_interface_language_the_plate_keeps_its_own(context, a
         q = _adjust(context, p)
         layers = "() => [...document.querySelectorAll('#quickRows > span:not(.head)')].map(s => s.textContent)"
         italian = q.evaluate(layers)
-        assert "edificio" in italian
+        assert "strada" in italian  # not the building: a test before this one may have joined it to the street
         with q.expect_navigation(), p.expect_navigation():
             q.get_by_role("button", name="English").click()
         q.wait_for_load_state("load")
         p.wait_for_function("() => document.getElementById('page').complete")
         assert q.locator("h1").text_content() == "Adjust" and q.evaluate("() => document.documentElement.lang") == "en"
         english = q.evaluate(layers)  # the layers by their names in English, the plate's legend still Italian
-        assert "building" in english and len(english) == len(italian) and not set(english) & {"edificio", "strada"}
-        assert q.get_by_label("building, height in millimetres").is_visible()
+        assert "street" in english and len(english) == len(italian) and not set(english) & {"edificio", "strada"}
+        assert q.get_by_label("street, height in millimetres").is_visible()
         assert p.evaluate("() => built") == q.evaluate("() => APP.job") and p.locator("#resultBox").is_visible()
         assert p.locator("#lang").input_value() == "it"
         if Axe:

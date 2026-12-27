@@ -136,16 +136,17 @@
       <div id="quickRows" class="quick"></div>
       <div class="buttons" id="quickButtons"></div>
     </div>
-    <details id="other" hidden><summary data-t="app_other"></summary><div id="otherBox"></div></details>
+    <details id="other" hidden><summary id="otherTitle" data-t="app_other"></summary>
+      <div id="otherBox" role="region" aria-labelledby="otherTitle"></div></details>
     <div class="buttons" id="allBox" hidden><button type="button" id="allSettings" data-t="app_all_settings"></button></div>
 
     <div id="symbolsBox" hidden>
       <h2 id="symbolsTitle"></h2>
       <p class="hint" data-t="symbols_hint"></p>
       <div id="symUnknown"></div>
-      <details id="symMore" hidden><summary></summary><div></div></details>
-      <details id="symGuessed" hidden><summary></summary><div></div></details>
-      <details id="symTold" hidden><summary></summary><div></div></details>
+      <details id="symMore" hidden><summary id="symMoreTitle"></summary><div role="group" aria-labelledby="symMoreTitle"></div></details>
+      <details id="symGuessed" hidden><summary id="symGuessedTitle"></summary><div role="group" aria-labelledby="symGuessedTitle"></div></details>
+      <details id="symTold" hidden><summary id="symToldTitle"></summary><div role="group" aria-labelledby="symToldTitle"></div></details>
     </div>
 
     <h2 id="printerTitle" data-t="printer_title"></h2>
@@ -213,7 +214,7 @@
       <p class="hint" data-t="put_settings"></p>
       <pre id="cmd"></pre>
     </div>
-    <details><summary data-t="show_toml"></summary><pre id="toml"></pre></details>
+    <details><summary id="tomlTitle" data-t="show_toml"></summary><div role="group" aria-labelledby="tomlTitle"><pre id="toml"></pre></div></details>
 
     <h2 id="tileTitle" data-t="tile_title"></h2>
     <p class="hint" data-t="tile_hint"></p>
@@ -430,7 +431,7 @@ function classRow(c) {
     extra = `<label for="tx-${key}">${T("texture")}</label>
       <select id="tx-${key}">${own}${c.choices.length ? part("tex_best", best) + part("tex_all", every.filter(n => !best.includes(n)))
         : every.map(option).join("")}</select>
-      <details class="wide" id="px-${key}"><summary>${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern">
+      <details class="wide" id="px-${key}"><summary id="ps-${key}">${esc(T("tex_adjust", { label: c.label }))}</summary><div class="pattern" role="group" aria-labelledby="ps-${key}">
         ${PATTERN_FIELDS.map(([f, t, min, max, step]) => `<label for="${f}-${key}">${esc(T(t))}</label>
         <input type="number" id="${f}-${key}" min="${min}" max="${max}" step="${step}">`).join("")}
         <label for="ed-${key}">${esc(T("tex_edge"))}</label>
@@ -441,7 +442,7 @@ function classRow(c) {
   } else {
     extra = `<label for="sh-${key}">${T("shape")}</label>
       <select id="sh-${key}">${formsOf(c).map(v => `<option value="${v}">${esc(formText(v))}</option>`).join("")}</select>
-      ${c.point_symbol ? `<details class="wide" id="px-${key}"><summary>${esc(T("form_adjust", { label: c.label }))}</summary><div class="pattern">
+      ${c.point_symbol ? `<details class="wide" id="px-${key}"><summary id="ps-${key}">${esc(T("form_adjust", { label: c.label }))}</summary><div class="pattern" role="group" aria-labelledby="ps-${key}">
         <label for="sz-${key}">${esc(T("form_size"))}</label><input type="number" id="sz-${key}" min="1.5" max="20" step="0.1"></div></details>` : ""}`;
   }
   // "Join to…": this layer becomes part of another (its height, texture, STL part, legend entry).

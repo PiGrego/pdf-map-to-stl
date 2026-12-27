@@ -13,7 +13,7 @@ pieces = "Pezzi e incastri"
 info = "Riquadro delle informazioni"
 print = "Stampante"
 braille = "Braille"
-letters = "Lettere in rilievo"
+letters = "Testo in nero, in rilievo"
 features = "Che cosa c'è sulla tavoletta"
 scale_bar = "Barra della scala"
 relief = "Pendenze"
@@ -59,7 +59,7 @@ bed_mm = ["Piatto della stampante", "Larghezza e profondità del piatto. Un nume
 [pieces]
 enabled = ["Dividi se non sta nel piatto", "Sì: una tavoletta più grande del piatto della stampante esce in pezzi che ci stanno, da unire dopo. No: un file solo, anche se è troppo grande (da tagliare tu nello slicer)."]
 margin_mm = ["Spazio libero sul piatto", "Quanto resta vuoto su ogni lato del piatto intorno a un pezzo. Più grande: pezzi più piccoli. Serve alle stampanti che non arrivano fino al bordo."]
-move_mm = ["Spostamento massimo di un taglio", "Un taglio che cadrebbe sul Braille, sulle lettere, sul nord, sulla barra della scala, sul QR code o sul cono si sposta al massimo di tanto. 0 = i tagli restano dove sono, anche sopra una scritta."]
+move_mm = ["Spostamento massimo di un taglio", "Un taglio che cadrebbe sul Braille, sul testo in nero, sul nord, sulla barra della scala, sul QR code o sul cono si sposta al massimo di tanto. 0 = i tagli restano dove sono, anche sopra una scritta."]
 label = ["Nome inciso sotto ogni pezzo", "Sì: sotto ogni pezzo è inciso il suo nome (A1, A2, B1…), a specchio, così si legge quando lo giri."]
 joint = ["Incastro tra i pezzi", "Coda di rondine: linguette che si allargano verso la punta, senza spigoli; scendono dall'alto nell'incavo del pezzo vicino e non si sfilano di lato. Puzzle: le stesse, con la testa tonda. Nessuno: i pezzi si accostano e basta, da incollare o fissare tu."]
 joints_per_cut = ["Linguette per ogni lato", "Quante linguette ci sono lungo ogni lato in comune tra due pezzi, se c'è posto. Di più: i pezzi ballano meno, ma è più difficile unirli. Da 1 a 4."]
@@ -226,13 +226,13 @@ edge_layers = ["Spigoli addolciti", "I bordi in cima a edifici, muri e ostacoli 
 min_floor_mm = ["Fondo sotto l'acqua", "Per quanto l'acqua sia scavata, sotto resta almeno questo spessore di tavoletta."]
 
 [letters]
-show = ["Come sono le scritte", "Braille: solo Braille. Braille e lettere: tutte e due, perché molte persone cieche non leggono il Braille. Lettere: solo lettere in rilievo."]
+show = ["Come sono le scritte", "Braille: solo Braille. Braille e testo in nero: tutti e due, perché molte persone cieche non leggono il Braille. Testo in nero: solo le lettere normali, in rilievo."]
 height_mm = ["Altezza delle lettere", "Di una maiuscola. Le linee guida italiane chiedono almeno 10 mm, quelle internazionali 15. Righe e spazi seguono questa misura."]
 stroke_mm = ["Spessore dei tratti", "Quanto sono larghe le linee di ogni lettera. Da 1 a 2 mm."]
 relief_mm = ["Rilievo delle lettere", "Quanto sporgono. Da 0,8 a 1,5 mm."]
 gap_mm = ["Spazio tra le lettere", "Più largo: si distinguono meglio, ma la scritta è più lunga. A 3 mm erano «troppo attaccate». Anche lo spazio tra le parole segue questa misura."]
-scale = ["Scala anche in lettere", "Sì: con Braille e lettere, anche la scala (1:1000) e la distanza della barra (40 M) sono scritte in lettere."]
-legend_max_width_mm = ["Larghezza massima della legenda", "Il titolo in lettere va a capo a questa larghezza."]
+scale = ["Scala anche in nero", "Sì: con Braille e testo in nero, anche la scala (1:1000) e la distanza della barra (40 M) sono scritte in nero."]
+legend_max_width_mm = ["Larghezza massima della legenda", "Il titolo in nero va a capo a questa larghezza."]
 legend_height_mm = ["Altezza delle lettere in legenda", "Più piccole che sulla tavoletta, così la legenda sta nel piatto. Da 6 a 10 mm."]
 legend_first = ["In legenda, sopra", "Con Braille e testo in nero: quale dei due sta sopra, per il titolo e per ogni nome; l'altro va sotto. Sulla tavoletta non cambia niente."]
 edge_layers = ["Bordo delle lettere addolcito", "Il bordo in cima a ogni lettera è arrotondato di tanti strati. 0 = vivo."]
@@ -311,7 +311,7 @@ line_cap = { round = "Arrotondate", flat = "Tagliate nette", square = "Quadrate"
 narrow_texture = { smaller = "Motivo più piccolo", full_height = "Liscio e alto" }
 
 [options.letters]
-show = { braille = "Braille", both = "Braille e lettere", letters = "Lettere" }
+show = { braille = "Braille", both = "Braille e testo in nero", letters = "Testo in nero" }
 legend_first = { letters = "Il testo in nero", braille = "Il Braille" }
 
 [options.class]

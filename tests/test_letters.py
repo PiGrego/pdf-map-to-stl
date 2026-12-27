@@ -129,11 +129,11 @@ def test_the_description_says_how_it_is_written():
     t2, cfg2 = plate("letters", settings=(), title="navile 1:1000")
     check = {"total_height_mm": 6.0}
     text = reader_text(t2, cfg2, check)
-    assert 'Il titolo in lettere in rilievo, "navile 1:1000"' in text and "Braille" not in text
+    assert 'Il titolo in nero in rilievo, "navile 1:1000"' in text and "Braille" not in text
     t3, cfg3 = plate("both", settings=(), title="navile 1:1000")
-    assert "Il nome e la scala sono scritti anche in lettere in rilievo" in reader_text(t3, cfg3, check)  # 14 December 2026
+    assert "Il nome e la scala sono scritti anche in nero, in rilievo" in reader_text(t3, cfg3, check)  # 14 December 2026
     t4, cfg4 = plate("both", settings=(), title="navile")
-    assert "Il nome è scritto anche in lettere in rilievo" in reader_text(t4, cfg4, check)
+    assert "Il nome è scritto anche in nero, in rilievo" in reader_text(t4, cfg4, check)
 
 
 # ---------------------------------------------------------------- the legend

@@ -28,6 +28,7 @@
   #chosenBox input[type=number] { width: 68px; } #geoText { width: 100%; font: inherit; padding: 2px 4px; }
   #placeGeo[aria-pressed=true] { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
   .bad { color: #a00; }
+  .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   main { background: var(--panel); border-left: 1px solid var(--line); padding: 16px; overflow-y: auto; }
   h1 { font-size: 17px; margin: 0 0 2px; }
   .sub { color: var(--muted); font-size: 12px; word-break: break-all; margin-bottom: 12px; }
@@ -64,7 +65,20 @@
   .app main input[type=text], .app main select { width: 100%; font: inherit; padding: 4px 6px; }
   .app #appBar { border: 0; padding: 0; } .app #coordBox { border: 0; padding: 0; } .app #buildBtn { font-size: 18px; }
   .app #presetBox, .app #writingBox { border: 0; padding: 0; }
-  @media (max-width: 760px) { .app #app { grid-template-rows: auto 80vh; height: auto; } }
+  /* In the app "Build" is last and always in view: at the bottom of the panel, whatever is open above it. What it answers is over
+     the buttons, so a line that comes or goes never moves the button under the pointer. --bar: its height, kept free of the focus. */
+  .app main { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: var(--bar, 0px); }
+  .app main > * { flex: none; } .app #more { margin-bottom: 16px; }
+  .app #buildSection { position: sticky; bottom: 0; z-index: 1; margin: auto -16px 0; padding: 10px 16px 14px; background: var(--panel);
+    border-top: 2px solid var(--line); }
+  #buildSection p { margin: 0; } #buildSection p:not(:empty) { margin-bottom: 8px; }
+  #buildRow { flex-wrap: wrap-reverse; margin: 0; } #resultBox { margin: 0; }
+  @media (max-width: 760px) {
+    .app #app { grid-template-rows: auto 80vh; height: auto; }
+    .app main { overflow: visible; min-width: 0; } html { scroll-padding-bottom: var(--bar, 0px); }
+  }
+  .app .row label { flex-wrap: wrap; }
+  @media (max-height: 400px) { .app #buildSection { position: relative; } }  /* a very short window, as at 400 % zoom: it would cover too much */
   #stageBar { position: sticky; top: 0; left: 0; z-index: 2; margin: 0 0 8px; }
   #preview { display: block; max-width: 100%; max-height: calc(100vh - 80px); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
   /* "Interface language", at the top: the one in use is the dark button. */
@@ -175,7 +189,8 @@
     </fieldset>
 
     <details id="more">
-    <summary data-t="more_options"></summary>
+    <summary id="moreTitle" data-t="more_options"></summary>
+    <div id="moreBox" role="region" aria-labelledby="moreTitle">
     <div id="scaleBox">
     <div class="row"><label id="mscaleBox" data-tip="tip_mscale"><span data-t="map_scale"></span><input id="mscale" type="number" min="500" max="100000"
       step="500" data-t-aria="map_scale_aria"></label></div>
@@ -212,6 +227,7 @@
     <div class="row" id="allBox" hidden><button id="allSettings" data-t="all_settings" data-tip="tip_all"></button></div>
 
     <div class="sub" id="source"></div>
+    </div>
     </details>
 
     <div id="cmdSection">
@@ -221,14 +237,18 @@
       <button id="copy" data-t="copy"></button>
     </div>
     <div id="buildSection" hidden>
-      <button id="buildBtn" class="primary" data-t="build"></button>
+      <h2 id="buildTitle" class="visually-hidden" data-t="build_heading"></h2>
       <p id="buildStatus" role="status" aria-live="polite"></p>
       <p id="buildProgress" class="hint" aria-hidden="true"></p>
-      <div id="resultBox" class="row" hidden>
-        <button id="saveBtn" data-t="save_files" data-tip="tip_save"></button>
-        <button id="tuneBtn" data-t="tune" data-t-aria="tune_aria" data-tip="tip_tune"></button>
-      </div>
+      <div id="buildHeard" class="visually-hidden" role="status" aria-live="polite"></div>
       <p id="saveStatus" role="status" aria-live="polite"></p>
+      <div id="buildRow" class="row">
+        <button id="buildBtn" class="primary" data-t="build"></button>
+        <div id="resultBox" class="row" hidden>
+          <button id="saveBtn" data-t="save_files" data-tip="tip_save"></button>
+          <button id="tuneBtn" data-t="tune" data-t-aria="tune_aria" data-tip="tip_tune"></button>
+        </div>
+      </div>
     </div>
     <p id="version" class="hint" hidden></p>
   </main>
@@ -744,7 +764,7 @@ function fromRectFields() {
 }
 function fromPoints() {
   const v = $("points").value.split(/[,\s;]+/).filter(Boolean).map(Number);
-  if (v.some(Number.isNaN) || v.length < 6 || v.length % 2) { $("crop").textContent = "Type at least 3 points: x,y, x,y, x,y"; return; }
+  if (v.some(Number.isNaN) || v.length < 6 || v.length % 2) { $("crop").textContent = T("points_wrong"); return; }
   pts = []; for (let i = 0; i < v.length; i += 2) pts.push([v[i], v[i + 1]]);
   closed = true;
   document.querySelector("input[value=poly]").checked = true; mode = "poly"; $("howto").textContent = HOWTO.poly;
@@ -872,8 +892,8 @@ async function api(path, body) {
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
-async function follow(job) {  // the build's progress lines, until it is done: each one to see,
-  // and to hear the step it is at, at most every app.announce_every_s seconds (0 = never), not minutes of silence
+async function follow(job) {  // the build's progress lines, until it is done: each one to see (buildProgress),
+  // and to hear (buildHeard) the step it is at, at most every app.announce_every_s seconds (0 = never), not minutes of silence
   const every = (APP.announce_every_s ?? 30) * 1000;
   let heard = Date.now(), said = "";
   for (;;) {
@@ -881,7 +901,7 @@ async function follow(job) {  // the build's progress lines, until it is done: e
     const line = j.lines.length ? j.lines[j.lines.length - 1] : "";
     $("buildProgress").textContent = line;
     if (every > 0 && line && line !== said && Date.now() - heard >= every && j.state === "running") {
-      $("buildStatus").textContent = line;  // role=status: the screen reader says it, once
+      $("buildHeard").textContent = line;  // role=status: the screen reader says it, once
       heard = Date.now();
       said = line;
     }
@@ -903,7 +923,7 @@ function showBuilt(job, readable = true) {  // a map that cannot be read: only "
   $("resultBox").hidden = !job;
   $("saveBtn").hidden = !readable;
   $("flip").hidden = !job || !readable;
-  $("saveStatus").textContent = $("buildProgress").textContent = "";
+  $("saveStatus").textContent = $("buildProgress").textContent = $("buildHeard").textContent = "";
   if (job && readable) $("preview").src = `/api/preview?job=${job}&t=${APP.token}`;
   showPlate(!!job && readable);
 }
@@ -918,19 +938,21 @@ function showPlate(on) {
   $("flip").textContent = T(on ? "show_map" : "show_plate");
   if (!on) layout();
 }
-function onePage() {  // the things that matter first; all the others in "Other options", the picture last
+function onePage() {  // the things that matter first; all the others in "Other options", then "Build", the picture last
   document.body.classList.add("app");
-  const main = document.querySelector("main"), more = $("more");
+  const main = document.querySelector("main");
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
   main.prepend(document.querySelector("main > h1"), $("uiLang"));
-  $("buildSection").after(more);
-  more.querySelector("summary").after($("addBox"), $("nameBox"), $("shapeBox"), $("fixedBox"), $("bedBox"), $("howto"), $("drawRow"), $("crop"),
-    $("detailsTitle"), $("detailsBox"), $("pointBox"));
-  if (!PAGE.map_scale && !PAGE.image_only) $("buildSection").before($("scaleBox"));
+  // The part of the map in one place: its shape, its size, and drawing it or typing it.
+  $("moreBox").prepend($("addBox"), $("nameBox"), $("shapeBox"), $("fixedBox"), $("widthBox"), $("howto"), $("drawRow"), $("windowBox"),
+    $("pointsBox"), $("crop"), $("bedBox"), $("detailsTitle"), $("detailsBox"), $("pointBox"));
   $("stageBar").hidden = false;
   $("stageBar").append($("zin"), $("zout"));
   $("app").append($("stage"));
+  img.alt = T("img_alt_app");
   $("preview").alt = T("preview_alt");
+  more(document.querySelector("input[name=mode][value=fixed]").closest("[data-tip]"), T("tip_fixed_app"));
+  new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${$("buildSection").offsetHeight}px`)).observe($("buildSection"));
 }
 // "Interface language", at the top of each page of the app: the words of every page and message, never the
 // plate's language ("Language of the model"). The server remembers it; every open page reloads in it, and
@@ -968,7 +990,7 @@ if (APP) {
   }));
   $("cmdSection").hidden = true;
   if (APP.version) {  // at the end of "Other options", out of the way: who reports a problem says it
-    $("version").textContent = APP.version; $("version").hidden = false; $("more").append($("version"));
+    $("version").textContent = APP.version; $("version").hidden = false; $("moreBox").append($("version"));
   }
   $("buildSection").hidden = false;
   for (const m of APP.maps) {
@@ -1011,11 +1033,11 @@ if (APP) {
       const job = running = await start();
       const done = await follow(job);
       if (edits === from) showBuilt(job, done.readable);
-      $("buildProgress").textContent = "";
+      $("buildProgress").textContent = $("buildHeard").textContent = "";
       status.textContent = T(edits !== from ? "build_again" : !done.readable ? "unreadable" : done.unknown ? "done_unknown" : "done")
         + (edits === from && done.readable && done.pieces ? " " + piecesDone(done.pieces) : "");
     } catch (e) {
-      $("buildProgress").textContent = "";
+      $("buildProgress").textContent = $("buildHeard").textContent = "";
       status.textContent = T("build_failed", { text: e.message });
     }
     running = null;

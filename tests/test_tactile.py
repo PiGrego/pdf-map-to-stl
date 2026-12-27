@@ -160,7 +160,7 @@ def test_model_has_a_compass_rose_and_braille_title(built):
 def test_description_tells_how_to_hold_the_model(built):
     out, _ = built
     text = (out / "description.txt").read_text(encoding="utf-8")
-    assert "In alto a destra c'è una rosa dei venti, una stella" in text and "con sopra una N in lettere" in text
+    assert "In alto a destra c'è una rosa dei venti, una stella" in text and "con sopra una N in nero" in text
     assert "LEGENDA" in text and "CONTROLLO TATTILE" in (out / "build_notes.txt").read_text(encoding="utf-8")
 
 

@@ -36,13 +36,14 @@ Serve un computer con Windows e la connessione a internet.
    una mappa tua: "Altre opzioni", poi "Aggiungi una mappa
    (PDF)", oppure trascina il PDF sulla pagina. Il PDF deve essere disegnato a linee
    (vettoriale), non un'immagine: altrimenti la pagina lo dice subito.
-3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille e lettere" (già scelto), "Braille"
-   o "Solo lettere".
+3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille e testo in nero" (già scelto), "Braille"
+   o "Solo testo in nero". Il testo in nero sono le lettere normali, qui in rilievo.
 4. **La zona della mappa**, in uno dei due modi:
    - con il mouse: sposta il quadrato sulla mappa;
    - con la tastiera: scrivi "Dove sono io", latitudine e longitudine come le copia
      Google Maps. La pagina risponde "Trovato.", "Sei vicino al bordo." o "Sei fuori dalla
-     mappa.". Per provare con il Navile: `44.53307, 11.3491`.
+     mappa.". Per provare con il Navile: `44.53307, 11.3491`. Oppure scrivi i millimetri sul foglio:
+     "Altre opzioni", "Posizione sulla pagina (mm)", Sinistra e Alto.
 
    Negli esempi la scala e il "Centro della mappa" ci sono già: sono nel nome del PDF.
    Fai così anche con le tue mappe: aggiungi al nome la scala, con il trattino al posto
@@ -50,7 +51,8 @@ Serve un computer con Windows e la connessione a internet.
    esempio `Navile 1-5000 44.53571, 11.34964.pdf` è la mappa del Navile in scala 1:5000.
    Sulla tavoletta c'è un cono, al centro. Se lo vuoi in un altro punto: "Altre opzioni", "Cono", "Dove
    scelgo io", poi fai clic sulla mappa. Il QR code accanto al nord apre quel posto sul telefono.
-5. Premi "Costruisci". Ci vogliono da uno a cinque minuti, secondo il computer e la grandezza della
+5. Premi "Costruisci": è l'ultimo pulsante, in fondo, sempre in vista anche con le altre opzioni aperte. Con
+   lo screen reader lo trovi anche dal suo titolo, "Costruisci la tavoletta". Ci vogliono da uno a cinque minuti, secondo il computer e la grandezza della
    tavoletta. Scegli una zona, non tutta la mappa: una mappa intera può richiedere più di dieci
    minuti. Ogni mezzo minuto la pagina dice a che punto è ("Passo 5 di 9…"). Quando è pronta, la
    pagina dice "Fatta." e al posto della mappa si vede la tavoletta.

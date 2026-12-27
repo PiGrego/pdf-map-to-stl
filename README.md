@@ -186,7 +186,7 @@ on your computer.
 legend, `description.txt`) and every page and message is in Italian by default, or in
 English with `--lang en` (`output.language`). In the app, **Interface language** at the top of
 each page changes the words of every page (Italiano or English) and never the plate's language,
-which is **Language of the model** under Other options. Braille follows the code of the language:
+which is **Language of the model** under More options. Braille follows the code of the language:
 Italian Braille has its own accented letters and punctuation. The texts are in
 `src/pdf_map_to_stl/locales/`: copy `en.toml` to add a language.
 
@@ -196,14 +196,14 @@ Double-click **`Avvia mappe tattili.cmd`** in the project folder (or run
 `pdf-map-to-stl app`). The browser opens one page; there is nothing to type in a terminal.
 
 1. **Map:** choose it from the list, the PDFs in `maps\` and `samples\`. With the keyboard,
-   Enter opens the chosen one. To add one: **Add a map**, under Other options, or drag its PDF
+   Enter opens the chosen one. To add one: **Add a map**, under More options, or drag its PDF
    onto the page.
 2. **Simple or detailed.**
 3. **Middle of the map**, which comes with the map, and **Where I am**, from a phone
    (latitude, longitude). The page answers "Found", "You are near the edge" or "You are off
    the map". Good to some tens of metres. Both can be left empty: then move the plate on the
    map with the mouse.
-4. **Build.** The preview of the plate takes the place of the map.
+4. **Build**, the last button, always in view at the bottom of the panel. The preview of the plate takes the place of the map.
 5. **Save the files** asks for a folder, then saves the plate as one model (`model.stl`) and as
    separate parts (`parts\`), the legend and `description.txt`. Everything else goes in a
    `dettagli` (details) folder.
@@ -217,7 +217,7 @@ page then shows and saves the new one. Under **Other**: pattern and border of ea
 test tile to try by touch. If the map has symbols the program does not know, the window shows
 each with a picture and asks what it is; the map remembers it.
 
-**All settings** (at the end of **Adjust**, and in **Other options** on the first page) opens a
+**All settings** (at the end of **Adjust**, and in **More options** on the first page) opens a
 window with the settings of the program, in Italian or in English: **Basic**, the most used ones, or
 **Advanced**, all of them. Beside each one there is a short title; with the pointer (or the keyboard) on it, what it does
 and its starting value. Search for a word, change what you need, **Rebuild**. Changed settings are marked, each
@@ -232,9 +232,10 @@ OpenOrienteering Mapper and its sprint symbol set (ISSprOM 2019): it reads in th
 program made it. Maps from other programs may need **Adjust** the first time; what is still
 missing is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), "Maps from other programs".
 
-**Other options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
-a polygon), where the cone is, what goes on the plate besides the map, its name on the plate, the scale, the
-language. Here too the explanations open with the pointer or the keyboard on a choice.
+**More options** on the first page: the shape of the area (a plate of fixed size, a rectangle,
+a polygon), drawn on the map or typed in mm, where the cone is, what goes on the plate besides the map, its name on the plate, the
+scale, the language. Here too the explanations open with the pointer or the keyboard on a choice. With a screen reader each part
+that opens is a region or a group with the name of its button.
 
 Each map remembers its area, its details and its settings (in `maps\.app\`). Keep the
 black window open while you work; close it to quit. The settings are in `[app]`
