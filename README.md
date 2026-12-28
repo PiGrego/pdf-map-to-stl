@@ -7,6 +7,11 @@ map for blind and visually impaired orienteers: a 3D-printable model, as one STL
 one STL per layer for the slicer, with a tactile legend. Made by Gregorio Pisaneschi with
 the contribution of BrailleFly and Corifea ([licence](#licence)).
 
+**Paper:** Gregorio Pisaneschi, [From orienteering maps to 3D-printed tactile maps: an open-source tool
+co-designed with blind readers](https://arxiv.org/abs/2612.32577), preprint, arXiv:2612.32577, 2026.
+It says how the tool works, why the plates are made this way and what blind readers said about them.
+To cite the tool, please cite this paper.
+
 The PDF must be drawn with lines, not be a picture: from OpenOrienteering Mapper export it
 as vector graphics, not raster. Where there is no orienteering map, the free website
 [OpenOrienteeringMap](https://oomap.dna-software.co.uk/) draws one from OpenStreetMap: turn on
