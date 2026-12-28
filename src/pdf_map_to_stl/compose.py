@@ -67,6 +67,8 @@ def classify(scene: Scene, cfg: Config) -> list[Classified]:
     out = []
     for p in scene.primitives:
         source, isom = cfg.classify(p)
+        if p.kind == "pattern" and source == "unclassified":
+            continue  # what is painted under it shows, as if it were not there
         shown = cfg.shown_as(source)
         out.append(Classified(p, shown or source, isom, cfg.role(shown) if shown else "ignore", source))
     return _stairs(_filled_rings(_symbol_discs(_lone_dashes(_course_halos(out, cfg), cfg), cfg), cfg), cfg)

@@ -15,7 +15,7 @@ from pdf_map_to_stl.tuner import _pattern
 
 def test_what_grows_is_round_and_what_is_built_is_sharp():
     edges = {name: tex.edge for name, tex in load_config().textures.items()}
-    assert edges == {"dots": "dome", "waves": "round", "hatching": "sharp", "crosshatch": "sharp", "crosshatch_round": "round",
+    assert edges == {"dots": "dome", "rows": "round", "waves": "round", "hatching": "sharp", "crosshatch": "sharp", "crosshatch_round": "round",
                      "maze": "sharp", "concentric": "round", "bumps": "dome"}  # plants and portici rounded (5 December 2026), meadow
     # dots small domes (6 December 2026)
     with pytest.raises(ValueError, match="edge"):

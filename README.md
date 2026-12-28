@@ -31,6 +31,7 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | canopy | street level, ridges along the edge, 0.6 mm wide and 0.6 apart, 0.6 high: a feel more than a pattern | canopies (portici) |
 | open land | raised 0.6 mm, small close domes (1.2 mm at the foot, 0.8 on top, every 2), no border | 401, 402, 403, 412, 415 |
 | forest | the open-land domes, with domes like trees on them every 6 mm (2.5 mm across, 1.2 high); in the legend it is the tree | 405, 406, 408 |
+| vineyard | as low as open land, soft straight ridges like rows, 1.2 mm wide, every 3 | 414 (on OpenOrienteeringMap maps) |
 | impassable vegetation ("cespugli") | soft: a base 0.6 mm high with a round edge, humps 0.6 high on it (2.2 mm wide, every 2.8, up to 3.6 on wide areas), joined by thin saddles half as high: no way through | 410 |
 | forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross; 1 mm free between them and the edge | 520 out of bounds |
 | building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
@@ -230,8 +231,8 @@ If the colours of most of the area are unknown, the plate would be wrong (a rive
 the page says so and saves nothing until **Adjust** has been told what they are.
 
 The program knows the colours of maps exported by OCAD (the sample maps) and of maps drawn with
-OpenOrienteering Mapper and its sprint symbol set (ISSprOM 2019): it reads in the PDF which
-program made it. Maps from other programs may need **Adjust** the first time; what is still
+OpenOrienteering Mapper and its sprint symbol set (ISSprOM 2019), and those of the OpenOrienteeringMap
+website: it reads in the PDF which program made it. Maps from other programs may need **Adjust** the first time; what is still
 missing is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), "Maps from other programs".
 
 **More options** on the first page: the shape of the area (a plate of fixed size, a rectangle,

@@ -400,6 +400,7 @@ the cone of point 1. Patterns, borders and Braille are whole layers (`[print]`).
 | open land | 0.6 mm with its dots: small domes 1.2 mm at the foot, 0.8 on top, every 2, 0.36 high ("prato un poco più rado", 14 December 2026; every 1.6 before). No raised border: "passando il dito ... inizia a passare l'erba, quindi non c'è bisogno di un cordolo" (blind readers, 6 December 2026); with `border_mm` above 0, a narrow low one along the map's thin black line (`generalize.blend_classes`) | 401, 402, 403, 404, 412, 413 | on |
 | canopy | at street level (one walks there), with ridges 0.6 mm wide and 0.6 apart along the edge, one inside the other, 0.6 mm high (`concentric`): a feel rather than a pattern to count, the same whatever the direction of the strip ("le linee sono troppo distanti, ridurrei la distanza a 0.6 e la larghezza della linea a 0.6 e alta 0.6", 6 December 2026; 0.8 every 1.6, 0.48 high, on 5 December). Before 3 December: 0.6 mm and smooth (`height_mm = 0.6`, `texture = "none"`) | 522 canopy (portici, galleries) | on |
 | forest | the open-land dots, with domes like trees on them, one every 6 mm in shifted rows (2.5 mm across, 1.2 high: `domes_mm`, `dome_size_mm`, `dome_height_mm`), and, like open land, no raised border (with `border_mm` above 0 on both, meadow and wood together have one frame all round: `generalize.blend_classes`). The dots run on across the line between them. No tree symbol inside it (`generalize.trees_in_forest`). Large dots on 5 December 2026, rings before | 405 (white, and unpainted paper), 406, 408 | on |
+| vineyard | as low as open land (one walks along the rows), with soft straight ridges 1.2 mm wide every 3, 0.36 high (`rows`), upright on the map like the lines of the symbol; the real direction of the rows is not in the PDF. Not felt by a blind reader yet (28 December 2026). `enabled = false`: shown as open land | 414 vineyard, on OpenOrienteeringMap maps | on |
 | forbidden | 1.2 mm with its pattern: on a base 0.6 high, crossed sharp ridges 0.6 high, one line wide (0.45 mm every 2 on narrow areas, up to 3.2 on wide ones, `crosshatch`, `pitch_wide_mm`), a round node 1 mm across where they cross; 1 mm free between the ridges and the edge (`texture_gap_mm`), where a finger feels the base; no curb ("se c'è una base alta 0.6 ... il cordolo non è necessario", 6 December 2026) | 520 out of bounds | on |
 | forbidden plants | 1.2 mm with its pattern: on a base 0.6 high, soft humps 0.6 high (2.2 mm wide every 2.8, up to 3.6 on wide areas, `bumps`), each joined to the next by a thin saddle half as high: "gobbe morbide meglio, però collegale con delle selle sottili, così rimane l'idea di impenetrabilità" (14 December 2026; wide rounded crossed ridges before, `crosshatch_round`). Its edge is rounded down to the street (`edge_mm`: "più tondeggiante ... partire da 0.6 con la texture alta 0.6", 6 December 2026): what grows and cannot be crossed, told from what people built by the edge ("Make obstacles of nature ... different in texture from that of humans", 5 December 2026) | 410 impassable vegetation | on |
 | building | 1.2 mm, a groove cut into its top that winds like a labyrinth (`maze`: 0.4 mm wide, every 1.6, 0.36 deep), clear of walls and symbols on it; its top edge rounded (`print.edge_layers`). As high as the obstacles, told apart by the surface. 1.8 mm and smooth until 5 December 2026 | 521 | on |
@@ -437,6 +438,7 @@ Examples:
 |---|---|---|---|
 | `dots` | dots | small domes (`edge = "dome"`) 1.2 mm at the foot and 0.8 on top, every 2 mm (1.6 until 14 December 2026), 0.36 mm high: small and close, so the area is felt as a surface. "Puntini sferici non cilindrici" (6 December 2026): 0.8 mm dots had nothing left to round with a 0.4 nozzle and came out as cylinders | open land, forest (with domes on them) |
 | `hatching` | lines | 0.8 mm ridges every 2 mm at 45°, 0.36 mm high | none (forbidden until 2 December 2026) |
+| `rows` | lines | 1.2 mm ridges every 3 mm, upright on the map (90°), 0.36 mm high, rounded | vineyard |
 | `crosshatch` | crosshatch | 0.45 mm ridges (one line of a 0.4 nozzle) every 2 mm (up to 3.2 on wide areas, `pitch_wide_mm`), crossed, at 45°, 0.6 mm high (0.36 until 6 December 2026), sharp, with a round node 1 mm across at every crossing (`node_mm`): "per il vietato va bene scendere a 0.45 ... rafforziamo solo dove si incrociano le linee, aggiungendo un nodo" (5 December 2026) | forbidden: crossed ridges also reach into narrow pieces |
 | `crosshatch_round` | crosshatch | 1.6 mm ridges every 2.8 mm (up to 4 on wide areas), crossed, at 45°, 0.6 mm high, rounded all over (1.2 every 2.4 until 14 December 2026: "cespugli smussati") | none (a choice for the thickets) |
 | `bumps` | dots | soft domes 2.2 mm wide every 2.8 mm (up to 3.6 on wide areas), 0.6 mm high, joined by saddles 0.6 wide and half as high (`saddle_mm`): a net with no way through. Each thicket has rows of its own, along its longest side, placed where they cover it best; a hump the edge cuts to less than half is left out | forbidden plants |
@@ -543,9 +545,9 @@ Run in this order; each can be switched off. The targets come from `[tactile]`.
 | `widen_objects` | `true` | lines and small objects are widened to their class `min_width_mm`; `false` = drawn width |
 | `border_at_map_edge` | `false` | `true` = an area has its raised border, or the free space round its pattern (`texture_gap_mm`), also where the edge of the map cuts it, which feels like a frame |
 | `join_small_mm` | `0` | pieces of soft ground (`join_small_classes`) smaller than a square with this side join the area around them they share most edge with, other ground first; `3` on the simple plate, and a handle in "Adjust"; `0` = off ([what the guides say](FONTI.md)) |
-| `join_small_classes` | `["open_land", "forest", "canopy"]` | soft ground. Buildings, obstacles and water are never joined: a small obstacle is still one |
+| `join_small_classes` | `["open_land", "forest", "canopy", "vineyard"]` | soft ground. Buildings, obstacles and water are never joined: a small obstacle is still one |
 | `object_clear_mm` | `1.0` | no texture this near to a point symbol (a tree), nor inside a ring (a fountain): a point is lost among dots and ridges |
-| `blend_classes` | `["open_land", "forest"]` | ground of these classes blends where it meets: no raised border between them, only their patterns change (meadow and wood, "l'ideale è che prato e bosco siano blended tra loro, non che ci sia un bordo che li divide", 5 December 2026). Where they have a border (`border_mm` above 0; none by default since 6 December 2026), it stays where they meet anything else: with the same border on both, meadow and wood together have one frame all round, closed ("devono avere una cornice comune senno si crea confusione se c'è un bordo aperto"). `[]` = borders everywhere |
+| `blend_classes` | `["open_land", "forest", "vineyard"]` | ground of these classes blends where it meets: no raised border between them, only their patterns change (meadow and wood, "l'ideale è che prato e bosco siano blended tra loro, non che ci sia un bordo che li divide", 5 December 2026). Where they have a border (`border_mm` above 0; none by default since 6 December 2026), it stays where they meet anything else: with the same border on both, meadow and wood together have one frame all round, closed ("devono avere una cornice comune senno si crea confusione se c'è un bordo aperto"). `[]` = borders everywhere |
 | `no_texture_on_lines` | `["water", "forbidden"]` | ground of these classes drawn on the map as a line, not an area, gets no texture, at the full height of its class: a stream drawn with the thinnest line says it is there, not how wide it is ("non rappresenta la dimensione del ruscello ma semplicemente lo indica"), and is smooth and as deep as the water; a wall joined to the obstacles (`class.barrier.same_as = "forbidden"`, the simple plate) is thin, so smooth and full ("il muro, siccome è sottile lo farei pieno e liscio"), 5 December 2026. Drawn as an area (a lake, an obstacle), it has its pattern. `[]` = like the rest |
 | `min_area_mm2` | `0.4` | pieces smaller than this are dropped (too small to feel or print) |
 | `narrow_texture` | `"smaller"` | a piece of a textured area too narrow for its texture: `"smaller"` = the pattern moved or made smaller to fit, and smooth at the full height of its class if even that does not fit; `"full_height"` = smooth, at the full height of its class (`"lowered"`, smooth at the height of the area under the texture, until 17 December 2026: it could feel like a lower class) |
@@ -759,8 +761,11 @@ has the PDF's maker (`recognition.maker`).
 
 The rules for OpenOrienteering Mapper (its ISSprOM 2019 symbol set: sprint and town maps)
 come first in `config/default.toml` (6 December 2026). They were learnt on three town maps of
-Bologna; rules whose `isom` starts with `?` are guesses to check on other Mapper maps. To
-teach the program another program's colours: open one of its maps in the app, tell page 2
+Bologna; rules whose `isom` starts with `?` are guesses to check on other Mapper maps. The
+rules with `maker = "OpenOrienteeringMap"` are for the website of that name (maps drawn from
+OpenStreetMap), another program: their colours are those of its public style files.
+
+To teach the program another program's colours: open one of its maps in the app, tell page 2
 what each unknown colour is, then copy the answers (`[recognition] known` in the map's
 settings) into `[[symbol]]` rules with that program's `maker`. What these rules cannot do yet,
 and what to work on next: [ARCHITECTURE.md](ARCHITECTURE.md), "Maps from other programs".
@@ -769,13 +774,14 @@ and what to work on next: [ARCHITECTURE.md](ARCHITECTURE.md), "Maps from other p
 |---|---|---|
 | `class` | (needed) | the class the symbol becomes |
 | `isom` | `"?"` | which map symbol the rule stands for (`?` = to be checked); shown in `symbols.csv` |
-| `kind` | `"any"` | `"fill"`, `"stroke"`, `"dots"` (a dot screen) or `"any"` |
+| `kind` | `"any"` | `"fill"`, `"stroke"`, `"dots"` (a dot screen), `"pattern"` (an area the PDF fills with a repeated tile; the colour is that of its lines or dots, `min_width_mm` tells lines from dots) or `"any"` (all but patterns) |
 | `rgb` | (needed) | the colour, `[r, g, b]` |
 | `rgb_tol` | `3` | how far each of r, g and b may be from `rgb` |
 | `min_width_mm`, `max_width_mm` | none | strokes only this wide (mm on the PDF page, times `recognition.size_scale`) |
 | `min_extent_mm`, `max_extent_mm` | none | only paths whose bounding box is this large |
 | `dot_mm`, `pitch_mm` | none | dot screens with dots this large and this far apart (within 15 %) |
 | `vertical` | `false` | only straight lines within 3 degrees of the page's vertical (north lines) |
+| `dashed` | none | strokes: `true` only those the PDF draws in dashes, `false` only whole ones |
 | `maker` | `""` | only on PDFs made by this program (Creator or Producer); `""` = every PDF |
 
 A misspelt key is an error, as in every other section.

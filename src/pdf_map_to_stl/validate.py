@@ -97,6 +97,12 @@ def validate(m: MapModel, cfg: Config, px_per_pt: float = 10.0) -> Validation:
             support[k] |= hit
             pure |= hit
 
+    # A pattern (a vineyard's lines) stands on the colour of other ground, which shows between its marks: right there it is
+    # that ground's colour which is expected.
+    for c in m.items:
+        if c.prim.kind == "pattern" and c.cls in names:
+            support[names.index(c.cls)] |= pure & rasterize(c.prim.geom, size, px_per_pt, (x0, y0))
+
     # Exclude pixels under anything that is not terrain, grown by one pixel.
     masks = [c.prim.geom for c in m.items if c.role != "terrain"]
     covered = rasterize(unary_union(masks).buffer(1.0 / px_per_pt), size, px_per_pt, (x0, y0)) if masks else np.zeros_like(pure)

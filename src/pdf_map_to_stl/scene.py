@@ -57,7 +57,7 @@ Window = tuple[float, ...]
 @dataclass
 class Primitive:
     seqno: float  # paint order; later paints cover earlier ones
-    kind: str  # "fill" | "stroke" | "dots"
+    kind: str  # "fill" | "stroke" | "dots" | "pattern" (an area filled with a repeated tile)
     rgb: tuple[int, int, int]
     geom: BaseGeometry  # painted area, clipped, in PDF points
     extent_mm: float  # longest side of the source path's bounding box
@@ -66,6 +66,7 @@ class Primitive:
     pitch_mm: float = 0.0  # distance between dots (dot screens only)
     blend: str = "Normal"  # PDF blend mode of the enclosing group
     lines: list[LineString] = field(default_factory=list)  # stroke centrelines, unclipped
+    dashed: bool = False  # a stroke drawn in dashes by the PDF itself (``geom`` and ``lines`` are the whole line)
 
 
 @dataclass
@@ -78,6 +79,7 @@ class Scene:
     window: BaseGeometry | None = None  # the window itself (rectangle or polygon), PDF points
     page_origin: tuple[float, float] = (0.0, 0.0)  # top-left corner of the page, PDF points
     maker: str = ""  # the program that made the PDF: its Creator and Producer (symbol rules with a maker)
+    no_driveways: bool = False  # the sheet says the ways to the houses were left out (OpenOrienteeringMap, "Show driveways" off)
 
     def page_point(self, x_mm: float, y_mm: float) -> tuple[float, float]:
         """A point given in mm from the page's top-left corner (like --crop), in PDF points."""
@@ -105,7 +107,7 @@ class Scene:
 
 
 # "1:5000", "1 : 4 000", "1:10.000" printed on the page (title block, legend)
-_SCALE_TEXT = re.compile(r"(?<![\d.,])1\s*:\s*(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d{3,6})(?![\d,])")
+_SCALE_TEXT = re.compile(r"(?<![\d.,])1\s*:\s*(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d{3,6})(?!,?\d)")
 
 
 def read_map_scale(pdf_path: str | Path, page_number: int = 0) -> float:
@@ -228,6 +230,10 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         meta = doc.metadata or {}
         names = [str(meta.get(k) or "").strip() for k in ("creator", "producer")]
         maker = "; ".join(dict.fromkeys(n for n in names if n))  # each name once
+        asked = page.get_text() if "OpenOrienteeringMap" in maker else ""  # the sheet carries the address it was made with
+        no_driveways = "drives=no" in asked
+        if "style=streeto" in asked:
+            maker += "; OpenOrienteeringMap StreetO"  # its styles give one colour different meanings; the sheet says which
         window = window_pt(page.rect, crop_mm)
         area = tuple(window.bounds)
         origin = (float(page.rect.x0), float(page.rect.y0))
@@ -246,8 +252,18 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
 
     prims: list[Primitive] = []
     seen_screens: set[int] = set()
+    tiles: dict[tuple[int, ...], list[_Paint]] = {}
+    for paint in paints:
+        if _in_tile(paint, clips):
+            tiles.setdefault(paint.clips, []).append(paint)
+    seen_tiles: set[tuple[int, ...]] = set()
     rows: set[int] = set()  # clips whose dots do not fill them: rows of dots, each dot on its own
     for paint in paints:
+        if _in_tile(paint, clips):  # an area filled with a tile: one primitive, emitted at the first paint of the tile
+            if paint.clips not in seen_tiles:
+                seen_tiles.add(paint.clips)
+                prims.extend(_pattern_primitive(tiles[paint.clips], clip_region(paint.clips[:-1])))
+            continue
         screen = paint.clips[-1] if paint.clips and paint.clips[-1] in screens else None
         if screen is not None and screen not in rows:
             # All dots of a screen become one primitive, emitted at the first dot.
@@ -259,7 +275,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
                 prims.extend(_dot_screen_primitive(screens[screen], region, paint.blend))
                 continue
             rows.add(screen)  # not a screen: this dot and the others go on as ordinary fills
-        if not _may_reach(paint.d, area):
+        if not _may_reach(paint.d, area) or _invisible(paint.d):
             continue
         region = clip_region(paint.clips)
         if not region.is_empty:
@@ -278,7 +294,8 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         "area_pt": [round(v, 4) for v in area],
         "window_points": 0 if crop_mm is None else len(crop_mm) // 2,
     }
-    return Scene(pdf_path, page_number, area, prims, stats, window if crop_mm is not None else None, origin, maker)
+    return Scene(pdf_path, page_number, area, prims, stats, window if crop_mm is not None else None, origin, maker,
+                 no_driveways)
 
 
 # ----------------------------------------------------------------------------- steps
@@ -353,6 +370,28 @@ class _ClipRegions:
         return self.cache[chain]
 
 
+def _in_tile(paint: _Paint, clips: dict[int, dict]) -> bool:
+    """Is it part of a tile (a PDF tiling pattern)? PyMuPDF gives the tile once, where the pattern starts, clipped to the
+    tile inside the clip of the area it fills. A tile that lies outside the area makes a clip turned inside out, which
+    nothing else does: that is how it is known. (One that falls inside the area is read as what it draws.)"""
+    if len(paint.clips) < 2:
+        return False
+    r = clips[paint.clips[-1]].get("scissor")
+    return r is not None and (r.x1 <= r.x0 or r.y1 <= r.y0)
+
+
+def _pattern_primitive(tile: list[_Paint], region: BaseGeometry) -> list[Primitive]:
+    """The area a tile fills, in the colour of what is drawn last on the tile (the lines or dots, not their ground);
+    ``width_mm`` is the width of that line, 0 for dots and other shapes."""
+    if region.is_empty or region.area <= 0:
+        return []
+    top = tile[-1].d
+    x0, y0, x1, y1 = region.bounds
+    return [Primitive(min(p.d["seqno"] for p in tile), "pattern", _rgb(top["fill"] if top["type"] == "f" else top["color"]),
+                      region, max(x1 - x0, y1 - y0) * PT_TO_MM,
+                      width_mm=0.0 if top["type"] == "f" else (top.get("width") or 0) * PT_TO_MM, blend=tile[-1].blend)]
+
+
 def _find_dot_screens(paints: list[_Paint]) -> dict[int, list[dict]]:
     """Clip index -> its dots, for every clip whose content is a dot screen."""
     children: dict[int, list[dict]] = {}
@@ -408,6 +447,11 @@ def _dot_screen_primitive(dots: list[dict], region: BaseGeometry, blend: str) ->
     ]
 
 
+def _invisible(d: dict) -> bool:
+    """Painted wholly transparent: OpenOrienteeringMap lays a black sheet nobody sees over the whole map."""
+    return all(d.get(k) == 0 for t, k in (("f", "fill_opacity"), ("s", "stroke_opacity")) if t in d["type"])
+
+
 def _may_reach(d: dict, area: Rect) -> bool:
     """Cheap bounding-box test; strokes reach half their width beyond the path."""
     r, pad = d["rect"], (d.get("width") or 0) / 2
@@ -438,6 +482,7 @@ def _paint_primitives(d: dict, region: BaseGeometry, blend: str, step: float = C
                     width_mm=(d.get("width") or 0) * PT_TO_MM,
                     blend=blend,
                     lines=centerlines(d["items"], close, step),
+                    dashed=not str(d.get("dashes") or "[]").startswith("[]"),
                 )
             )
     return out
