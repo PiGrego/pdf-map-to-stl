@@ -364,12 +364,20 @@ def generalize(terrain: dict[str, BaseGeometry], heights: dict[str, float], obje
                 fill = max(inside, key=inside.get) if any(inside.values()) else None
                 if fill is None or t.h[fill] >= t.h[cls]:
                     continue  # not a passage through lower ground
-                width = 2 * piece.area / max(piece.length, 1e-6)  # strip width ~ 2 * area / perimeter
-                pad = max(0.0, (r.min_gap_mm - width) / 2)
-                carve = _inter(piece.buffer(pad, quad), t.g[cls])
-                if not carve.is_empty and carve.area > TINY_MM2:
-                    t.move(carve, fill)
-                    rep.passages_opened += 1
+                gaps = [(fill, piece)]
+                if t.h[fill] < 0:  # a stream met by a street is one gap with it: each is widened by itself, streets first,
+                    lower = [c for c in inside if inside[c] > TINY_MM2 and t.h[c] < t.h[cls]]  # or there is water beside the street
+                    lower.sort(key=lambda c: (c not in cfg.walked_on, -inside[c]))
+                    gaps = [(c, p) for c in lower for p in polygons(_inter(piece, t.g[c])) if p.area > TINY_MM2] if len(lower) > 1 else gaps
+                opened = False
+                for to, gap in gaps:
+                    width = 2 * gap.area / max(gap.length, 1e-6)  # strip width ~ 2 * area / perimeter
+                    pad = max(0.0, (r.min_gap_mm - width) / 2)
+                    carve = _inter(gap.buffer(pad, quad), t.g[cls])
+                    if not carve.is_empty and carve.area > TINY_MM2:
+                        t.move(carve, to)
+                        opened = True
+                rep.passages_opened += opened
 
     if s.widen_thin:
         for cls in sorted((c for c in t.g if t.h[c] > 0), key=lambda c: -t.h[c]):

@@ -195,3 +195,14 @@ def test_tiling_is_unchanged_by_generalisation(built):
     corner = r["tactile_check"]["orientation_corner_mm"]
     assert terrain_area == pytest.approx((x1 - x0) * (y1 - y0) - corner**2 / 2, rel=2e-3)
 
+
+def test_a_stream_met_by_a_street_does_not_run_beside_it():
+    """Between two woods the street and the stream it meets are one narrow gap: the stream, the larger, filled all of it, and
+    the plate had water along the street (28 December 2026)."""
+    cfg = load_config()
+    street, stream = box(0, 10, 40, 11), box(19, -60, 21, 10)
+    ground = {"forest": box(0, -60, 40, 30).difference(street).difference(stream), "paved": street, "water": stream}
+    out, _, rep = generalize(ground, {c: cfg.classes[c].height_mm for c in ground}, {}, cfg)
+    assert rep.passages_opened == 1 and out["water"].intersection(box(0, 5, 15, 16)).area == 0
+    _, y0, _, y1 = out["paved"].intersection(box(2, 0, 15, 20)).bounds
+    assert y1 - y0 == pytest.approx(3, abs=0.2)  # the street is as wide as a finger needs
