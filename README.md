@@ -8,7 +8,9 @@ one STL per layer for the slicer, with a tactile legend. Made by Gregorio Pisane
 the contribution of BrailleFly and Corifea ([licence](#licence)).
 
 The PDF must be drawn with lines, not be a picture: from OpenOrienteering Mapper export it
-as vector graphics, not raster. A scan, or a map exported as an image, gives no plate (the
+as vector graphics, not raster. Where there is no orienteering map, the free website
+[OpenOrienteeringMap](https://oomap.dna-software.co.uk/) draws one from OpenStreetMap: turn on
+"Show driveways" in its "Rendering options" before saving the PDF. A scan, or a map exported as an image, gives no plate (the
 app says so as soon as the map is chosen).
 
 How it works inside: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The IOF map

@@ -36,6 +36,10 @@ Serve un computer con Windows e la connessione a internet.
    una mappa tua: "Aggiungi una mappa (PDF)", oppure trascina il PDF sulla pagina. Il PDF deve
    essere disegnato a linee (vettoriale), non un'immagine: altrimenti la pagina lo dice subito.
    **Nome sulla tavoletta:** se lo lasci vuoto è il nome del file.
+   **Se della tua zona non c'è una mappa**, creala con il sito gratuito OpenOrienteeringMap (in inglese):
+   https://oomap.dna-software.co.uk/. Cerca il posto, fai clic dove vuoi il centro del foglio, apri "Rendering options" e
+   accendi "Show driveways" (le strade d'accesso alle case, di partenza spente). Poi premi "Save & get PDF map" e aggiungi
+   qui il PDF. Sulla tavoletta c'è solo quello che il sito ha disegnato: controlla che ci sia quello che ti serve.
 3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille e testo in nero" (già scelto), "Braille"
    o "Solo testo in nero". Il testo in nero sono le lettere normali, qui in rilievo.
    **Lingua della tavoletta:** quella del Braille, della legenda e della descrizione.
