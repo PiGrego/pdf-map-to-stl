@@ -280,7 +280,8 @@ of the three Mapper maps as with the hand-told colours they were first built wit
 
 What this cannot do yet, in order of what would help most:
 
-1. **Two palettes only.** OCAD's and Mapper's with the ISSprOM 2019 set (sprint, town). A
+1. **Three palettes only.** OCAD's, Mapper's with the ISSprOM 2019 set (sprint, town), and
+   OpenOrienteeringMap's (point 4). A
    forest map (ISOM 2017), a map drawn with another program, or a club's own symbol set
    can still have unknown colours.
    Then the app refuses the plate and page 2 asks what each colour is: the answers are
@@ -296,7 +297,17 @@ What this cannot do yet, in order of what would help most:
    to PDF, edited in a PDF editor) may lose the name "OpenOrienteering Mapper": its
    colours are then unknown. The same black means walls on Mapper maps and other small
    symbols on OCAD maps, so a rule for every PDF is not a way out.
-4. **The next step.** Recognise colours by what they are in the standard (the CMYK of each
+4. **OpenOrienteeringMap** (the website, not Mapper; 28 December 2026). The rules come from its
+   public style files (`github.com/oobrien/oomap`) and seven maps, 1:4000 to 1:10000. Paths and
+   streets for walking, black dashes there, are street on the plate: often they are the only way
+   through. White is forest in its PseudO style and plain ground in StreetO, so `load_scene`
+   reads the style on the sheet. Ground nobody described is shown as open land, houses and
+   gardens (olive) as forbidden, in town too. The bank of a stream is told from a wall by its
+   width (1.6 pt); a power line is as wide as a wall (1 pt) and is taken for one; railways,
+   and marsh, sand and scree patterns are not shown. The map is OpenStreetMap, not a survey:
+   what is missing there is missing on the plate. The website leaves out the driveways to the
+   houses unless "Show driveways" is on: the sheet says so, and the program warns.
+5. **The next step.** Recognise colours by what they are in the standard (the CMYK of each
    ISOM / ISSprOM colour, which every program starts from, and the names of spot colours
    where a PDF keeps them) instead of exact RGB per program. Then the rules would be
    written once per symbol, not once per program.

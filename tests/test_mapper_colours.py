@@ -104,7 +104,7 @@ def test_rules_of_a_program_come_first_and_are_told_apart():
     makers = [bool(r.get("maker")) for r in rules]
     assert any(makers) and makers == sorted(makers, reverse=True)
     assert all(r["isom"].strip() for r in rules if r.get("maker"))
-    assert {r["maker"] for r in rules if r.get("maker")} == {MAPPER}
+    assert {r["maker"] for r in rules if r.get("maker")} == {MAPPER, "OpenOrienteeringMap", "OpenOrienteeringMap StreetO"}
 
 
 def test_a_misspelt_rule_key_is_an_error(tmp_path):

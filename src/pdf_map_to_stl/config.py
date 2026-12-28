@@ -82,6 +82,7 @@ class SymbolRule:
     dot_mm: float | None = None
     pitch_mm: float | None = None
     vertical: bool = False  # only straight lines standing upright on the page (north lines): see upright_line
+    dashed: bool | None = None  # strokes: only those the PDF draws in dashes (true), only whole ones (false)
     maker: str = ""  # only on PDFs made by this program (in their Creator or Producer, case ignored); "" = every PDF
 
     def for_maker(self, maker: str) -> bool:
@@ -93,7 +94,9 @@ class SymbolRule:
 
     def matches(self, p: Primitive, scale: float = 1.0) -> bool:
         """``scale`` multiplies every size in the rule (the map printed larger or smaller)."""
-        if self.kind != "any" and self.kind != p.kind:
+        if self.kind != p.kind and (self.kind != "any" or p.kind == "pattern"):  # a pattern needs a rule of its own
+            return False
+        if self.dashed is not None and self.dashed != p.dashed:
             return False
         if not self.colour_matches(p.rgb):
             return False
@@ -112,7 +115,7 @@ class SymbolRule:
 
 
 SYMBOL_KEYS = {"class", "isom", "kind", "rgb", "rgb_tol", "min_width_mm", "max_width_mm", "min_extent_mm",
-               "max_extent_mm", "dot_mm", "pitch_mm", "vertical", "maker"}  # the keys of a [[symbol]] rule
+               "max_extent_mm", "dot_mm", "pitch_mm", "vertical", "dashed", "maker"}  # the keys of a [[symbol]] rule
 NOT_SHOWN = "not_shown"  # the class of a symbol told not to be on the model (every config has it)
 TOLD = "told by hand (recognition.known)"  # what symbols.csv says of a symbol recognised that way
 KNOWN_WIDTH_MM = 0.02  # a told stroke matches widths at most this different
@@ -360,13 +363,13 @@ class Generalize:
     widen_objects: bool = True  # widen lines and small objects to their class min_width_mm
     border_at_map_edge: bool = False  # true = the border of an area also where the map's edge cuts it (it feels like a frame)
     join_small_mm: float = 0.0  # pieces of soft ground smaller than a square with this side join the area around them; 0 = off
-    join_small_classes: tuple = ("open_land", "forest", "canopy")  # soft ground: never buildings, obstacles or water
+    join_small_classes: tuple = ("open_land", "forest", "canopy", "vineyard")  # soft ground: never buildings, obstacles or water
     trees_in_forest: bool = False  # false: no tree symbol inside a forest that has domes (class.forest.domes_mm)
     object_clear_mm: float = 1.0  # no texture this near to a point symbol: a point is lost among dots and ridges
     # ground of these classes drawn on the map as a line (a stream: the line says it is there,
     # not how wide it is) gets no texture; drawn as an area (a lake), it has its pattern
     no_texture_on_lines: tuple = ("water", "forbidden")
-    blend_classes: tuple = ("open_land", "forest")  # ground of these classes meets with no raised border between them
+    blend_classes: tuple = ("open_land", "forest", "vineyard")  # ground of these classes meets with no raised border between them
     min_area_mm2: float = 0.4  # drop pieces smaller than this (cannot be felt or printed)
     # A piece of a textured area too narrow for its texture: "smaller" (a smaller pattern,
     # moved to fit; if even that does not fit, as "full_height") or "full_height" (smooth, at
@@ -1100,6 +1103,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
                 dot_mm=s.get("dot_mm"),
                 pitch_mm=s.get("pitch_mm"),
                 vertical=bool(s.get("vertical", False)),
+                dashed=None if s.get("dashed") is None else bool(s["dashed"]),
                 maker=str(s.get("maker", "")).strip(),
             )
         )

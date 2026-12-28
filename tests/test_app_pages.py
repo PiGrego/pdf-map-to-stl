@@ -495,6 +495,17 @@ def test_a_build_can_be_changed_or_stopped_at_any_time(context, app_url):
     assert "alert" not in (line.get_attribute("class") or "")  # nothing to put right
 
 
+def test_a_map_without_driveways_is_said_when_the_plate_is_done(context, app_url):
+    """OpenOrienteeringMap leaves the ways to the houses out unless asked: the road to a house was missing, and nothing said why."""
+    p = _open(context, app_url)
+    p.route("**/api/build?**", lambda r: r.fulfill(json={"job": "a"}))
+    p.route("**/api/job?**", lambda r: r.fulfill(json={"state": "done", "readable": True, "unknown": 0, "pieces": None, "no_driveways": True}))
+    p.route("**/api/preview?**", lambda r: r.fulfill(status=404))
+    p.get_by_role("button", name="Costruisci").click()
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent.startsWith('Fatta. Mancano le strade')")
+    assert "Show driveways" in p.locator("#buildStatus").text_content()
+
+
 def test_the_program_closed_is_said(context, app_url):
     """ "Failed to fetch": the black window was closed, or the computer started again."""
     p = _open(context, app_url)

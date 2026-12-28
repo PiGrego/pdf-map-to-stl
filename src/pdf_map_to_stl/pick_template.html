@@ -1236,7 +1236,8 @@ if (APP) {
       const now = edits === from;  // the page still says what it was built from
       if (now) showBuilt(job, done.readable);
       say(T(!now ? "build_again" : !done.readable ? "unreadable" : done.unknown ? "done_unknown" : "done")
-        + (now && done.readable && done.pieces ? " " + piecesDone(done.pieces) : ""));
+        + (now && done.readable && done.pieces ? " " + piecesDone(done.pieces) : "")
+        + (now && done.readable && done.no_driveways ? " " + T("no_driveways") : ""));
     } catch (e) {
       if (mine !== turn) return;
       ended();

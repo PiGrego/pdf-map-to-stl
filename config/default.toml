@@ -261,7 +261,7 @@ widen_objects = true      # widen lines and small objects to their class min_wid
 border_at_map_edge = false # true = the border of an area also where the map's edge cuts it (it feels like a frame)
 join_small_mm = 0         # pieces of soft ground smaller than a square with this side join the area around them; 0 = off
 object_clear_mm = 1.0     # no texture this near to a point symbol (a tree): a point is lost among dots and ridges
-blend_classes = ["open_land", "forest"]  # ground of these classes blends: no raised border where they meet
+blend_classes = ["open_land", "forest", "vineyard"]  # ground of these classes blends: no raised border where they meet
                           # ("l'ideale è che prato e bosco siano blended tra loro", 5 December 2026); [] = borders everywhere.
                           # Their frame (class.NAME.border_mm) follows the thin black line the map draws round meadow and
                           # wood ("il bordo dovrebbe seguire la linea sottile nera")
@@ -269,7 +269,7 @@ no_texture_on_lines = ["water", "forbidden"]  # ground drawn on the map as a lin
                           # a stream (the line says it is there, not how wide it is) is smooth and as deep as the
                           # water; a wall joined to the obstacles (the simple plate) smooth and full. [] = like the rest
                           # (5 December 2026)
-join_small_classes = ["open_land", "forest", "canopy"]  # soft ground: never buildings, obstacles or water
+join_small_classes = ["open_land", "forest", "canopy", "vineyard"]  # soft ground: never buildings, obstacles or water
 min_area_mm2 = 0.4        # drop pieces smaller than this (cannot be felt or printed)
 # A piece of a textured area too narrow for its texture: "smaller" = the pattern moved or
 # made smaller to fit (if even that does not fit: as "full_height"); "full_height" = smooth,
@@ -424,6 +424,13 @@ size_mm = 0.8
 height_mm = 0.36
 edge = "sharp"
 angle_deg = 45
+[texture.rows]                      # vineyards: soft straight ridges, as low as the meadow's dots, standing upright on the map like the
+kind = "lines"                      # lines of the symbol (ISOM / ISSprOM 414: "at least three lines shall be clearly visible"). Apart
+pitch_mm = 3.0                      # enough to be told one by one, unlike the dots that fill the meadow. A choice of 28 December
+size_mm = 1.2                       # 2026, no blind reader has felt it yet
+height_mm = 0.36
+edge = "round"
+angle_deg = 90
 [texture.waves]                     # guidebook: water
 kind = "waves"
 pitch_mm = 3.0
@@ -516,6 +523,15 @@ legend_as = "tree"                  # in the legend: the tree's entry, no forest
                                     # cosa no? forse potremmo non riportare la voce bosco", 6 December 2026); "" = its own entry
 label = { it = "bosco", en = "forest" }
 choices = ["dots"]
+[class.vineyard]                    # ISOM / ISSprOM 414 vineyard or similar: one walks along the rows, so as low as the meadow, with
+role = "terrain"                    # ridges like rows in place of dots. enabled = false: shown as open land, as until 28 December 2026
+colour = [150, 190, 60]
+height_mm = 0.6
+border_mm = 0.0
+merge_into = "open_land"
+texture = "rows"
+label = { it = "vigna", en = "vineyard" }
+choices = ["rows", "dots"]
 [class.forbidden]                   # guidebook: forbidden area (hatching); crossed: it fills narrow pieces (docs/FONTI.md). As high
 role = "terrain"                    # as the buildings, pattern included ("per le zone forbidden suggeriscono di farle (compresa la
 colour = [180, 179, 22]             # texture) stessa altezza dei palazzi", 5 December 2026)
@@ -683,9 +699,10 @@ role = "ignore"
 label = { it = "non riconosciuti", en = "unclassified" }
 
 # ---------------------------------------------------------------- symbol rules
-# kind: "fill" | "stroke" | "dots" | "any". rgb matched within rgb_tol (default 3).
+# kind: "fill" | "stroke" | "dots" | "pattern" (an area filled with a repeated tile) | "any" (not patterns). rgb matched within rgb_tol (default 3).
 # Optional: min_width_mm / max_width_mm (strokes), min_extent_mm / max_extent_mm
 # (bbox of the source path), dot_mm / pitch_mm (dot screens, matched within 15 %),
+# dashed = true / false (strokes the PDF draws in dashes / whole),
 # vertical = true (only straight lines within 3 degrees of the page's vertical: north lines),
 # maker = "program" (only on PDFs made by that program: its name is in the PDF's Creator or
 # Producer, case ignored; on other PDFs the rule does not exist, not even as a nearest colour).
@@ -889,6 +906,245 @@ isom = "? dark blue: not a symbol of the set (title, logo)"
 kind = "any"
 rgb = [5, 40, 110]
 maker = "OpenOrienteering Mapper"
+
+# -- OpenOrienteeringMap (28 December 2026): the website that draws a map of any place from OpenStreetMap
+#    (oomap.dna-software.co.uk). It is not OpenOrienteering Mapper. Colours and line widths are those of its public
+#    style files (github.com/oobrien/oomap, maptiler/styles/inc: colours_oom, styles_oterrain_basic, styles_streeto_basic),
+#    checked on seven maps (town, park, country; 1:4000 to 1:10000). "?" = in the style files only, or a choice to check on a map.
+#    Limits: docs/ARCHITECTURE.md, "Maps from other programs".
+# its StreetO style (scene.load_scene reads the style on the sheet): white is not forest but all the ground without a colour
+[[symbol]]
+class = "building"
+isom = "521 building, almost white"
+kind = "fill"
+rgb = [254, 254, 254]
+rgb_tol = 0
+maker = "OpenOrienteeringMap StreetO"
+[[symbol]]
+class = "open_land"
+isom = "the ground of the StreetO style (white): whatever has no colour"
+kind = "fill"
+rgb = [255, 255, 255]
+rgb_tol = 0
+maker = "OpenOrienteeringMap StreetO"
+# ground
+[[symbol]]
+class = "building"
+isom = "521 building"
+kind = "fill"
+rgb = [128, 128, 128]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "not_shown"
+isom = "? grey line: a tunnel, the edge of a quarry"
+kind = "stroke"
+rgb = [128, 128, 128]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "open_land"
+isom = "401 open land: meadow, field, park"
+kind = "fill"
+rgb = [255, 191, 80]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "open_land"
+isom = "403 rough open land"
+kind = "fill"
+rgb = [255, 221, 163]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "forest"
+isom = "405 forest"
+kind = "fill"
+rgb = [255, 255, 255]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "forest"
+isom = "? 406 wood or nature reserve (light green)"
+kind = "fill"
+rgb = [197, 255, 178]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "forest"
+isom = "407 undergrowth (green upright lines)"
+kind = "pattern"
+rgb = [47, 180, 87]
+min_width_mm = 0.1
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "open_land"
+isom = "413 orchard (green dots)"
+kind = "pattern"
+rgb = [47, 180, 87]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "vineyard"
+isom = "414 vineyard (green dashes)"
+kind = "pattern"
+rgb = [0, 182, 14]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "open_land"
+isom = "412 cultivated land (black dots)"
+kind = "pattern"
+rgb = [0, 0, 0]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "paved"
+isom = "502 road; car park, square"
+kind = "any"
+rgb = [231, 178, 126]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "paved"
+isom = "? 501 paved area (street maps)"
+kind = "any"
+rgb = [241, 205, 171]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "forbidden"
+isom = "520 area with houses, gardens, private land (olive green)"
+kind = "fill"
+rgb = [172, 166, 55]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "forbidden"
+isom = "? building site or landfill (light purple)"
+kind = "fill"
+rgb = [255, 153, 255]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "forbidden"
+isom = "? quarry (light grey)"
+kind = "fill"
+rgb = [187, 187, 187]
+maker = "OpenOrienteeringMap"
+# water
+[[symbol]]
+class = "water"
+isom = "3xx water"
+kind = "any"
+rgb = [143, 232, 255]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "outline"
+isom = "301 bank of a river or a lake: its black edge"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.555
+max_width_mm = 0.575
+maker = "OpenOrienteeringMap"
+# lines
+[[symbol]]
+class = "hedge"
+isom = "hedge (green line)"
+kind = "stroke"
+rgb = [47, 180, 87]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "tree"
+isom = "tree (green disc)"
+kind = "fill"
+rgb = [47, 180, 87]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "not_shown"
+isom = "? railway or tram, the white between its dashes"
+kind = "stroke"
+rgb = [255, 255, 255]
+max_width_mm = 0.7
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "not_shown"
+isom = "? tunnel (grey dashes, StreetO)"
+kind = "stroke"
+rgb = [153, 153, 153]
+maker = "OpenOrienteeringMap"
+# street, not the class "footpath" (off): here many streets for walking, and all the paths of a park, are only these dashes
+[[symbol]]
+class = "paved"
+isom = "504 / 505 track, path or street for walking (black dashes)"
+kind = "stroke"
+rgb = [0, 0, 0]
+max_width_mm = 0.56
+dashed = true
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "paved"
+isom = "503 small road (black line)"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.52
+max_width_mm = 0.54
+dashed = false
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "paved"
+isom = "? 503 small road (black line), small scales"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.26
+max_width_mm = 0.268
+dashed = false
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "outline"
+isom = "edge of a building"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.2805
+max_width_mm = 0.284
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "barrier"
+isom = "? 201 cliff"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.69
+max_width_mm = 0.72
+dashed = false
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "paved"
+isom = "? bridge of a path (white line between black edges)"
+kind = "stroke"
+rgb = [255, 255, 255]
+min_width_mm = 0.9
+max_width_mm = 1.3
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "paved"
+isom = "? bridge of a road (white line between black edges)"
+kind = "stroke"
+rgb = [255, 255, 255]
+min_width_mm = 1.8
+max_width_mm = 2.5
+maker = "OpenOrienteeringMap"
+# not part of the tactile map
+[[symbol]]
+class = "contour"
+isom = "101 contour"
+kind = "any"
+rgb = [217, 105, 25]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "north_line"
+isom = "601 magnetic north line"
+kind = "stroke"
+rgb = [128, 128, 255]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "not_shown"
+isom = "the red corner of the sheet"
+kind = "fill"
+rgb = [232, 38, 71]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "not_shown"
+isom = "the blue corner of the sheet"
+kind = "fill"
+rgb = [31, 128, 166]
+maker = "OpenOrienteeringMap"
 
 # -- open land (yellow family)
 [[symbol]]

@@ -13,7 +13,7 @@ from pdf_map_to_stl.legend import build_legend, classes_in_model, feel, legend_c
 from pdf_map_to_stl.model3d import build_layers, build_solid, object_solid, standard_symbol
 from pdf_map_to_stl.scene import load_scene
 
-AREAS = ("paved", "open_land", "forest", "forbidden", "forbidden_plants", "building", "water", "canopy")
+AREAS = ("paved", "open_land", "forest", "forbidden", "forbidden_plants", "building", "water", "canopy", "vineyard")
 
 
 def _cfg(*overrides):
