@@ -307,8 +307,7 @@ def _margins(cfg: Config, w: float, title: str | None, geo: tuple[GeoPoint, ...]
     """``margins`` with the QR code in this place (one of ``QR_PLACES``)."""
     spec, let = cfg.braille, cfg.letters
     north = cfg.features.north_symbol and region is None
-    north_w = max(cfg.features.rose_mm, letters.width_mm("N", rose_letters(cfg)))  # the compass rose and its N
-    north_h = cfg.features.rose_mm + ROSE_LETTER_GAP_MM + cfg.features.rose_letter_mm
+    north_w, north_h = north_size(cfg)
     title = "" if region is not None else (title or "")
     # The right end of the top band: the north symbol, and the QR code of point 1 (in a raised frame) beside or under it.
     qr, side_w, side_h, north_x = None, north_w if north else 0.0, north_h if north else 0.0, 0.0
@@ -817,7 +816,18 @@ def build_layers(
         positions.append({"shape": "cone", "x_mm": round(px, 1), "y_mm": round(py, 1),
                           "lat": p.lat, "lon": p.lon, "text": p.text(cfg.position.decimals)})
     layers = [lyr for lyr in layers if not lyr.geom.is_empty]
-    if north:
+    if north and cfg.features.north_style == "guide":  # the guidebook's symbol, the n of north over it
+        north_w, north_h = north_size(cfg)
+        x, y_top = ox + band_w - cfg.info.pad_mm - mg.corner - mg.north_x - north_w / 2, top_y - cfg.info.pad_mm
+        if let.braille:
+            dots += braille.dot_centres("n", spec, x - braille.width_mm("n", spec) / 2, y_top)
+            braille_texts.append("n")
+        else:
+            n_spec = rose_letters(cfg)
+            raised_letters.append(letters.shape("N", n_spec, x - letters.width_mm("N", n_spec) / 2, y_top))
+        tall = guide_north_mm(cfg)
+        layers.append(Layer("north", "north", cfg.north_height_mm, guide_north(x, y_top - north_h + tall, tall, cfg.printer)))
+    elif north:
         # The compass rose, with an N in letters on its north tip ("con la N sulla punta", 6 December 2026): the star
         # at one height, its dark halves hollowed out with a rim round them, as on the bronze model (14 December 2026).
         right, y_top = ox + band_w - cfg.info.pad_mm - mg.corner - mg.north_x, top_y - cfg.info.pad_mm
@@ -921,6 +931,11 @@ ROSE_SHORT = 0.62  # the compass rose: its 4 short points (between the long ones
 ROSE_WAIST = 0.38  # where two points meet, this share of a long one from the middle...
 ROSE_WAIST_DEG = 28.0  # ...and this far round from the long point: the long points wide, as on the bronze model
 ROSE_LETTER_GAP_MM = 2.0  # between the N and the north tip
+GUIDE_RING, GUIDE_HANDLE, GUIDE_LINE = 0.443, 0.151, 0.272  # the guidebook's north symbol, measured on a map drawn with it: the
+# ring's width, the handle's and the length of the line in the ring, as shares of its height
+GUIDE_N_GAP_MM = 3.0  # between the n and the ring: more than between two dots of the n
+GUIDE_ROOM_MM = 2.0  # between the line in the ring and the ends of the ring
+GUIDE_LEAST_MM = 12.0  # smaller, its lines would run together
 ROUNDED_ROLES = ("scale_bar", "qr_frame", "north", "letters", "edge", "frame")  # signs whose top edge is rounded too
 NOTCH_LAYERS = 3  # a fountain's notches are this many layers deep
 BAR_LETTERS_GAP_MM = 4.0  # between the scale bar's distance in Braille and the same in letters
@@ -931,6 +946,44 @@ SCALE_AT_END = re.compile(r" 1:\d+$")  # "navile 1:1000": the scale after the ti
 def rose_letters(cfg: Config) -> letters.LetterSpec:
     """The letters of the N on the compass rose: ``features.rose_letter_mm`` high."""
     return replace(cfg.letters, legend_height_mm=cfg.features.rose_letter_mm).for_legend(cfg.printer.min_raised_mm)
+
+
+def north_size(cfg: Config) -> tuple[float, float]:
+    """Width and height (mm) of what shows north, with its N: the same height for both ``features.north_style``, so the
+    map keeps its size and the two can be compared by touch."""
+    f, n_width = cfg.features, letters.width_mm("N", rose_letters(cfg))
+    if f.north_style == "guide":
+        tall = guide_north_mm(cfg)
+        return max(GUIDE_RING * tall, braille.width_mm("n", cfg.braille) if cfg.letters.braille else n_width), (
+            tall + GUIDE_N_GAP_MM + (cfg.braille.cell_height_mm if cfg.letters.braille else f.rose_letter_mm))
+    return max(f.rose_mm, n_width), f.rose_mm + ROSE_LETTER_GAP_MM + f.rose_letter_mm
+
+
+def guide_north_mm(cfg: Config) -> float:
+    """How tall the guidebook's north symbol is, from the ring to the foot of the handle: what the compass rose with its
+    N takes, less the n (Braille is never scaled)."""
+    f = cfg.features
+    n = cfg.braille.cell_height_mm if cfg.letters.braille else f.rose_letter_mm
+    return max(GUIDE_LEAST_MM, f.rose_mm + ROSE_LETTER_GAP_MM + f.rose_letter_mm - n - GUIDE_N_GAP_MM)
+
+
+def guide_north(cx: float, y_top: float, tall_mm: float, printer: PrintRules | None = None) -> BaseGeometry:
+    """The north symbol of the draft guidebook of the Norwegian Orienteering Federation (page 4), as on the maps drawn with
+    it: a ring open at the top with an upright line inside, on a hollow handle; the n in Braille over it is not here.
+    Their proportions, smaller: on an A4 map it is about 5 cm tall with its n. ``y_top`` is the top of the ring."""
+    pr = printer or PrintRules()
+    line = pr.min_raised_mm + pr.edge_mm  # still as wide as the smallest raised part where its top edge is rounded
+    r, half = (GUIDE_RING * tall_mm - line) / 2, GUIDE_HANDLE * tall_mm / 2  # to the middle of the lines
+    y = y_top - line / 2 - r
+    start = math.asin(half / r)  # the opening of the ring, as wide as the handle
+    left = [(cx - r * math.sin(a), y + r * math.cos(a)) for a in np.linspace(start, math.pi - start, 48)]
+    foot = y_top - tall_mm + line / 2
+    outline = [*left, (cx - half, foot), (cx + half, foot), *((2 * cx - px, py) for px, py in reversed(left))]
+    # The line inside: shorter than theirs where our wider lines would leave a finger too little room at the opening.
+    room = GUIDE_ROOM_MM + line
+    inside = min(GUIDE_LINE * tall_mm / 2, r * math.cos(start) - math.sqrt(max(room**2 - half**2, 0.0)))
+    inside = max(inside, line / 2)
+    return unary_union([LineString(p).buffer(line / 2, 8) for p in (outline, [(cx, y - inside), (cx, y + inside)])])
 
 
 def north_rose(cx: float, y_top: float, size_mm: float = 24.0,

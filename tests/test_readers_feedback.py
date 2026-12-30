@@ -22,6 +22,7 @@ from shapely.ops import unary_union
 from pdf_map_to_stl import i18n, letters
 from pdf_map_to_stl.compose import build_map
 from pdf_map_to_stl.config import load_config
+from pdf_map_to_stl.describe import _hold_lines, short_text
 from pdf_map_to_stl.geometry import polygons
 from pdf_map_to_stl.legend import classes_in_model
 from pdf_map_to_stl.model3d import (
@@ -218,6 +219,44 @@ def test_north_is_a_compass_rose_hollowed_like_the_bronze_one_with_an_n_on_its_t
     assert [p for p in polygons(n.geom) if p.bounds[1] > y1 and x0 < p.centroid.x < x1]  # the N above the north tip
     braille = _layer(t, "braille", "braille")
     assert braille is None or not [p for p in polygons(braille.geom) if x1 < p.centroid.x < x1 + 8 and p.centroid.y > y1 - 8]
+
+
+@pytest.mark.parametrize("show, box_from", [("both", 10000), ("letters", 10000), ("braille", 0)])
+def test_the_north_of_the_norwegian_guidebook_in_place_of_the_rose(show, box_from):
+    asked = (f"letters.show={show}", f"info.box_from_mm={box_from}")
+    fills = [_fill(1, OPEN, box(10, 10, 90, 90))]
+    rose, _ = _plate(fills, *asked)
+    t, cfg = _plate(fills, *asked, "features.north_style=guide")
+    assert (t.width_mm, t.height_mm, t.map_box) == (rose.width_mm, rose.height_mm, rose.map_box)  # the map loses nothing
+    assert not [lyr for lyr in t.layers if lyr.cls == "north hollows"]
+    sign = _layer(t, "north", "north")
+    handle, line = sorted(polygons(sign.geom), key=lambda p: -p.area)
+    x0, y0, x1, y1 = handle.bounds
+    x = (x0 + x1) / 2
+    assert y1 - y0 == pytest.approx(23, abs=1) and x1 - x0 == pytest.approx(10.4, abs=0.3)
+    assert line.centroid.x == pytest.approx(x, abs=0.01) and line.centroid.y > (y0 + y1) / 2  # in the ring, above the handle
+    assert handle.distance(line) >= 2 - 0.01
+    assert not handle.intersects(LineString([(x, y0 + 2), (x, y1 + 1)]))  # open at the top, and the handle hollow
+    if show == "letters":
+        over = [p for p in polygons(_layer(t, "letters", "letters").geom) if p.bounds[1] > y1 and x0 < p.centroid.x < x1]
+        assert len(over) == 1 and not t.braille_dots
+    else:
+        over = [(round(dx - x, 2), round(dy - y1, 1)) for dx, dy in t.braille_dots if dy > y1 and x0 < dx < x1]
+        assert sorted({dx for dx, _ in over}) == [-1.25, 1.25] and len(over) == 4  # n: 1, 3, 4 and 5
+        assert "n" in t.braille_texts
+    words = "\n".join(_hold_lines(cfg, t)) + short_text(t, cfg)
+    assert "anello" in words and "stella" not in words and "rosa dei venti" not in words and "north_" not in words
+
+
+def test_an_older_file_with_a_north_that_is_gone_gets_the_rose(tmp_path):
+    for old in ("symbol", "line", "arrow"):
+        f = tmp_path / f"{old}.toml"
+        f.write_text(f'[features]\nnorth_style = "{old}"\nrose_mm = 20\n', encoding="utf-8")
+        assert load_config(settings=(f,)).features.north_style == "rose" and load_config(settings=(f,)).features.rose_mm == 20
+        with pytest.raises(ValueError, match="guide"):
+            load_config(overrides=(f"features.north_style={old}",))
+    with pytest.raises(ValueError, match="north_style"):
+        load_config(overrides=("features.north_style=compass",))
 
 
 # The scale bar of 4 cm in four parts: tests/test_scale_bar.py

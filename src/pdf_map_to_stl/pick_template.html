@@ -184,6 +184,8 @@
     <div class="details" id="detailsBox" role="group" aria-labelledby="detailsTitle">
       <label data-tip="tip_title"><input type="checkbox" id="dTitle" checked> <span data-t="d_title"></span></label>
       <label data-tip="tip_north"><input type="checkbox" id="dNorth" checked> <span data-t="d_north"></span></label>
+      <label class="side" id="northStyleBox" data-tip="tip_north_style"><span data-t="north_style"></span> <select id="northStyle">
+        <option value="rose" data-t="north_style_rose"></option><option value="guide" data-t="north_style_guide"></option></select></label>
       <label data-tip="tip_bar"><input type="checkbox" id="scalebar" checked> <span data-t="scale_bar"></span></label>
       <label data-tip="tip_edge"><input type="checkbox" id="dEdge" checked> <span data-t="d_edge"></span></label>
       <div class="row"><button id="onlyMap" data-t="only_map" data-tip="tip_only_map"></button></div>
@@ -697,6 +699,7 @@ function command() {
   c += ` --lang ${$("lang").value}`;
   if (!$("dTitle").checked) c += ' --title ""';
   if (!$("dNorth").checked) c += " --set features.north_symbol=false";
+  else if ($("northStyle").value !== PAGE.north_style) c += ` --set features.north_style=${$("northStyle").value}`;
   if (!$("scalebar").checked) c += " --set features.scale_bar=false";
   if (!$("dQr").checked && coded()) c += " --set position.qr=false";
   if (pointWhere() === "none" && PAGE.auto_point) c += " --set position.auto=none";
@@ -773,6 +776,7 @@ function settle(syncFields = true) {  // what follows from it: a cone not chosen
   show(syncFields);
 }
 function show(syncFields = true) {
+  $("northStyleBox").hidden = !$("dNorth").checked;
   draw();
   const w = window_();
   if (syncFields) {
@@ -917,6 +921,8 @@ $("lang").addEventListener("change", () => update(false));
 // so the window of a fixed-size plate too.
 const DETAILS = ["dTitle", "dNorth", "scalebar", "dQr", "dEdge"];
 DETAILS.forEach(id => $(id).addEventListener("change", () => update()));
+$("northStyle").value = PAGE.north_style;
+$("northStyle").addEventListener("change", () => update());
 function onlyMap() {
   DETAILS.forEach(id => { $(id).checked = id === "dQr"; });  // with no cone there is no code either
   setPoint("none");
@@ -1017,7 +1023,7 @@ function pageState() {
   return { tactile: tactile(), blackHeight: $("blackHeight").value, blackWidth: $("blackWidth").value, mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), writing: writing(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
     tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
     slopes: $("slopes").checked, slopeStep: $("slopeStep").value, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
-    point: pointWhere(), geo: geo ? [{ ...geo, me: !!geo.me, auto: !!geo.auto }] : [], simpleBar: true };
+    northStyle: $("northStyle").value, point: pointWhere(), geo: geo ? [{ ...geo, me: !!geo.me, auto: !!geo.auto }] : [], simpleBar: true };
 }
 function restoreState(st) {
   for (const id of ["mapCentre", "plateName", "plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
@@ -1027,6 +1033,7 @@ function restoreState(st) {
   $("slopes").checked = !!st.slopes;
   for (const id in DECIMALS) if (st[id]) $(id).value = decimal(st[id]);  // page 2 changes blackHeight too
   showSlopeStep();
+  $("northStyle").value = st.northStyle || PAGE.north_style;
   for (const [id, on] of Object.entries(st.details || {})) if ($(id)) $(id).checked = on;
   if (st.preset === "simple" && !st.simpleBar) $("scalebar").checked = true;  // saved before 5 December 2026, when the page took it off
   geo = (st.geo || []).map(g => ({ x: g.x, y: g.y, text: g.text || "", me: !!g.me, auto: !!g.auto }))[0] || null;  // two, in a map saved before 14 December 2026
@@ -1043,7 +1050,7 @@ function buildOptions() {
     ...(PAGE.pieces_tab_mm && { joint_gap: decimalOf("jointGap") }),
     slope_step: slopes() ? decimalOf("slopeStep") : null,
     ...(tactile() && { black_height: decimalOf("blackHeight"), black_width: decimalOf("blackWidth") }),
-    details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
+    details: { title: $("dTitle").checked, north: $("dNorth").checked, north_style: $("northStyle").value, scale_bar: $("scalebar").checked,
                point: pointWhere() !== "none", point_middle: pointWhere() === "middle" && !PAGE.auto_point, qr: $("dQr").checked,
                edge: $("dEdge").checked }, geo: [], map_centre: mapCentre() };
   if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; if (!tactile()) o.scale = s.N; } }

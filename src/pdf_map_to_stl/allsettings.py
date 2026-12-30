@@ -42,6 +42,7 @@ from .config import (
     JOINTS,
     MAP_EDGES,
     NARROW_TEXTURE,
+    NORTH_STYLES,
     NOT_SHOWN,
     PROFILES,
     ROLES,
@@ -71,7 +72,7 @@ LEFT_OUT = ("recognition.known",)  # the symbols told by hand: "Symbols" in page
 AUTO = ("output.width_mm", "recognition.size_scale", "recognition.outline_width_mm")  # a number, or "auto"
 # Chosen on page 1 at every build (app.build_options), which would undo a change made here: the text of its field.
 PAGE_ONE = {"output.language": "language", "letters.show": "writing", "output.title": "d_title",
-            "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "point_heading",
+            "features.north_symbol": "d_north", "features.north_style": "north_style", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "point_heading",
             "features.window_edge": "d_edge", "relief.enabled": "slopes", "relief.step_mm": "slope_step",
             "class.drawing.height_mm": "black_height", "class.drawing.min_width_mm": "black_width",
             "pieces.joint_gap_mm": "joint_gap",
@@ -84,7 +85,7 @@ CLASS_ORDER = ("enabled", "role", "height_mm", "texture", "texture_gap_mm", "bor
                "merge_into", "same_as", "legend_as", "group", "choices", "label", "colour")
 FIXED_CHOICES = {
     "smoothing.line_join": JOINS, "smoothing.line_cap": CAPS, "generalize.narrow_texture": NARROW_TEXTURE,
-    "features.map_edge": MAP_EDGES, "pieces.joint": JOINTS, "info.corner": CORNERS, "position.auto": AUTO_POINTS,
+    "features.map_edge": MAP_EDGES, "features.north_style": NORTH_STYLES, "pieces.joint": JOINTS, "info.corner": CORNERS, "position.auto": AUTO_POINTS,
     "description.style": DESCRIPTION_STYLES, "app.start_shape": START_SHAPES,
     "app.start_preset": START_PRESETS, "app.settings_level": SETTINGS_LEVELS, "letters.show": LETTERS_SHOW,
     "letters.legend_first": LEGEND_FIRST,

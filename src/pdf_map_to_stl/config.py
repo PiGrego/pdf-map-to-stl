@@ -57,6 +57,8 @@ CAPS = ("round", "flat", "square")
 NARROW_TEXTURE = ("smaller", "full_height")
 # The few values some settings take: checked here, and offered as a list in the app ("All settings", allsettings.py).
 MAP_EDGES = ("margins", "none")
+NORTH_STYLES = ("rose", "guide")  # the compass rose; the north symbol of the Norwegian guidebook
+OLD_NORTH_STYLES = ("symbol", "line", "arrow")  # until 16 December 2026: a file that has them gets the rose, as since then
 JOINT_LEAST_MM = 3.0  # the shortest tab: its neck is two 0.4 mm lines more than a wall
 JOINTS = ("dovetail", "puzzle", "none")  # how the pieces of a plate hold together
 CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
@@ -321,9 +323,10 @@ class Features:
 
     textures: bool = True  # raised patterns on areas; false = every area smooth
     standard_symbols: bool = True  # trees, boulders, crosses as standard symbols; false = as drawn
-    north_symbol: bool = True  # the compass rose at the top right: a star of 8 points, all at one height, one half of each
-    # point hollowed out with a rim round it, as on a bronze city model (the photo of 14 December 2026), and an N
-    rose_mm: float = 24.0  # the star, from the tip of one long point to the other
+    north_symbol: bool = True  # where north is, at the top right. The compass rose: a star of 8 points, all at one height, one
+    # half of each point hollowed out with a rim round it, as on a bronze city model (the photo of 14 December 2026), and an N
+    north_style: str = "rose"  # "guide": the symbol of the Norwegian guidebook, an open ring on a handle under a Braille n
+    rose_mm: float = 24.0  # the star, from the tip of one long point to the other; the guidebook's symbol takes the same height
     scale_bar: bool = True  # a raised scale bar under the Braille title, with its distance in Braille
     legend_frames: bool = True  # raised frame around flat samples on the legend
     legend_frame_mm: float = 1.2  # ...this high: higher than the ridges of the portici, not to be taken for them
@@ -952,8 +955,8 @@ RETIRED = {
     **{f"position.{k}": _QR for k in ("qr_quiet_modules", "qr_frame_mm", "qr_frame_height_mm", "qr_corner_height_mm")},
     **{f"position.{k}": _FIXED for k in ("qr_label", "qr_letters", "coordinates_full_width")},
     "features.rose_low_mm": "output.north_height_mm (half of it)", "features.rose_letter_mm": "features.rose_mm",
-    **{f"features.{k}": "nothing: the north is the compass rose, of 8 points, hollowed (16 December 2026)" for k in (
-        "north_style", "second_north_symbol", "rose_points", "rose_style")},
+    **{f"features.{k}": "nothing: one north symbol, and the compass rose has 8 points, hollowed (16 December 2026)" for k in (
+        "second_north_symbol", "rose_points", "rose_style")},
     "info.box_title_lines": _FIXED,
     "scale_bar.min_length_mm": _FIXED, "scale_bar.min_tick_spacing_mm": _FIXED, "scale_bar.tick_mm": "scale_bar.width_mm",
     "relief.max_levels": "relief.max_height_mm", "relief.low": _FIXED, "relief.mesh_mm": "relief.accuracy_mm",
@@ -986,6 +989,8 @@ def without_retired(data: dict) -> dict:
            for s, body in data.items()}
     if isinstance(out.get("pieces"), dict) and out["pieces"].get("joint") == "keys":
         del out["pieces"]["joint"]
+    if isinstance(out.get("features"), dict) and out["features"].get("north_style") in OLD_NORTH_STYLES:
+        del out["features"]["north_style"]
     layout = data["info"].get("layout") if isinstance(data.get("info"), dict) else None
     if layout in ("box", "strip"):  # info.layout of an older file: the same plate
         out["info"]["box_from_mm"] = 0.0 if layout == "box" else STRIPS_MM
@@ -1040,6 +1045,8 @@ def _load(path: Path, settings: list, overrides: list[str] | tuple) -> Config:
                              if RETIRED[".".join(path_)] != _FIXED else f"--set {text}: no longer a setting, it is fixed now")
         if (path_, value) == (["pieces", "joint"], "keys"):
             raise ValueError(f"--set {text}: there are no butterfly keys any more: pieces.joint is one of {JOINTS}")
+        if path_ == ["features", "north_style"] and value in OLD_NORTH_STYLES:
+            raise ValueError(f"--set {text}: there is no such north any more: features.north_style is one of {NORTH_STYLES}")
         over = _nested(path_, value)
         _check_overlay(over, data, f"--set {text}")
         data = _merge(data, over)
@@ -1303,6 +1310,8 @@ def _features(d: dict) -> Features:
         raise ValueError("features.rose_mm and legend_frame_mm are above 0")
     if f.map_edge not in MAP_EDGES:
         raise ValueError(f"features.map_edge is \"margins\" or \"none\", not {f.map_edge!r}")
+    if f.north_style not in NORTH_STYLES:
+        raise ValueError(f"features.north_style is one of {NORTH_STYLES}, not {f.north_style!r}")
     return f
 
 

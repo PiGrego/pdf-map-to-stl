@@ -335,9 +335,10 @@ more triangles, but only where the ground bends (`accuracy_mm`).
 |---|---|---|
 | `textures` | `true` | raised patterns on areas; `false` = every area smooth |
 | `standard_symbols` | `true` | trees, boulders, fountains and man-made objects drawn as standard tactile symbols (`class.NAME.shape`); `false` = as drawn on the map |
-| `north_symbol` | `true` | the compass rose at the top right: a star of 8 points (4 long, 4 short), all at one height, one half of each point hollowed out with a rim round it, as on a tested tactile city model in bronze, with an N on its north tip. The guidebook's dot and ring, a line, an arrow, 4 points and a rose of two heights were choices until 16 December 2026 |
+| `north_symbol` | `true` | a raised sign at the top right that shows north (`north_style`) |
+| `north_style` | `"rose"` | `"rose"`: the compass rose, a star of 8 points (4 long, 4 short), all at one height, one half of each point hollowed out with a rim round it, as on a tested tactile city model in bronze, with an N on its north tip. `"guide"`: the north symbol of the draft guidebook of the Norwegian Orienteering Federation, a ring open at the top with an upright line inside, on a hollow handle, under an n in Braille; it takes the same height, so the map keeps its size. Asked on the first page. A line, an arrow and a dot and ring (a wrong copy of the guidebook's symbol: the one touched on 5 December 2026) were choices until 16 December 2026 |
 | `scale_bar` | `true` | a raised scale bar under the Braille title, with its distance in Braille (see `[scale_bar]`) |
-| `rose_mm` | `24` | the star, from the tip of one long point to the other |
+| `rose_mm` | `24` | the star, from the tip of one long point to the other; the guidebook's symbol takes the same height |
 | `legend_frames` | `true` | a raised frame around flat samples (paved) on the legend, so they can be found |
 | `legend_frame_mm` | `1.2` | how high that frame stands: twice the ridges of the portici, not to be taken for them ("riquadro alto come il portico si può confondere, bordo più alto", 14 December 2026; 0.6 before) |
 | `window_edge` | `true` | polygon windows: a raised line just outside the polygon, so the edge of the map can be felt (outside it the plate is flat, like paved ground) |

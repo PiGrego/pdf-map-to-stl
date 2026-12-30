@@ -123,8 +123,9 @@ context_mm = ["Zona per capire alto e basso", "Per sapere che cosa sale e che co
 [features]
 textures = ["Texture sulle aree", "Sì: puntini, righe e onde che fanno riconoscere le aree al tatto. No: tutte le aree lisce (per esempio per aggiungere tu la texture nello slicer)."]
 standard_symbols = ["Simboli tutti uguali", "Sì: ogni albero, masso o oggetto è un simbolo sempre uguale, facile da riconoscere. No: ognuno come è disegnato sulla mappa."]
-north_symbol = ["Rosa dei venti", "Sì: in alto a destra una stella in rilievo con la N sulla punta in alto, che dice dov'è il nord."]
-rose_mm = ["Grandezza della rosa dei venti", "Da una punta lunga a quella opposta. La N segue questa misura. Sotto i 18 mm le parti scavate si sentono male."]
+north_symbol = ["Simbolo del nord", "Sì: in alto a destra un segno in rilievo che dice dov'è il nord."]
+north_style = ["Segno del nord", "Stella con la N: una rosa dei venti. Guida norvegese: un anello con il manico, il simbolo della loro guida per le mappe tattili da orienteering, con una n in Braille sopra."]
+rose_mm = ["Grandezza del simbolo del nord", "La stella, da una punta lunga a quella opposta; la N segue questa misura. L'anello con il manico occupa la stessa altezza. Sotto i 18 mm si sentono male."]
 scale_bar = ["Barra della scala", "Sì: una barra in rilievo lunga una distanza tonda (per esempio 40 metri), con il numero accanto."]
 legend_frames = ["Cornice ai campioni lisci", "Sì: nella legenda, i campioni piatti (la strada) hanno una cornice in rilievo, perché altrimenti non si troverebbero."]
 legend_frame_mm = ["Altezza di quella cornice", "Quanto sporge la cornice intorno ai campioni lisci. A 1,2 mm non si confonde con le righe dei portici."]
@@ -306,6 +307,7 @@ style = { full = "Completa", short = "Breve" }
 
 [options.features]
 map_edge = { margins = "Sì", none = "No" }
+north_style = { rose = "Stella con la N", guide = "Guida norvegese" }
 
 [options.smoothing]
 line_join = { round = "Arrotondati", mitre = "A punta", bevel = "Smussati" }

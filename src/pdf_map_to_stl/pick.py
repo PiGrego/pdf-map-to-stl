@@ -89,6 +89,7 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         # how much larger than a tab its hole is, and the most the page takes: well before the tab slips out (config._pieces)
         "joint_gap_mm": cfg.pieces.joint_gap_mm,
         "joint_gap_max_mm": max(cfg.pieces.joint_gap_mm, min(1.0, math.floor(4 * (cfg.pieces.joint_width_mm - cfg.pieces.joint_neck_mm)) / 10)),
+        "north_style": cfg.features.north_style,  # the compass rose or the guidebook's symbol: they take the same height
         "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,
         "margins_by_width": {f"{w:g}": by_details if w == MARGIN_WIDTH_MM else _margins_by_details(w) for w in MARGIN_WIDTHS_MM},

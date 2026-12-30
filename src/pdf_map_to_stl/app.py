@@ -45,7 +45,14 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import pymupdf
 
 from . import allsettings, i18n
-from .config import SETTINGS_LEVELS, AppRules, SettingError, load_config, parse_override
+from .config import (
+    NORTH_STYLES,
+    SETTINGS_LEVELS,
+    AppRules,
+    SettingError,
+    load_config,
+    parse_override,
+)
 from .drawing import DRAWING
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
@@ -466,6 +473,8 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
                          ("qr", "position.qr"), ("edge", "features.window_edge")):
         if not details.get(key, True):
             overrides.append(f"{setting}=false")
+    if details.get("north", True) and details.get("north_style") in NORTH_STYLES:
+        overrides.append(f"features.north_style={details['north_style']}")
     if not details.get("point", True):  # no cone, coordinates and QR code at the middle of the plate by themselves
         overrides.append("position.auto=none")
     elif details.get("point_middle"):  # asked on the page where the settings say none
