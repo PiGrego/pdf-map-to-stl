@@ -143,7 +143,7 @@ on the map.
 | `joint` | `"dovetail"` | how the pieces hold together (below): `"dovetail"`, tabs like swallows' tails that go into holes of the next piece; `"puzzle"`, the same with round heads; `"none"`, the pieces are only put side by side |
 | `joints_per_cut` | `3` | tabs along each edge two pieces share, each in its own share of the edge, as near its middle as it can be |
 | `joint_mm` | `6` | how far a tab goes into the next piece, at least 3. The rest follows: its head is 1.5 times as wide (9 mm, 7.8 once its corners are rounded), its neck on the cut 2/3 (4, then 5.2), every corner rounded with 1/5 of it (1.2: "falla smussata in modo che non abbia spigoli"), and no tab's middle is nearer than twice as much (12) to the corner of a piece |
-| `joint_gap_mm` | `0.1` | the hole is this much larger than the tab on every side. Tight, as the fit Gregorio tried on 7 December 2026 ("0.1 va bene, la chiavetta forza un pochino"); guides say 0.2 to 0.3. Raise it if the pieces do not go together, lower it if they are loose |
+| `joint_gap_mm` | `0.1` | asked on the first page of the app ("Tolleranza degli incastri"), which remembers it for every map: the hole is this much larger than the tab on every side. Tight, as the fit Gregorio tried on 7 December 2026 ("0.1 va bene, la chiavetta forza un pochino"); guides say 0.2 to 0.3. Raise it if the pieces do not go together, lower it if they are loose |
 
 **Tabs** ("chiavette troppo larghe, troppo sottili, al posto delle chiavette effetto puzzle con code
 di rondine o simile", 14 December 2026). Along each edge two pieces share, `joints_per_cut` tabs of the

@@ -363,6 +363,13 @@ class AppState:
         self.remember(map_id, settings_of={**mem.get("settings_of", {}), preset: text},
                       design_of={**mem.get("design_of", {}), preset: self.design(preset)})
 
+    def joint_gap(self, map_id: str) -> float | None:
+        """The play of the joints page 1 starts from: the last one used, for any map, as the printer's bed. Before the first,
+        the one saved with this map: until 30 December 2026 it was changed in "All settings"."""
+        used = self.memory("__app__").get("joint_gap")
+        saved = (tomllib.loads(self.saved_settings(map_id, preset)).get("pieces", {}).get("joint_gap_mm") for preset in ("detailed", "simple"))
+        return used if used is not None else next((v for v in saved if v is not None), None)
+
     def page_one(self, job: Job) -> dict:
         """What page 1 chose for this build, as settings (key -> value): "All settings" shows them."""
         o = build_options(self.map_path(job.map), job.options, job.out)
@@ -477,6 +484,8 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
     if o.get("bed"):  # the printer's bed: a larger plate comes out in pieces that fit it
         w, d = (float(v) for v in o["bed"])
         overrides.append(f"size.bed_mm=[{w:g}, {d:g}]")
+    if o.get("joint_gap") is not None:  # how much larger than their tabs the holes are
+        overrides.append(f"pieces.joint_gap_mm={float(o['joint_gap']):g}")
     plate = tuple(float(v) for v in o["plate"]) if o.get("mode") == "fixed" and o.get("plate") else None
     crop = tuple(float(v) for v in o["crop"]) if o.get("crop") else None
     return BuildOptions(
@@ -630,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
                        "start_preset": st.rules.start_preset, "start_writing": st.start_writing,
                        "running": now.id if now and (now.kind, now.map) == ("build", map_id) else None,
-                       "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"),
+                       "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"), "joint_gap": st.joint_gap(map_id),
                        "map_centre": name_parts(pdf.stem)[2] if st.rules.centre_from_name else None}
                 self._html(picker_html(page, app))
             elif url.path == "/regolazioni":  # "All settings": from page 2 (job=) or page 1 (map=, preset=)
@@ -688,6 +697,8 @@ class Handler(BaseHTTPRequestHandler):
                 st.remember(map_id, state=data.get("state"), options=data["options"])
                 if data["options"].get("bed"):  # the printer's bed is the same for every map: the last one used
                     st.remember("__app__", bed=data["options"]["bed"])
+                if data["options"].get("joint_gap") is not None:  # and so is the play of the joints
+                    st.remember("__app__", joint_gap=data["options"]["joint_gap"])
             elif url.path == "/api/stop":  # "Stop"
                 job = st.job(data["job"])
                 st.stop(job)

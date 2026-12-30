@@ -243,6 +243,10 @@
         size="5"> mm</span></label>
     </div>
     </div>
+    <div id="gapBox">
+      <label data-tip="tip_joint_gap"><span data-t="joint_gap"></span> <span class="pair"><input id="jointGap" class="decimal" type="text"
+        inputmode="decimal" size="5"> mm</span></label>
+    </div>
     <div class="row" id="allBox" hidden><button id="allSettings" data-t="all_settings" data-tip="tip_all"></button></div>
 
     <div class="sub" id="source"></div>
@@ -375,9 +379,11 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") hush(0); });
 if (PAGE.map_scale) more($("mscaleBox"), T("tip_mscale_read"));
 // Slopes: how much higher the ground is at each contour line (relief.step_mm), asked only when they are ticked.
 // How much the black of a map already tactile rises, and how wide its thin lines become (class.drawing): under its tick.
+// How much larger than its tab a hole is, where the plate is in pieces (pieces.joint_gap_mm): the printer's, for every map.
 // Typed with a comma or a dot ("2,4" is 2.4, not 24); null: not a number between the two limits. Each: least, most, at the start.
 const DECIMALS = { slopeStep: [0.1, 20, PAGE.relief_step_mm], blackHeight: [PAGE.layer_mm, 5, PAGE.black_height_mm],
-                   blackWidth: [PAGE.nozzle_mm, 5, PAGE.black_width_mm] };
+                   blackWidth: [PAGE.nozzle_mm, 5, PAGE.black_width_mm],
+                   jointGap: [0, PAGE.joint_gap_max_mm, PAGE.joint_gap_mm] };
 const decimal = v => PAGE.lang === "it" ? String(v).replace(".", ",") : String(v);
 for (const id in DECIMALS) $(id).value = decimal(DECIMALS[id][2]);
 function typedDecimal(id) {
@@ -386,6 +392,7 @@ function typedDecimal(id) {
   return v >= DECIMALS[id][0] && v <= DECIMALS[id][1] ? v : null;
 }
 function slopes() { return $("slopes").checked && !tactile(); }
+$("gapBox").hidden = !PAGE.pieces_tab_mm;  // pieces only put side by side, or none
 const decimalOf = id => typedDecimal(id) ?? DECIMALS[id][2];
 function showSlopeStep() { $("slopeStepBox").hidden = !$("slopes").checked; }
 // A picture of a map cannot be converted: said at once, before anything is asked.
@@ -697,6 +704,7 @@ function command() {
   if (!$("dEdge").checked && mode === "poly") c += " --set features.window_edge=false";
   if (slopes()) c += " --set relief.enabled=true";
   if (slopes() && decimalOf("slopeStep") !== PAGE.relief_step_mm) c += ` --set relief.step_mm=${decimalOf("slopeStep")}`;
+  if (PAGE.pieces_tab_mm && decimalOf("jointGap") !== PAGE.joint_gap_mm) c += ` --set pieces.joint_gap_mm=${decimalOf("jointGap")}`;
   const b = bed();
   if (b[0] !== PAGE.bed_mm[0] || b[1] !== PAGE.bed_mm[1]) c += ` --set size.bed_mm=[${b[0]},${b[1]}]`;
   if (chosen() && geo) c += ` --geo ${f(geo.x)},${f(geo.y)}${(typedPlace() || []).map(v => `,${v.toFixed(7)}`).join("")}`;
@@ -869,7 +877,8 @@ function problems() {
     ...(APP ? [place("mapCentre"), place("mePlace"), me && !$("mapCentre").value.trim() && ["mapCentre", T("centre_needed")]] : []),
     offMap && ["mePlace", T("off_map")],
     ...(chosen() ? [number("geoX"), number("geoY"), place("geoText")] : []),
-    ...[...(tactile() ? ["blackHeight", "blackWidth"] : []), ...(slopes() ? ["slopeStep"] : [])].map(id => typedDecimal(id) === null
+    ...[...(tactile() ? ["blackHeight", "blackWidth"] : []), ...(slopes() ? ["slopeStep"] : []),
+      ...(PAGE.pieces_tab_mm ? ["jointGap"] : [])].map(id => typedDecimal(id) === null
       && [id, T("wrong_number", { field: name(id), min: decimal(DECIMALS[id][0]), max: DECIMALS[id][1] })]),
     (fixed && !tactile() || me) && $("mscale").value === "" && !$("mscale").validity.badInput && ["mscale", T("scale_needed"), !me],
     ...(fixed ? ["plateW", "plateH", ...(tactile() ? [] : ["tscale"])].map(id => number(id)) : [number("width", true)]),
@@ -1031,6 +1040,7 @@ function restoreState(st) {
 function buildOptions() {
   const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: typed("mscale") || null, lang: $("lang").value, tactile: tactile(), slopes: slopes(),
     bed: bed(),
+    ...(PAGE.pieces_tab_mm && { joint_gap: decimalOf("jointGap") }),
     slope_step: slopes() ? decimalOf("slopeStep") : null,
     ...(tactile() && { black_height: decimalOf("blackHeight"), black_width: decimalOf("blackWidth") }),
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
@@ -1153,9 +1163,9 @@ function onePage() {  // the things that matter first; all the others in "More o
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
   main.prepend(document.querySelector("main > h1"), $("uiLang"), $("helpBtn"));
   // In view, what changes from one plate to the next: "non sono cose rare", the name, another map, the language and the slopes
-  // (7 December 2026); and the cone, which one looks for before building (26 December 2026).
+  // (7 December 2026); the cone, which one looks for before building (26 December 2026); and the play of the joints (30 December 2026).
   $("writingBox").after($("langBox"));
-  $("coordBox").after($("pointBox"), $("slopesBox"));
+  $("coordBox").after($("pointBox"), $("slopesBox"), $("gapBox"));
   $("optionsTitle").hidden = true;
   // The part of the map in one place: its shape, its size (and the print bed, for the pieces it comes in), and typing where it is.
   $("moreBox").prepend($("shapeBox"), $("fixedBox"), $("widthBox"), $("bedBox"), $("drawRow"), $("windowBox"),
@@ -1254,6 +1264,7 @@ if (APP) {
   $("plateName").placeholder = PAGE.name;
   $("plateName").addEventListener("input", () => update(false));  // a long name takes room from the map
   if (APP.bed) setBed(APP.bed);  // the printer's, the same for every map: the last one used
+  if (APP.joint_gap != null) $("jointGap").value = decimal(APP.joint_gap);  // this too
   // What the page held before the interface's language changed: as it was, built or not (languageSwitch).
   let kept = null;
   try { kept = JSON.parse(sessionStorage.getItem(KEPT)); sessionStorage.removeItem(KEPT); } catch (e) { /* not kept */ }

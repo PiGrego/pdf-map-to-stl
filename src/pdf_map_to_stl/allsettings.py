@@ -74,6 +74,7 @@ PAGE_ONE = {"output.language": "language", "letters.show": "writing", "output.ti
             "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "point_heading",
             "features.window_edge": "d_edge", "relief.enabled": "slopes", "relief.step_mm": "slope_step",
             "class.drawing.height_mm": "black_height", "class.drawing.min_width_mm": "black_width",
+            "pieces.joint_gap_mm": "joint_gap",
             "size.bed_mm": "bed", "output.map_scale": "map_scale", "output.width_mm": "width"}
 # The app reads these when it starts, for every map: they are changed in config/default.toml.
 WHOLE_APP = ("app.", "position.north_deg", "position.blank_share")
@@ -97,7 +98,7 @@ LISTS_OF_CLASSES = ("generalize.blend_classes", "generalize.no_texture_on_lines"
 # What the window shows at "Basic": what changes the plate most, and can be changed here (by help_key).
 BASIC = {
     "output.base_mm", "output.title_scale", "output.window_edge_height_mm", "output.max_triangles", "output.split_over_max",
-    "pieces.enabled", "pieces.joint", "pieces.joints_per_cut", "pieces.joint_mm", "pieces.joint_gap_mm", "pieces.label",
+    "pieces.enabled", "pieces.joint", "pieces.joints_per_cut", "pieces.joint_mm", "pieces.label",
     "info.box_from_mm", "info.corner", "print.nozzle_mm", "print.layer_mm", "print.edge_layers",
     "letters.height_mm", "letters.relief_mm", "letters.gap_mm", "letters.scale", "letters.legend_first",
     "features.textures", "features.standard_symbols", "features.rose_mm", "features.map_edge",
@@ -163,7 +164,7 @@ def _class_values(tc: TactileClass) -> dict:
 
 def starting_values(preset: str) -> tuple[dict, Config]:
     """Every setting of the plate (``"simple"`` or ``"detailed"``) and its starting value, by its
-    dotted key (``pieces.joint_gap_mm``), as the file writes it; and the config they make."""
+    dotted key (``pieces.joint_mm``), as the file writes it; and the config they make."""
     raw = _raw(preset)
     cfg = from_dict(raw)
     full = settings_dict(cfg)

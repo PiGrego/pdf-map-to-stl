@@ -73,7 +73,9 @@ Serve un computer con Windows e la connessione a internet.
      colonne 1, 2… da sinistra; sotto ogni pezzo c'è il suo nome). Quanto è grande il piatto si scrive in
      "Altre opzioni", "Piatto di stampa": ci sono già 256 × 256 mm; per la A1 mini scrivi 180 × 180. Il programma se lo ricorda.
      I pezzi si incastrano con linguette a coda di rondine: appoggia il pezzo in basso a destra
-     e cala gli altri dall'alto, andando verso sinistra e verso l'alto;
+     e cala gli altri dall'alto, andando verso sinistra e verso l'alto.
+     Se non entrano, o se ballano, cambia "Tolleranza degli incastri" nella prima pagina: 0,1 mm è stretto,
+     0,15 o 0,2 entra facile. Il programma si ricorda anche questa;
    - `parts`: la stessa tavoletta, un file per strato, per darle più colori;
    - `legend.stl`: la legenda tattile;
    - `description.txt`: il testo per chi legge la tavoletta;

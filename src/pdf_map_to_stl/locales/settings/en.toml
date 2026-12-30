@@ -65,7 +65,7 @@ label = ["Name cut under each piece", "Yes: under each piece is its name (A1, A2
 joint = ["Joint between the pieces", "Dovetail: tabs that widen towards their head, with no sharp corners; they go down into the hole of the next piece and cannot slide out sideways. Puzzle: the same, with a round head. None: the pieces are only put side by side, for you to glue or fix."]
 joints_per_cut = ["Tabs on each side", "How many tabs there are along each side two pieces share, where there is room. More: the pieces move less, but are harder to join. From 1 to 4."]
 joint_mm = ["Length of the tabs", "How far a tab goes into the next piece. The other measures follow from this one: the head is 1.5 times as wide, the neck two thirds, the corners are rounded. From 4 to 10 mm."]
-joint_gap_mm = ["Play of the joint", "How much larger than the tab its hole is, on every side. 0.05 = very tight; 0.1 = tight, you press; 0.15 or 0.2 = goes in easily. Raise it if the pieces do not go in, lower it if they are loose."]
+joint_gap_mm = ["Tolerance of the joint", "How much larger than the tab its hole is, on every side. 0.05 = very tight; 0.1 = tight, you press; 0.15 or 0.2 = goes in easily. Raise it if the pieces do not go in, lower it if they are loose."]
 
 [info]
 box_from_mm = ["Box from this width up", "Plates at least this wide have the title, north, scale and QR code in a box in one corner; the others in strips above and below the map. 0 = always the box; 10000 = always the strips."]
