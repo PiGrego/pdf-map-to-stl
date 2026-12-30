@@ -68,7 +68,8 @@ def test_each_setting_has_its_field():
     assert by_key["pieces.joint"]["choices"] == ["dovetail", "puzzle", "none"] and by_key["pieces.joint_gap_mm"]["kind"] == "number"
     assert by_key["smoothing.line_join"]["choices"] == ["round", "mitre", "bevel"]
     assert by_key["class.paved.texture"]["choices"][0] == "none" and "dots" in by_key["class.paved.texture"]["choices"]
-    assert "features.north_style" not in by_key and by_key["features.rose_mm"]["kind"] == "number"
+    assert by_key["features.north_style"]["choices"] == ["rose", "guide"] and by_key["features.rose_mm"]["kind"] == "number"
+    assert by_key["features.north_style"]["fixed"]  # asked on page 1
     assert by_key["generalize.blend_classes"]["kind"] == "many" and by_key["recognition.size_scale"]["kind"] == "auto"
     assert by_key["class.paved.label.it"]["value"] == "strada"
     assert by_key["letters.show"]["fixed"] == "Si sceglie nella pagina della mappa: «Scritte»."  # page 1 sets it at each build

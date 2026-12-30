@@ -78,8 +78,8 @@ Every model also has:
 
 - A **compass rose** at the top right: a star of 8 points standing up, half of each point
   hollowed out with a rim round it, and an N in raised letters on its north point, like the rose of a tested
-  tactile city model in bronze ("rose" in `features.north_style`; the guidebook's symbol, a
-  line along the north edge and an arrow are the other choices), and the **Braille title**
+  tactile city model in bronze, or the north symbol of the Norwegian guidebook, a ring with a
+  handle under an n in Braille (`features.north_style`, asked on the first page), and the **Braille title**
   at the top left. Braille is standard size (dots 1.5 mm, 2.5 mm apart, cells 6 mm apart),
   never scaled with the map.
 - A **scale bar** under the title, to feel distances: 4 cm long at most, in four equal parts

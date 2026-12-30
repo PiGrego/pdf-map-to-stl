@@ -323,6 +323,10 @@ def test_page_choices_become_build_options(tmp_path):
     assert o.title == "" and o.plate_mm == (120.0, 120.0) and o.scale == 1000 and o.width_mm is None
     assert set(o.overrides) == {"output.language=it", "features.north_symbol=false", "features.scale_bar=false",
                                 "position.qr=false", "features.window_edge=false", "relief.enabled=true"}
+    ring = {"details": {"north": True, "north_style": "guide"}}
+    assert "features.north_style=guide" in build_options(ROOT / "x.pdf", {**OPTIONS, **ring}, tmp_path).overrides
+    ring["details"]["north"] = False
+    assert not any("north_style" in s for s in build_options(ROOT / "x.pdf", {**OPTIONS, **ring}, tmp_path).overrides)
     steep = build_options(ROOT / "x.pdf", {**OPTIONS, "slopes": True, "slope_step": 2.4}, tmp_path)  # typed on the page
     assert {"relief.enabled=true", "relief.step_mm=2.4"} <= set(steep.overrides)
     flat = build_options(ROOT / "x.pdf", {**OPTIONS, "slopes": False, "slope_step": 2.4}, tmp_path)

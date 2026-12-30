@@ -132,6 +132,21 @@ def test_only_the_map_switches_off_everything_besides_the_map(pick_page):
     assert p.locator("#buildStatus").text_content() == "Solo la mappa, senza margini."
 
 
+def test_the_sign_for_north_is_chosen_under_its_tick(pick_page):
+    p = pick_page
+    _reset(p)
+    assert p.locator("#northStyle").input_value() == "rose" and "north_style" not in p.locator("#cmd").text_content()
+    p.select_option("#northStyle", "guide")
+    assert "--set features.north_style=guide" in p.locator("#cmd").text_content()
+    assert p.evaluate("() => buildOptions().details.north_style") == "guide"
+    kept = p.evaluate("() => pageState()")
+    p.uncheck("#dNorth")
+    assert p.locator("#northStyle").is_hidden() and "north_style" not in p.locator("#cmd").text_content()
+    p.evaluate("s => { document.getElementById('northStyle').value = 'rose'; restoreState(s); update(); }", kept)
+    assert p.locator("#northStyle").is_visible() and p.locator("#northStyle").input_value() == "guide"
+    p.select_option("#northStyle", "rose")
+
+
 @pytest.fixture(scope="module")
 def app_url(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("app_pages")
@@ -241,7 +256,7 @@ def test_the_print_bed_is_two_sizes(context, app_url):
     p = _open(context, app_url)
     p.click("#more > summary")
     width, depth, pieces = p.get_by_label("Piatto di stampa, larghezza in mm"), p.get_by_label("Piatto di stampa, profondità in mm"), p.locator("#piecesInfo")
-    assert (width.input_value(), depth.input_value()) == ("256", "256") and p.locator("select:visible").count() == 2  # the map, the plate's language
+    assert (width.input_value(), depth.input_value()) == ("256", "256") and p.locator("select:visible").count() == 3  # the map, the sign for north, the language
     p.fill("#plateW", "200")
     assert pieces.text_content() == "In un pezzo solo"
     width.fill("180")
