@@ -65,7 +65,7 @@ label = ["Nome inciso sotto ogni pezzo", "Sì: sotto ogni pezzo è inciso il suo
 joint = ["Incastro tra i pezzi", "Coda di rondine: linguette che si allargano verso la punta, senza spigoli; scendono dall'alto nell'incavo del pezzo vicino e non si sfilano di lato. Puzzle: le stesse, con la testa tonda. Nessuno: i pezzi si accostano e basta, da incollare o fissare tu."]
 joints_per_cut = ["Linguette per ogni lato", "Quante linguette ci sono lungo ogni lato in comune tra due pezzi, se c'è posto. Di più: i pezzi ballano meno, ma è più difficile unirli. Da 1 a 4."]
 joint_mm = ["Lunghezza delle linguette", "Quanto una linguetta entra nel pezzo vicino. Le altre misure vengono da questa: la testa è larga 1,5 volte, il collo due terzi, gli angoli sono arrotondati. Da 4 a 10 mm."]
-joint_gap_mm = ["Gioco dell'incastro", "Quanto l'incavo è più grande della linguetta, su ogni lato. 0,05 = strettissimo; 0,1 = stretto, si preme; 0,15 o 0,2 = entra facile. Se i pezzi non entrano alzalo, se ballano abbassalo."]
+joint_gap_mm = ["Tolleranza dell'incastro", "Quanto l'incavo è più grande della linguetta, su ogni lato. 0,05 = strettissimo; 0,1 = stretto, si preme; 0,15 o 0,2 = entra facile. Se i pezzi non entrano alzala, se ballano abbassala."]
 
 [info]
 box_from_mm = ["Riquadro da questa larghezza in su", "Le tavolette larghe almeno così hanno titolo, nord, scala e QR code in un riquadro in un angolo; le altre in strisce sopra e sotto la mappa. 0 = sempre il riquadro; 10000 = sempre le strisce."]
@@ -182,6 +182,7 @@ min_height_step_mm = ["Differenza di altezza che si nota", "Due aree con una dif
 min_symbol_area_mm2 = ["Area più piccola che si riconosce", "Un'area isolata più piccola di così si sente ma non si capisce che cos'è: il controllo avvisa. 9 = 3 × 3 mm."]
 
 [recognition]
+tactile_drawing = ["La mappa è già tattile", "Per le mappe disegnate per la carta a rilievo: il nero del foglio sale com'è, i colori restano piatti. Nessun simbolo viene riconosciuto e non si fa la legenda."]
 size_scale = ["Ingrandimento dei simboli", "Il programma riconosce i simboli anche dalla loro misura sulla pagina. Se il PDF è stato ingrandito o rimpicciolito, le misure cambiano. Automatico: lo misura da solo sui retini della mappa. Valore tuo: 1 = misura normale; 1,5 = mappa ingrandita una volta e mezza; 0,67 = rimpicciolita a due terzi. Cambialo solo se molti simboli non vengono riconosciuti."]
 colour_match_de = ["Tolleranza sui colori", "Un colore mai visto prende il significato del colore conosciuto più simile, se la differenza è al massimo questa. 2 = appena visibile a occhio; 10 = si vede, ma è la stessa tinta. Più alto: riconosce di più, sbaglia di più. 0 = solo colori esatti."]
 colour_margin_de = ["Sicurezza sul colore scelto", "Il colore più simile vale solo se il secondo è almeno tanto più lontano: altrimenti resta sconosciuto, e lo chiede a te."]

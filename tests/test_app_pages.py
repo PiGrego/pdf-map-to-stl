@@ -217,14 +217,15 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
     assert not p.locator("#cmdSection").is_visible()
     assert [t.split(" ")[0] for t in _tabs(p)] == [
         "Italiano", "English", "Mostra",  # "Interface language" (8 December 2026), "Show the explanations" (26 December)
-        "Mappa", "Aggiungi", "Nome", "Dettagliata", "Braille", "Lingua", "Centro", "Dove", "Al", "QR", "Pendenze",
+        "Mappa", "Aggiungi", "Nome", "Mappa", "Dettagliata", "Braille", "Lingua", "Centro", "Dove", "Al", "QR", "Pendenze", "Tolleranza",
         "Altre", "Costruisci", "Zoom", "Zoom"]
     words = p.evaluate("""() => { const heard = document.querySelectorAll('.visually-hidden'); heard.forEach(e => { e.hidden = true; });
         const n = t => t.trim().split(/\\s+/).length, lists = [...document.querySelectorAll('select')].filter(e => e.checkVisibility());
         const shut = lists.reduce((s, e) => s + n(e.innerText) - n(e.selectedOptions[0].text), 0);  // of a list only the choice is seen
         const seen = n(document.body.innerText) - shut; heard.forEach(e => { e.hidden = false; }); return seen; }""")
-    assert words < 70, p.evaluate("() => document.body.innerText")  # to see: it was 94, then 44; the name, another map, the
-    # language and the slopes "non sono cose rare" (7 December 2026), and the cone is there before building (26 December 2026)
+    assert words < 80, p.evaluate("() => document.body.innerText")  # to see: it was 94, then 44; the name, another map, the
+    # language and the slopes "non sono cose rare" (7 December 2026), and the cone is there before building (26 December 2026);
+    # one tick for a map already tactile, and the tolerance of the joints (30 December 2026)
     assert p.evaluate("() => document.getElementById('more').getBoundingClientRect().bottom < "
                       "document.getElementById('buildSection').getBoundingClientRect().top")  # all in one screen, nothing to scroll
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
@@ -563,6 +564,21 @@ def test_the_height_of_the_slopes_is_asked_once_they_are_ticked(context, app_url
     assert step.is_hidden() and step.input_value() == "1,2"
 
 
+def test_the_tolerance_of_the_joints_is_in_view_and_the_same_for_every_map(context, app_url):
+    """ "di default nella pagina della mappa metti la tolleranza degli incastri regolabile" (30 December 2026)."""
+    p = _open(context, app_url)
+    gap = p.get_by_label("Tolleranza degli incastri")
+    assert gap.is_visible() and gap.input_value() == "0,1" and p.evaluate("() => buildOptions().joint_gap") == 0.1
+    assert "joint_gap" not in p.evaluate("() => command()")
+    gap.fill("0,15")
+    assert p.evaluate("() => buildOptions().joint_gap") == 0.15 and p.evaluate("() => problem()") is None
+    assert "--set pieces.joint_gap_mm=0.15" in p.evaluate("() => command()")
+    gap.fill("3")  # a hole that large holds nothing
+    assert p.evaluate("() => problem()")[1] == "Tolleranza degli incastri: scrivi un numero da 0 a 1."
+    gap.fill("0")
+    assert p.evaluate("() => problem()") is None and p.evaluate("() => buildOptions().joint_gap") == 0
+
+
 def test_the_plate_can_be_written_in_letters(context, app_url):
     p = _open(context, app_url)
     p.get_by_label("Semplice").check()  # the detailed plate's 30 mm margins hold the letters too
@@ -879,9 +895,9 @@ def test_the_interface_language_changes_every_page_never_the_plate(context, app_
         p.fill("#plateName", "Prova lingua")  # typed, not built yet: it stays
         assert p.locator("#lang").input_value() == "it"
         w = _all_settings(context, p)
-        w.fill("#search", "joint_gap")
-        gap = w.locator("[data-key='pieces.joint_gap_mm'] input")
-        gap.fill("0,15")  # not saved yet: it stays
+        w.fill("#search", "joint_mm")
+        gap = w.locator("[data-key='pieces.joint_mm'] input")
+        gap.fill("6,5")  # not saved yet: it stays
         gap.press("Tab")
         switch = p.get_by_role("group", name="Lingua dell'interfaccia")
         assert switch.get_by_role("button", name="Italiano").get_attribute("aria-pressed") == "true"
@@ -899,8 +915,8 @@ def test_the_interface_language_changes_every_page_never_the_plate(context, app_
         assert p.locator("#plateName").input_value() == "Prova lingua" and p.locator("#more").get_attribute("open") is not None
         assert p.locator("#lang").input_value() == "it" and p.evaluate("() => buildOptions().lang") == "it"  # the plate's: Italian
         assert w.locator("h1").text_content() == "All settings" == w.title()
-        assert gap.input_value() == "0.15" and w.locator("#pending").text_content() == "To save: 1."
-        assert w.locator("#search").input_value() == "joint_gap" and gap.is_visible()
+        assert gap.input_value() == "6.5" and w.locator("#pending").text_content() == "To save: 1."
+        assert w.locator("#search").input_value() == "joint_mm" and gap.is_visible()
         if Axe:
             for page in (p, w):
                 found = Axe().run(page).response["violations"]
@@ -911,7 +927,7 @@ def test_the_interface_language_changes_every_page_never_the_plate(context, app_
         p.wait_for_function("() => document.getElementById('page').complete")
         w.wait_for_load_state("load")
         assert p.locator("h1").text_content() == "Mappa tattile" and w.locator("h1").text_content() == "Tutte le regolazioni"
-        assert gap.input_value() == "0,15" and p.locator("#plateName").input_value() == "Prova lingua"
+        assert gap.input_value() == "6,5" and p.locator("#plateName").input_value() == "Prova lingua"
     finally:
         _ui_lang(app_url, "it")
 
@@ -968,7 +984,7 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     assert names[:7] == ["Italiano", "English", "Mostra le spiegazioni", "Base", "Avanzate", "Cerca", "Solo quelle cambiate"]
     assert names[-3:] == ["Salva per questa mappa", "Salva come file", "Chiudi"]
     groups = names[7:-3]
-    assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[1] == "Pezzi e incastri (6)"
+    assert groups[0].startswith("Tavoletta: base, titolo, file (") and groups[1] == "Pezzi e incastri (5)"
 
     # "Uno switch che permette di passare da basic a advanced ... come negli slicer" (14 December 2026).
     shown = "() => ENTRIES.filter(e => !e.row.hidden).length"
@@ -982,50 +998,50 @@ def test_every_setting_in_a_window_of_its_own(context, app_url):
     w.get_by_role("button", name="Base", exact=True).click()
     assert w.evaluate(shown) == basic
 
-    w.fill("#search", "incastr")  # a word: only the settings that say it, their groups open
+    w.fill("#search", "linguett")  # a word: only the settings that say it, their groups open
     shown = w.evaluate("() => ENTRIES.filter(e => !e.row.hidden).map(e => e.key)")
-    assert "pieces.joint" in shown and "pieces.joint_gap_mm" in shown
+    assert "pieces.joint" in shown and "pieces.joint_mm" in shown
     w.wait_for_function("() => document.getElementById('found').textContent.startsWith('Trovate: ')")
-    gap = w.get_by_label("Gioco dell'incastro", exact=True)
-    assert gap.is_visible() and gap.input_value() == "0,1"  # written the Italian way
-    assert "mm" in w.locator("[data-key='pieces.joint_gap_mm']").inner_text()
+    gap = w.get_by_label("Lunghezza delle linguette", exact=True)
+    assert gap.is_visible() and gap.input_value() == "6"
+    assert "mm" in w.locator("[data-key='pieces.joint_mm']").inner_text()
     where = w.locator("#send").bounding_box()
-    gap.fill("0,15")  # typed with a comma: 0.15
+    gap.fill("6,5")  # typed with a comma: 6.5
     gap.press("Tab")
     assert abs(w.locator("#send").bounding_box()["y"] - where["y"]) < 2  # "To save: 1" does not move the button clicked
-    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_gap_mm').now") == 0.15
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_mm').now") == 6.5
     describe = "id => document.getElementById(id).getAttribute('aria-describedby').split(' ').map(x => document.getElementById(x).textContent).join(' ')"
     said = w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')")
-    assert "più grande della linguetta" in said and "Di partenza: 0,1 mm" in said  # a screen reader reads what the bubble says
+    assert "entra nel pezzo vicino" in said and "Di partenza: 6 mm" in said  # a screen reader reads what the bubble says
     assert "Pezzi e incastri" in w.locator("#groups").inner_text() and "cambiate: 1)" in w.locator("#groups").inner_text()
     assert w.locator("#pending").text_content() == "Da salvare: 1."
     w.fill("#search", "")
     w.check("#onlyChanged")  # only what is changed: here, and by the slow tests before this one (page 2 saved them)
     shown = w.evaluate("() => ENTRIES.filter(e => !e.row.hidden).map(e => e.key)")
-    assert shown == w.evaluate("() => ENTRIES.filter(isChanged).map(e => e.key)") and "pieces.joint_gap_mm" in shown
-    w.get_by_role("button", name="Ripristina: Gioco dell'incastro, 0,1 mm").click()  # the visible words first (axe)
-    assert gap.input_value() == "0,1" and w.evaluate("() => document.activeElement.id") == gap.get_attribute("id")
+    assert shown == w.evaluate("() => ENTRIES.filter(isChanged).map(e => e.key)") and "pieces.joint_mm" in shown
+    w.get_by_role("button", name="Ripristina: Lunghezza delle linguette, 6 mm").click()  # the visible words first (axe)
+    assert gap.input_value() == "6" and w.evaluate("() => document.activeElement.id") == gap.get_attribute("id")
     assert w.locator("#pending").text_content() == ""
     gap.fill("boh")  # not a number: said, and not used
     gap.press("Enter")
     assert gap.get_attribute("aria-invalid") == "true"
-    assert w.locator(".setting .warn:not(:empty)").inner_text() == "Scrivi un numero, per esempio 0,1."  # its starting value
+    assert w.locator(".setting .warn:not(:empty)").inner_text() == "Scrivi un numero, per esempio 6."  # its starting value
     status, send = w.locator("#status"), w.locator("#send").bounding_box()  # and over the buttons, that stay where they are
-    assert status.text_content() == "Gioco dell'incastro. Scrivi un numero, per esempio 0,1." and status.get_attribute("class") == "alert"
+    assert status.text_content() == "Lunghezza delle linguette. Scrivi un numero, per esempio 6." and status.get_attribute("class") == "alert"
     assert status.bounding_box()["y"] < send["y"] and abs(send["y"] - where["y"]) < 2
-    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_gap_mm').now") == 0.1
+    assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joint_mm').now") == 6
     # A number, but one that the program does not take: said at its field, that gets the focus, whatever is searched for.
-    gap.fill("5")
+    gap.fill("2")
     gap.press("Tab")
     assert not status.text_content() and not status.get_attribute("class")
     w.fill("#search", "scritte")
     assert gap.is_hidden()
     w.get_by_role("button", name="Salva per questa mappa").click()
     w.wait_for_function("id => document.activeElement.id === id", arg=gap.get_attribute("id"))
-    assert status.text_content() == "Prima correggi: Gioco dell'incastro." and status.get_attribute("class") == "alert"
+    assert status.text_content() == "Prima correggi: Lunghezza delle linguette." and status.get_attribute("class") == "alert"
     assert gap.get_attribute("aria-invalid") == "true"
-    assert w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')").startswith("Questo valore non va bene: pieces.joint_gap_mm")
-    gap.fill("0,1")
+    assert w.evaluate(f"() => ({describe})('{gap.get_attribute('id')}')").startswith("Questo valore non va bene: pieces.joint_mm")
+    gap.fill("6")
     gap.press("Enter")
     assert gap.get_attribute("aria-invalid") is None and not w.locator(".setting .warn:not(:empty)").count() and not status.text_content()
     w.uncheck("#onlyChanged")
@@ -1194,3 +1210,37 @@ def test_all_settings_build_again_and_adjust_keeps_them(context, app_url):
     w.wait_for_url(lambda u: new in u)
     w.wait_for_load_state("load")
     assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joints_per_cut').value") == 2
+
+
+def test_a_map_already_tactile_is_one_tick(context, app_url):
+    """"facciamo mettere una spunta per dire che le mappe sono tattili" (30 December 2026): the whole sheet, nothing added."""
+    p = _open(context, app_url)
+    assert p.get_by_label("Mappa già tattile").count() == 1
+    p.wait_for_function("() => ahead.strips")  # the program has said the strips of the plate
+    before = p.evaluate("() => JSON.stringify(buildOptions())")
+    p.check("#tactile")
+    assert p.locator("#presetBox").is_hidden() and p.locator("#slopesBox").is_hidden() and p.locator("#tscaleBox").is_hidden()
+    o = p.evaluate("() => buildOptions()")
+    w, h = p.evaluate("() => [PAGE.width_mm, PAGE.height_mm]")
+    assert o["tactile"] and o["mode"] == "rect" and o["crop"][:2] == [0, 0] and o["crop"][2:] == pytest.approx([w, h], abs=0.11)
+    assert "scale" not in o and "width" not in o and not any(o["details"][k] for k in ("title", "north", "scale_bar", "point"))
+    assert p.evaluate("() => problem()") is None
+    # "sarebbe meglio avere non nascosti il tuning su altezze e larghezze linee": in view, under the tick
+    for label, key, setting, start, new, least in (("Altezza del rilievo", "black_height", "height_mm", 0.6, "0,9", "0,12"),
+                                                   ("Linee larghe almeno", "black_width", "min_width_mm", 0.8, "1,2", "0,4")):
+        field = p.get_by_label(label)
+        assert field.is_visible() and field.bounding_box()["width"] < 100 and o[key] == start and setting not in p.evaluate("() => command()")
+        field.fill("0")
+        assert p.evaluate("() => problem()")[1] == f"{label}: scrivi un numero da {least} a 5."
+        field.fill(new)
+        assert p.evaluate("() => problem()") is None and p.evaluate("() => buildOptions()")[key] == float(new.replace(",", "."))
+        assert f"--set class.drawing.{setting}={new.replace(',', '.')}" in p.evaluate("() => command()")
+    p.evaluate("() => restoreState({...pageState(), blackHeight: 1.2})")  # a map remembers them; a number, from page 2
+    assert p.locator("#blackHeight").input_value() == "1,2" and p.locator("#blackWidth").input_value() == "1,2"
+    p.click("#more > summary")
+    p.click("input[name=mode][value=fixed]")  # a plate of a size: as large as on the sheet, no scale asked
+    o = p.evaluate("() => buildOptions()")
+    assert "scale" not in o and o["crop"][2] - o["crop"][0] == pytest.approx(o["plate"][0], abs=0.01)
+    p.uncheck("#tactile")
+    assert p.locator("#blackBox").is_hidden() and p.locator("#presetBox").is_visible()
+    p.wait_for_function("was => JSON.stringify(buildOptions()) === was", arg=before)  # once the program has said the strips again

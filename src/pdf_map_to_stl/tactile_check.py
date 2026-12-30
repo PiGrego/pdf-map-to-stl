@@ -27,6 +27,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from .config import Config
+from .drawing import DRAWING
 from .geometry import areal, polygons
 from .model3d import TactileModel
 
@@ -71,7 +72,8 @@ def check_model(t: TactileModel, cfg: Config) -> CheckResult:
 
     thin, narrow, small, hidden = {}, {}, {}, {}
     # Steps (feel = "steps") are close ridges on purpose, like a pattern: not gaps or passages.
-    steps = {lyr.cls for lyr in layers if lyr.cls in cfg.classes and cfg.classes[lyr.cls].feel == "steps"}
+    # So are the dots and lines of a map already tactile: whoever drew it chose them.
+    steps = {lyr.cls for lyr in layers if lyr.cls == DRAWING or lyr.cls in cfg.classes and cfg.classes[lyr.cls].feel == "steps"}
     for layer in layers:
         g = layer.geom
         if layer.height_mm == 0 or layer.cls in steps:

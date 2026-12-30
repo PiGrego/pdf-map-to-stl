@@ -36,7 +36,7 @@ from .compose import MapModel
 from .config import Config
 from .geometry import polygons
 from .pieces import fits, usable_bed
-from .scene import PT_TO_MM
+from .scene import PT_TO_MM, Scene
 
 ROUND_SCALES = (100, 150, 200, 250, 300, 400, 500, 600, 700, 750, 800, 900, 1000,
                 1250, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000)
@@ -138,10 +138,20 @@ def suggest_size(m: MapModel, cfg: Config) -> SizeSuggestion:
                           bed, share(bed))
 
 
+def sheet_size(scene: Scene, cfg: Config) -> SizeSuggestion:
+    """The size of a map that is already tactile (``recognition.tactile_drawing``): that of the sheet, as it was drawn."""
+    w, h = scene.width_pt * PT_TO_MM, scene.height_pt * PT_TO_MM
+    return SizeSuggestion(w, h, h, 1.0, cfg.map_scale or 0.0, 1.0, 0, 1.0)
+
+
 def describe_size(sg: SizeSuggestion, cfg: Config, used_width_mm: float, source: str) -> list[str]:
     """The size decision in words, for the description and the command line."""
     from .i18n import num, t
 
+    if cfg.recognition.tactile_drawing:
+        w, h = num(sg.width_mm, ".0f"), num(sg.height_mm, ".0f")
+        same = abs(used_width_mm - sg.width_mm) < 0.5
+        return [t("size.drawing", w=w, h=h) if same else t("size.drawing_at", w=w, h=h, used=num(used_width_mm, ".0f"))]
     s, r = cfg.size, cfg.tactile
     scale = t("size.scale", scale=f"{sg.tactile_scale:.0f}") if sg.tactile_scale else ""
     size = t("size.suggested", w=num(sg.width_mm, ".0f"), h=num(sg.height_mm, ".0f"), scale=scale,

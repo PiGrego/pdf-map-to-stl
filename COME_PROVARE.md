@@ -40,6 +40,9 @@ Serve un computer con Windows e la connessione a internet.
    https://oomap.dna-software.co.uk/. Cerca il posto, fai clic dove vuoi il centro del foglio, apri "Rendering options" e
    accendi "Show driveways" (le strade d'accesso alle case, di partenza spente). Poi premi "Save & get PDF map" e aggiungi
    qui il PDF. Sulla tavoletta c'è solo quello che il sito ha disegnato: controlla che ci sia quello che ti serve.
+   **Se la mappa è già tattile**, cioè disegnata per la carta a rilievo, spunta "Mappa già tattile": il nero del
+   foglio va in rilievo com'è, alla stessa grandezza, e non serve scegliere altro. Premi "Costruisci".
+   Sotto la spunta puoi cambiare l'altezza del rilievo (0,6 mm) e la larghezza minima delle linee (0,8 mm).
 3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille e testo in nero" (già scelto), "Braille"
    o "Solo testo in nero". Il testo in nero sono le lettere normali, qui in rilievo.
    **Lingua della tavoletta:** quella del Braille, della legenda e della descrizione.
@@ -70,7 +73,9 @@ Serve un computer con Windows e la connessione a internet.
      colonne 1, 2… da sinistra; sotto ogni pezzo c'è il suo nome). Quanto è grande il piatto si scrive in
      "Altre opzioni", "Piatto di stampa": ci sono già 256 × 256 mm; per la A1 mini scrivi 180 × 180. Il programma se lo ricorda.
      I pezzi si incastrano con linguette a coda di rondine: appoggia il pezzo in basso a destra
-     e cala gli altri dall'alto, andando verso sinistra e verso l'alto;
+     e cala gli altri dall'alto, andando verso sinistra e verso l'alto.
+     Se non entrano, o se ballano, cambia "Tolleranza degli incastri" nella prima pagina: 0,1 mm è stretto,
+     0,15 o 0,2 entra facile. Il programma si ricorda anche questa;
    - `parts`: la stessa tavoletta, un file per strato, per darle più colori;
    - `legend.stl`: la legenda tattile;
    - `description.txt`: il testo per chi legge la tavoletta;

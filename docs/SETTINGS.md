@@ -65,6 +65,7 @@ never silently ignored. `--no-textures` is a shortcut for `--set features.textur
 |---|---|
 | `simple` | the simple plate ("Semplice" in the app): streets, portici, green, woods, obstacles (walls are obstacles too, smooth and full), buildings, water, stairs, fountains and trees; the name without the scale, a small scale bar (`scale_bar.max_length_mm = 20`, a couple of centimetres), a short description |
 | `no_textures` | every area smooth; classes differ only by height (texture them in the slicer) |
+| `tactile_drawing` | for a map that is already tactile (`recognition.tactile_drawing`): only its black, raised; no title, north, scale bar or cone |
 
 Add your own profile by putting a `.toml` file in `config/profiles/` (until 17 December 2026 there were also
 `as_drawn` and `heights_only`, shapes as drawn on the map: `features.standard_symbols = false` and the
@@ -142,7 +143,7 @@ on the map.
 | `joint` | `"dovetail"` | how the pieces hold together (below): `"dovetail"`, tabs like swallows' tails that go into holes of the next piece; `"puzzle"`, the same with round heads; `"none"`, the pieces are only put side by side |
 | `joints_per_cut` | `3` | tabs along each edge two pieces share, each in its own share of the edge, as near its middle as it can be |
 | `joint_mm` | `6` | how far a tab goes into the next piece, at least 3. The rest follows: its head is 1.5 times as wide (9 mm, 7.8 once its corners are rounded), its neck on the cut 2/3 (4, then 5.2), every corner rounded with 1/5 of it (1.2: "falla smussata in modo che non abbia spigoli"), and no tab's middle is nearer than twice as much (12) to the corner of a piece |
-| `joint_gap_mm` | `0.1` | the hole is this much larger than the tab on every side. Tight, as the fit Gregorio tried on 7 December 2026 ("0.1 va bene, la chiavetta forza un pochino"); guides say 0.2 to 0.3. Raise it if the pieces do not go together, lower it if they are loose |
+| `joint_gap_mm` | `0.1` | asked on the first page of the app ("Tolleranza degli incastri"), which remembers it for every map: the hole is this much larger than the tab on every side. Tight, as the fit Gregorio tried on 7 December 2026 ("0.1 va bene, la chiavetta forza un pochino"); guides say 0.2 to 0.3. Raise it if the pieces do not go together, lower it if they are loose |
 
 **Tabs** ("chiavette troppo larghe, troppo sottili, al posto delle chiavette effetto puzzle con code
 di rondine o simile", 14 December 2026). Along each edge two pieces share, `joints_per_cut` tabs of the
@@ -412,6 +413,7 @@ the cone of point 1. Patterns, borders and Braille are whole layers (`[print]`).
 | **cliff tags** | off: only the line of the cliff stays, a wall (the tags would feel like stairs). On: ridges as high as walls, with their own legend entry | 201, 202 cliff: the short tags along its lower side, found by `recognition.cliff_tags_*` | **off** |
 | tree | 2.5 mm rounded bump (`profile = "dome"`), 1.2 mm high, cut flat on top (`print.cut_domes`); none inside a forest | green dots and green rings | on |
 | man-made object | 3.5 mm cross, 1.2 mm high | the black × | on |
+| drawing | 0.6 mm high (swell paper rises by about 0.5), as drawn, lines at least 0.8 mm wide (two nozzles) | the black of a map that is already tactile (`recognition.tactile_drawing`) | only there; height and lines are asked on the first page, under "Mappa già tattile" |
 | boulder | 4 mm pentagon, 1.2 mm high (`shape = "pentagon"`; a 3 mm ring before: "l'anello forse è difficile da distinguere") | (no rule matches it yet) | on |
 | **footpath** | off. On: a raised line 0.6 mm high, its dashes joined | 505 footpath | **off** |
 | **contour** | off. On: low ridges 0.6 mm high | 101 contour | **off** |
@@ -599,6 +601,7 @@ build prints a warning, so check those rows.
 
 | Setting | Default | What it does |
 |---|---|---|
+| `tactile_drawing` | `false` | `true`: the map is already tactile, drawn for swell paper ("Mappa già tattile" in the app). Its black rises as it is drawn, 0.6 mm (`class.drawing`), at the size of the sheet; the colours stay flat. No symbol is recognised, nothing is simplified and there is no legend plate. The build compares what rises with the black of the PDF and warns where some is missing (text written with a font, an image). None of the settings below counts then |
 | `size_scale` | `"auto"` | sizes in the rules (line widths, extents, dot screens) are multiplied by this: `"auto"`, or a number above 0 (1 = as in the rules, 1.2 = a fifth larger). `"auto"` measures it on the dot screens of the map (402...): their dots and spacing must both differ by the same factor; within 10 % of 1 it stays 1 |
 | `colour_match_de` | `10.0` | a colour that no rule matches takes the nearest rule colour, if within this perceptual distance (CIE delta E; 2 is just visible). `0` = off |
 | `colour_margin_de` | `3.0` | ...but only if every other rule colour that means something else is at least this much farther; otherwise the symbol stays unrecognised (two rule greys can be close). Close colours of the same class (two shades of paved) do not block the guess |

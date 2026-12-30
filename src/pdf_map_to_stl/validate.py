@@ -13,12 +13,15 @@ from dataclasses import dataclass
 import numpy as np
 import pymupdf
 from PIL import Image, ImageDraw
+from scipy import ndimage
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .compose import MapModel
+from .compose import DARK, MapModel
 from .config import Config
+from .drawing import DRAWING, raised_black
 from .geometry import polygons
+from .scene import PT_TO_MM
 
 COLOUR_TOL = 6
 WHITE = (255, 255, 255)
@@ -65,14 +68,41 @@ class Validation:
     error_image: Image.Image
 
 
-def validate(m: MapModel, cfg: Config, px_per_pt: float = 10.0) -> Validation:
-    x0, y0, _, _ = m.scene.page_rect
+def _page_picture(m: MapModel, px_per_pt: float) -> np.ndarray:
+    """The window of the page as the PDF itself is drawn (rows, columns, RGB)."""
     with pymupdf.open(m.scene.path) as doc:
         pix = doc[m.scene.page_number].get_pixmap(
             matrix=pymupdf.Matrix(px_per_pt, px_per_pt), clip=pymupdf.Rect(m.scene.page_rect), alpha=False
         )
-    size = (pix.width, pix.height)
-    pdf = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3).astype(np.int16)
+    return np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
+
+
+def validate_drawing(m: MapModel, cfg: Config, px_per_pt: float = 5.0) -> Validation:
+    """A map already tactile (drawing.py): is what is black on the sheet raised, and nothing else? What is black there and
+    flat on the plate, whoever reads it cannot know. ``missing_mm2``: the largest piece of it (on the sheet)."""
+    page = _page_picture(m, px_per_pt)
+    size, origin = (page.shape[1], page.shape[0]), m.scene.page_rect[:2]
+    window = rasterize(m.scene.area, size, px_per_pt, origin)
+    black, ours = (page.max(axis=2) <= DARK) & window, rasterize(raised_black(m), size, px_per_pt, origin) & window
+    near = np.ones((5, 5), bool)  # two pixels, 0.14 mm: an edge falls between two, and tiles are drawn moved to whole ones
+    missing, extra = black & ~ndimage.binary_dilation(ours, near), ours & ~ndimage.binary_dilation(black, near)
+    pieces, n = ndimage.label(missing)
+    largest = np.bincount(pieces.ravel())[1:].max() if n else 0
+    accuracy = 1 - float(missing.sum() + extra.sum()) / max(1, int((black | ours).sum()))
+    metrics = {"px_per_pt": px_per_pt, "image_px": list(size), "checked_share_of_window": 1.0, "accuracy": round(accuracy, 5),
+               "missing_mm2": round(float(largest) * (PT_TO_MM / px_per_pt) ** 2, 3)}
+    picture = np.full((*black.shape, 3), 255, np.uint8)
+    picture[ours] = (120, 120, 120)
+    errors = picture.copy()
+    errors[missing | extra] = (230, 0, 0)
+    return Validation(metrics, [{"class": DRAWING, "evaluated_px": int(black.sum()), "agreement": round(accuracy, 5)}],
+                      Image.fromarray(picture), Image.fromarray(errors))
+
+
+def validate(m: MapModel, cfg: Config, px_per_pt: float = 10.0) -> Validation:
+    x0, y0, _, _ = m.scene.page_rect
+    pdf = _page_picture(m, px_per_pt).astype(np.int16)
+    size = (pdf.shape[1], pdf.shape[0])
 
     colours = class_colours(cfg, m.background_class)
     names = sorted(m.terrain)

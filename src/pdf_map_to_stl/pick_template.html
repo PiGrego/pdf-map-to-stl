@@ -39,7 +39,7 @@
   .hint { color: var(--muted); font-size: 12px; }
   label { display: block; margin: 6px 0; }
   fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0; padding: 6px 10px; }
-  input[type=number], .app main #slopeStep { width: 90px; font: inherit; padding: 2px 4px; }
+  input[type=number], .app main .pair .decimal { width: 90px; font: inherit; padding: 2px 4px; }
   textarea { width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace; padding: 4px; }
   @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } }
   .crop { display: grid; grid-template-columns: repeat(2, auto 90px); gap: 6px 8px; align-items: center; justify-content: start; }
@@ -72,7 +72,7 @@
   .app .side > :first-child { flex: none; margin: 0; min-width: 9.6em; } .app .side > .short { min-width: 0; }
   .app main .side > input[type=text], .app main .side > select { flex: 1 1 10em; width: auto; min-width: 0; }
   .app #geoStatus { margin: 6px 0 0; } .app #geoStatus:empty { margin: 0; }
-  .pair { white-space: nowrap; } .pair input[type=number], .app main #slopeStep { width: 64px; } main #width { width: 108px; }
+  .pair { white-space: nowrap; } .pair input[type=number], .app main .pair .decimal { width: 64px; } main #width { width: 108px; }
   /* In the app "Build" is last and always in view: at the bottom of the panel, whatever is open above it. What it answers is over
      the buttons, so a line that comes or goes never moves the button under the pointer. --bar: its height, kept free of the focus.
      The room at the top is for the name of a field, over it: "Build" goes to what is wrong. The scroll bar has its place even
@@ -119,6 +119,13 @@
     </div>
     <p id="imageOnly" class="alert" role="alert" hidden></p>
     <h1 data-t="heading"></h1>
+    <label id="tactileBox" data-tip="tip_tactile"><input type="checkbox" id="tactile"> <span data-t="tactile"></span></label>
+    <div id="blackBox" hidden>
+      <label data-tip="tip_black_height"><span data-t="black_height"></span> <span class="pair"><input id="blackHeight" class="decimal" type="text"
+        inputmode="decimal" size="5"> mm</span></label>
+      <label data-tip="tip_black_width"><span data-t="black_width"></span> <span class="pair"><input id="blackWidth" class="decimal" type="text"
+        inputmode="decimal" size="5"> mm</span></label>
+    </div>
     <fieldset id="presetBox" hidden>
       <legend data-t="preset"></legend>
       <div class="row">
@@ -154,7 +161,7 @@
           step="1" value="170" data-t-aria="plate_width"> × <input id="plateH" type="number" min="50" max="1000" step="1" value="170"
           data-t-aria="plate_height"> mm</span></label>
       </div>
-      <div class="row">
+      <div class="row" id="tscaleBox">
         <label data-tip="tip_tscale"><span data-t="tactile_scale"></span><input id="tscale" type="number" min="100" max="100000" step="50"
           value="1000" data-t-aria="tactile_scale_aria"></label>
       </div>
@@ -232,9 +239,13 @@
     <div id="slopesBox">
     <label data-tip="tip_slopes"><input type="checkbox" id="slopes"> <span data-t="slopes"></span></label>
     <div id="slopeStepBox" hidden>
-      <label data-tip="tip_step"><span data-t="slope_step"></span> <span class="pair"><input id="slopeStep" type="text" inputmode="decimal"
+      <label data-tip="tip_step"><span data-t="slope_step"></span> <span class="pair"><input id="slopeStep" class="decimal" type="text" inputmode="decimal"
         size="5"> mm</span></label>
     </div>
+    </div>
+    <div id="gapBox">
+      <label data-tip="tip_joint_gap"><span data-t="joint_gap"></span> <span class="pair"><input id="jointGap" class="decimal" type="text"
+        inputmode="decimal" size="5"> mm</span></label>
     </div>
     <div class="row" id="allBox" hidden><button id="allSettings" data-t="all_settings" data-tip="tip_all"></button></div>
 
@@ -367,21 +378,32 @@ tip.addEventListener("mouseleave", e => { if (!still(e)) hush(100); });  // not 
 document.addEventListener("keydown", e => { if (e.key === "Escape") hush(0); });
 if (PAGE.map_scale) more($("mscaleBox"), T("tip_mscale_read"));
 // Slopes: how much higher the ground is at each contour line (relief.step_mm), asked only when they are ticked.
-// Typed with a comma or a dot ("2,4" is 2.4, not 24); null: not a number between the two limits.
-const SLOPE_STEP = [0.1, 20];
+// How much the black of a map already tactile rises, and how wide its thin lines become (class.drawing): under its tick.
+// How much larger than its tab a hole is, where the plate is in pieces (pieces.joint_gap_mm): the printer's, for every map.
+// Typed with a comma or a dot ("2,4" is 2.4, not 24); null: not a number between the two limits. Each: least, most, at the start.
+const DECIMALS = { slopeStep: [0.1, 20, PAGE.relief_step_mm], blackHeight: [PAGE.layer_mm, 5, PAGE.black_height_mm],
+                   blackWidth: [PAGE.nozzle_mm, 5, PAGE.black_width_mm],
+                   jointGap: [0, PAGE.joint_gap_max_mm, PAGE.joint_gap_mm] };
 const decimal = v => PAGE.lang === "it" ? String(v).replace(".", ",") : String(v);
-$("slopeStep").value = decimal(PAGE.relief_step_mm);
-function typedStep() {
-  const t = $("slopeStep").value.trim().replace(",", ".");
+for (const id in DECIMALS) $(id).value = decimal(DECIMALS[id][2]);
+function typedDecimal(id) {
+  const t = $(id).value.trim().replace(",", ".");
   const v = /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? Number(t) : NaN;
-  return v >= SLOPE_STEP[0] && v <= SLOPE_STEP[1] ? v : null;
+  return v >= DECIMALS[id][0] && v <= DECIMALS[id][1] ? v : null;
 }
-function slopeStep() { return typedStep() ?? PAGE.relief_step_mm; }
+function slopes() { return $("slopes").checked && !tactile(); }
+$("gapBox").hidden = !PAGE.pieces_tab_mm;  // pieces only put side by side, or none
+const decimalOf = id => typedDecimal(id) ?? DECIMALS[id][2];
 function showSlopeStep() { $("slopeStepBox").hidden = !$("slopes").checked; }
 // A picture of a map cannot be converted: said at once, before anything is asked.
 if (PAGE.image_only) { $("imageOnly").textContent = T("image_only"); $("imageOnly").hidden = false; }
 // A scale the page does not state must be typed: then it is not hidden among the options.
-if (!PAGE.map_scale && !PAGE.image_only) $("more").before($("scaleBox"));
+function showScale() { if (!PAGE.map_scale && !PAGE.image_only && !tactile()) $("more").before($("scaleBox")); else $("moreBox").prepend($("scaleBox")); }
+// A map that is already tactile (recognition.tactile_drawing): its black rises as large as it is on the sheet, so there is no kind
+// of plate, no scale and no slopes to choose, and the plate starts as the whole sheet with nothing added.
+function tactile() { return $("tactile").checked; }
+let plain = null;  // what the page held before it was ticked, to go back to
+showScale();
 
 // Beside the fields, or under them in a narrow window (as the style sheet puts it).
 const baseWidth = () => Math.max(200, Math.min(window.innerWidth - (window.innerWidth > 760 ? 440 : 48), 1400));
@@ -475,7 +497,7 @@ function middle() {  // of the part of the map chosen, or of the page; of a poly
 // The strips of the plate above and below its map: in the app the program works them out at every change, as the build will
 // (/api/plate: its name, its writing, the settings saved with this map, all counts), and says what would stop the build.
 let ahead = {}, asked = "", askTimer = null;  // ahead: its last answer, {strips, problem, field, key: what the page said then}
-const plateKey = () => JSON.stringify([mode, preset(), writing(), pointWhere(), geo && [geo.x, geo.y], ...["plateName", "plateW", "plateH", "tscale",
+const plateKey = () => JSON.stringify([mode, tactile(), preset(), writing(), pointWhere(), geo && [geo.x, geo.y], ...["plateName", "plateW", "plateH", "tscale",
   "mscale", "width", "lang", "mapCentre", "geoText"].map(id => $(id).value), ...DETAILS.map(id => $(id).checked),
   mode !== "fixed" || chosen() ? window_() : ""]);  // where a fixed size is counts only for a cone chosen: on the plate, or off it
 function askPlate() {
@@ -514,7 +536,8 @@ function typed(id) {  // the number typed in a field; half typed, or wrong (prob
   return last[id] || 0;
 }
 function fixedSize() {  // the part of the page that fills a plate of the typed size at the typed scale, less its strips
-  const [W, H, N, M] = ["plateW", "plateH", "tscale", "mscale"].map(typed);
+  const [W, H, n, m] = ["plateW", "plateH", "tscale", "mscale"].map(typed);
+  const [N, M] = tactile() ? [1, 1] : [n, m];  // already tactile: as large as on the sheet
   if (!(W && H && N && M)) return null;
   const mg = margins(W, H), k = M / N, mapH = H - mg[0] - mg[1];  // k: plate mm per page mm
   return { W, H, N, M, mapH, w: W / k, h: Math.max(mapH, 0) / k };
@@ -538,9 +561,9 @@ function plateSize() {  // the whole plate (mm), its map's part of it and where 
     const s = fixedSize();
     return s && { W: s.W, H: s.H, k: s.M / s.N, win: w, top: margins(s.W, s.H)[0] };
   }
-  const width = typed("width");
-  if (!width) return null;
   const xs = w.filter((_, i) => i % 2 === 0), ys = w.filter((_, i) => i % 2 === 1);
+  const width = typed("width") || (tactile() ? Math.max(...xs) - Math.min(...xs) : 0);
+  if (!width) return null;
   const win = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], k = width / (win[2] - win[0]);
   const mg = margins(width);
   return { W: width, H: (win[3] - win[1]) * k + mg[0] + mg[1], k, win, top: mg[0] };
@@ -666,7 +689,10 @@ function command() {
   const M = typed("mscale");
   if (M && M !== PAGE.map_scale) c += ` --map-scale ${M}`;
   const s = mode === "fixed" && w ? fixedSize() : null;
-  if (s) c += ` --plate ${s.W},${s.H} --scale ${s.N}`;
+  if (tactile()) c += " --set recognition.tactile_drawing=true";
+  for (const [id, key] of [["blackHeight", "height_mm"], ["blackWidth", "min_width_mm"]])
+    if (tactile() && decimalOf(id) !== DECIMALS[id][2]) c += ` --set class.drawing.${key}=${decimalOf(id)}`;
+  if (s) c += ` --plate ${s.W},${s.H}` + (tactile() ? "" : ` --scale ${s.N}`);
   else if (mode !== "fixed" && typed("width")) c += ` --width ${typed("width")}`;
   c += ` --lang ${$("lang").value}`;
   if (!$("dTitle").checked) c += ' --title ""';
@@ -676,8 +702,9 @@ function command() {
   if (pointWhere() === "none" && PAGE.auto_point) c += " --set position.auto=none";
   if (pointWhere() === "middle" && !PAGE.auto_point) c += " --set position.auto=middle";
   if (!$("dEdge").checked && mode === "poly") c += " --set features.window_edge=false";
-  if ($("slopes").checked) c += " --set relief.enabled=true";
-  if ($("slopes").checked && slopeStep() !== PAGE.relief_step_mm) c += ` --set relief.step_mm=${slopeStep()}`;
+  if (slopes()) c += " --set relief.enabled=true";
+  if (slopes() && decimalOf("slopeStep") !== PAGE.relief_step_mm) c += ` --set relief.step_mm=${decimalOf("slopeStep")}`;
+  if (PAGE.pieces_tab_mm && decimalOf("jointGap") !== PAGE.joint_gap_mm) c += ` --set pieces.joint_gap_mm=${decimalOf("jointGap")}`;
   const b = bed();
   if (b[0] !== PAGE.bed_mm[0] || b[1] !== PAGE.bed_mm[1]) c += ` --set size.bed_mm=[${b[0]},${b[1]}]`;
   if (chosen() && geo) c += ` --geo ${f(geo.x)},${f(geo.y)}${(typedPlace() || []).map(v => `,${v.toFixed(7)}`).join("")}`;
@@ -850,10 +877,11 @@ function problems() {
     ...(APP ? [place("mapCentre"), place("mePlace"), me && !$("mapCentre").value.trim() && ["mapCentre", T("centre_needed")]] : []),
     offMap && ["mePlace", T("off_map")],
     ...(chosen() ? [number("geoX"), number("geoY"), place("geoText")] : []),
-    $("slopes").checked && typedStep() === null
-      && ["slopeStep", T("wrong_number", { field: name("slopeStep"), min: decimal(SLOPE_STEP[0]), max: SLOPE_STEP[1] })],
-    (fixed || me) && $("mscale").value === "" && !$("mscale").validity.badInput && ["mscale", T("scale_needed"), !me],
-    ...(fixed ? ["plateW", "plateH", "tscale"].map(id => number(id)) : [number("width", true)]),
+    ...[...(tactile() ? ["blackHeight", "blackWidth"] : []), ...(slopes() ? ["slopeStep"] : []),
+      ...(PAGE.pieces_tab_mm ? ["jointGap"] : [])].map(id => typedDecimal(id) === null
+      && [id, T("wrong_number", { field: name(id), min: decimal(DECIMALS[id][0]), max: DECIMALS[id][1] })]),
+    (fixed && !tactile() || me) && $("mscale").value === "" && !$("mscale").validity.badInput && ["mscale", T("scale_needed"), !me],
+    ...(fixed ? ["plateW", "plateH", ...(tactile() ? [] : ["tscale"])].map(id => number(id)) : [number("width", true)]),
     ...(mode === "poly" ? [] : rectFields.slice(0, fixed ? 2 : 4).map(el => number(el.id, true))),
     ...(mode === "rect" ? [flat("cx1", "cx0"), flat("cy1", "cy0")] : []),
     mode === "poly" && (unread || pts.length < 3) && ["points", T("points_few")],
@@ -883,15 +911,41 @@ document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("c
 setBed(PAGE.bed_mm);
 $("mscale").addEventListener("change", e => { if (!e.target.value && PAGE.map_scale) { e.target.value = PAGE.map_scale; update(); } });  // the sheet's own
 $("slopes").addEventListener("change", () => { showSlopeStep(); update(false); });
-$("slopeStep").addEventListener("input", () => update(false));
+for (const id in DECIMALS) $(id).addEventListener("input", () => update(false));
 $("lang").addEventListener("change", () => update(false));
 // What the plate holds besides the map: the title and north symbols change the margins,
 // so the window of a fixed-size plate too.
 const DETAILS = ["dTitle", "dNorth", "scalebar", "dQr", "dEdge"];
 DETAILS.forEach(id => $(id).addEventListener("change", () => update()));
-$("onlyMap").addEventListener("click", () => {
+function onlyMap() {
   DETAILS.forEach(id => { $(id).checked = id === "dQr"; });  // with no cone there is no code either
   setPoint("none");
+}
+function showTactile() {
+  $("presetBox").hidden = !APP || tactile();
+  $("tscaleBox").hidden = $("slopesBox").hidden = tactile();
+  $("blackBox").hidden = !tactile();
+  showScale();
+}
+$("tactile").addEventListener("change", () => {
+  showTactile();
+  if (tactile()) {
+    plain = { details: DETAILS.map(id => $(id).checked), point: pointWhere(), mode, rect, width: $("width").value };
+    onlyMap();
+    rect = [0, 0, PAGE.width_mm, PAGE.height_mm].map(v => Math.floor(v * 10) / 10);
+    $("width").value = "";
+  } else {
+    DETAILS.forEach((id, i) => { $(id).checked = plain ? plain.details[i] : true; });
+    setPoint(plain ? plain.point : PAGE.auto_point ? "middle" : "none");
+    if (plain) { rect = plain.rect; $("width").value = plain.width; }
+  }
+  mode = tactile() ? "rect" : plain ? plain.mode : mode;
+  document.querySelector(`input[name=mode][value=${mode}]`).checked = true;
+  showForMode();
+  update();
+});
+$("onlyMap").addEventListener("click", () => {
+  onlyMap();
   update();
   if (!problem()) say(T("only_map_done"));
 });
@@ -960,7 +1014,7 @@ function setPreset(v) {
   update();
 }
 function pageState() {
-  return { mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), writing: writing(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
+  return { tactile: tactile(), blackHeight: $("blackHeight").value, blackWidth: $("blackWidth").value, mapCentre: $("mapCentre").value, plateName: $("plateName").value, mode, preset: preset(), writing: writing(), rect, pts, closed, centre, plateW: $("plateW").value, plateH: $("plateH").value,
     tscale: $("tscale").value, mscale: $("mscale").value, width: $("width").value, lang: $("lang").value,
     slopes: $("slopes").checked, slopeStep: $("slopeStep").value, details: Object.fromEntries(DETAILS.map(id => [id, $(id).checked])),
     point: pointWhere(), geo: geo ? [{ ...geo, me: !!geo.me, auto: !!geo.auto }] : [], simpleBar: true };
@@ -968,8 +1022,10 @@ function pageState() {
 function restoreState(st) {
   for (const id of ["mapCentre", "plateName", "plateW", "plateH", "tscale", "mscale", "width"]) if (st[id] != null && st[id] !== "") $(id).value = st[id];
   if (st.lang && PAGE.languages[st.lang]) $("lang").value = st.lang;
+  $("tactile").checked = !!st.tactile;
+  showTactile();
   $("slopes").checked = !!st.slopes;
-  if (st.slopeStep) $("slopeStep").value = st.slopeStep;
+  for (const id in DECIMALS) if (st[id]) $(id).value = decimal(st[id]);  // page 2 changes blackHeight too
   showSlopeStep();
   for (const [id, on] of Object.entries(st.details || {})) if ($(id)) $(id).checked = on;
   if (st.preset === "simple" && !st.simpleBar) $("scalebar").checked = true;  // saved before 5 December 2026, when the page took it off
@@ -982,13 +1038,15 @@ function restoreState(st) {
   setWriting(st.writing || APP.start_writing);
 }
 function buildOptions() {
-  const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: typed("mscale") || null, lang: $("lang").value, slopes: $("slopes").checked,
+  const o = { mode, preset: preset(), writing: writing(), name: $("plateName").value.trim(), crop: window_(), map_scale: typed("mscale") || null, lang: $("lang").value, tactile: tactile(), slopes: slopes(),
     bed: bed(),
-    slope_step: $("slopes").checked ? slopeStep() : null,
+    ...(PAGE.pieces_tab_mm && { joint_gap: decimalOf("jointGap") }),
+    slope_step: slopes() ? decimalOf("slopeStep") : null,
+    ...(tactile() && { black_height: decimalOf("blackHeight"), black_width: decimalOf("blackWidth") }),
     details: { title: $("dTitle").checked, north: $("dNorth").checked, scale_bar: $("scalebar").checked,
                point: pointWhere() !== "none", point_middle: pointWhere() === "middle" && !PAGE.auto_point, qr: $("dQr").checked,
                edge: $("dEdge").checked }, geo: [], map_centre: mapCentre() };
-  if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; o.scale = s.N; } }
+  if (mode === "fixed") { const s = fixedSize(); if (s) { o.plate = [s.W, s.H]; if (!tactile()) o.scale = s.N; } }
   else if (typed("width")) o.width = typed("width");
   if (chosen() && geo) {  // no coordinates typed: the build works them out
     const ll = typedPlace();
@@ -1105,9 +1163,9 @@ function onePage() {  // the things that matter first; all the others in "More o
   document.querySelector("main > h1").textContent = document.title = T("app_heading");
   main.prepend(document.querySelector("main > h1"), $("uiLang"), $("helpBtn"));
   // In view, what changes from one plate to the next: "non sono cose rare", the name, another map, the language and the slopes
-  // (7 December 2026); and the cone, which one looks for before building (26 December 2026).
+  // (7 December 2026); the cone, which one looks for before building (26 December 2026); and the play of the joints (30 December 2026).
   $("writingBox").after($("langBox"));
-  $("coordBox").after($("pointBox"), $("slopesBox"));
+  $("coordBox").after($("pointBox"), $("slopesBox"), $("gapBox"));
   $("optionsTitle").hidden = true;
   // The part of the map in one place: its shape, its size (and the print bed, for the pieces it comes in), and typing where it is.
   $("moreBox").prepend($("shapeBox"), $("fixedBox"), $("widthBox"), $("bedBox"), $("drawRow"), $("windowBox"),
@@ -1206,6 +1264,7 @@ if (APP) {
   $("plateName").placeholder = PAGE.name;
   $("plateName").addEventListener("input", () => update(false));  // a long name takes room from the map
   if (APP.bed) setBed(APP.bed);  // the printer's, the same for every map: the last one used
+  if (APP.joint_gap != null) $("jointGap").value = decimal(APP.joint_gap);  // this too
   // What the page held before the interface's language changed: as it was, built or not (languageSwitch).
   let kept = null;
   try { kept = JSON.parse(sessionStorage.getItem(KEPT)); sessionStorage.removeItem(KEPT); } catch (e) { /* not kept */ }

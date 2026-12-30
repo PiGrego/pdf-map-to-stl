@@ -46,6 +46,7 @@ import pymupdf
 
 from . import allsettings, i18n
 from .config import SETTINGS_LEVELS, AppRules, SettingError, load_config, parse_override
+from .drawing import DRAWING
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
@@ -57,9 +58,12 @@ SPAWN = multiprocessing.get_context("spawn")
 NO_MEMORY = (8, 14, 1455)  # how Windows says that there is none left
 # Where to correct what would stop a build: the field of page 1 (its id in pick_template.html).
 FIELDS = {"pipeline.plate_long_name": "plateName", "pipeline.plate_no_room": "plateH", "pipeline.plate_past_page": "tscale",
+          "pipeline.plate_past_sheet": "plateW",
           "pipeline.window_flat": "points", "pipeline.window_outside": "points", "pipeline.point_outside": "geoX",
           "app.bad_setting": "allSettings"}
 WINDOWS_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+# Page 1's fields under "Map already tactile" (class.drawing), which page 2 can change too (black_from).
+BLACK = {"black_height": "height_mm", "black_width": "min_width_mm"}
 # What Export puts at the top of the chosen folder; everything else goes in "details".
 EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt", *CROP_FILES)
 
@@ -359,6 +363,13 @@ class AppState:
         self.remember(map_id, settings_of={**mem.get("settings_of", {}), preset: text},
                       design_of={**mem.get("design_of", {}), preset: self.design(preset)})
 
+    def joint_gap(self, map_id: str) -> float | None:
+        """The play of the joints page 1 starts from: the last one used, for any map, as the printer's bed. Before the first,
+        the one saved with this map: until 30 December 2026 it was changed in "All settings"."""
+        used = self.memory("__app__").get("joint_gap")
+        saved = (tomllib.loads(self.saved_settings(map_id, preset)).get("pieces", {}).get("joint_gap_mm") for preset in ("detailed", "simple"))
+        return used if used is not None else next((v for v in saved if v is not None), None)
+
     def page_one(self, job: Job) -> dict:
         """What page 1 chose for this build, as settings (key -> value): "All settings" shows them."""
         o = build_options(self.map_path(job.map), job.options, job.out)
@@ -459,6 +470,11 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
         overrides.append("position.auto=none")
     elif details.get("point_middle"):  # asked on the page where the settings say none
         overrides.append("position.auto=middle")
+    if o.get("tactile"):  # the map is already tactile: its black rises as drawn (drawing.py)
+        overrides.append("recognition.tactile_drawing=true")
+        for key, setting in BLACK.items():  # how high, and how wide its thin lines: typed under the tick
+            if o.get(key):
+                overrides.append(f"class.{DRAWING}.{setting}={float(o[key]):g}")
     if o.get("slopes"):
         overrides.append("relief.enabled=true")
         if o.get("slope_step"):  # the height between one contour line and the next, typed on the page
@@ -468,6 +484,8 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
     if o.get("bed"):  # the printer's bed: a larger plate comes out in pieces that fit it
         w, d = (float(v) for v in o["bed"])
         overrides.append(f"size.bed_mm=[{w:g}, {d:g}]")
+    if o.get("joint_gap") is not None:  # how much larger than their tabs the holes are
+        overrides.append(f"pieces.joint_gap_mm={float(o['joint_gap']):g}")
     plate = tuple(float(v) for v in o["plate"]) if o.get("mode") == "fixed" and o.get("plate") else None
     crop = tuple(float(v) for v in o["crop"]) if o.get("crop") else None
     return BuildOptions(
@@ -485,6 +503,15 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
         plate_mm=plate,
         map_centre=tuple(float(v) for v in o["map_centre"]) if o.get("map_centre") else None,
     )
+
+
+def black_from(options: dict, toml: str) -> dict:
+    """Page 1's choices with the height page 2 (``toml``) gives the black of a map already tactile: the same number is asked
+    on both pages, and the last one changed is the one built."""
+    if not options.get("tactile"):
+        return options
+    said = tomllib.loads(toml).get("class", {}).get(DRAWING, {})
+    return {**options, **{key: said[setting] for key, setting in BLACK.items() if said.get(setting)}}
 
 
 def point_of(asked: list | None) -> tuple[GeoPoint, ...]:
@@ -612,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
                        "blank_share": st.blank_share, "start_shape": st.rules.start_shape,
                        "start_preset": st.rules.start_preset, "start_writing": st.start_writing,
                        "running": now.id if now and (now.kind, now.map) == ("build", map_id) else None,
-                       "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"),
+                       "version": i18n.version_text(ui), "bed": st.memory("__app__").get("bed"), "joint_gap": st.joint_gap(map_id),
                        "map_centre": name_parts(pdf.stem)[2] if st.rules.centre_from_name else None}
                 self._html(picker_html(page, app))
             elif url.path == "/regolazioni":  # "All settings": from page 2 (job=) or page 1 (map=, preset=)
@@ -670,6 +697,8 @@ class Handler(BaseHTTPRequestHandler):
                 st.remember(map_id, state=data.get("state"), options=data["options"])
                 if data["options"].get("bed"):  # the printer's bed is the same for every map: the last one used
                     st.remember("__app__", bed=data["options"]["bed"])
+                if data["options"].get("joint_gap") is not None:  # and so is the play of the joints
+                    st.remember("__app__", joint_gap=data["options"]["joint_gap"])
             elif url.path == "/api/stop":  # "Stop"
                 job = st.job(data["job"])
                 st.stop(job)
@@ -683,12 +712,15 @@ class Handler(BaseHTTPRequestHandler):
                 which = preset_of(base.options)
                 text = allsettings.merge_settings(st.saved_settings(base.map, which), data.get("toml", ""), st.settings_header())
                 st.save_settings(base.map, which, text)
-                job = st.start("build", base.map, base.options, text)
+                options = black_from(base.options, data.get("toml", ""))
+                if options != base.options:  # page 1 shows it too
+                    st.remember(base.map, options=options, state={**(st.memory(base.map).get("state") or {}), "blackHeight": options["black_height"]})
+                job = st.start("build", base.map, options, text)
             elif url.path == "/api/tile":
                 base = st.job(data["job"])
                 text = allsettings.merge_settings(st.saved_settings(base.map, preset_of(base.options)), data.get("toml", ""),
                                                   st.settings_header())
-                job = st.start("tile", base.map, base.options, text, tuple(data["region"]))
+                job = st.start("tile", base.map, black_from(base.options, data.get("toml", "")), text, tuple(data["region"]))
             elif url.path == "/api/settings":  # "All settings": save the changes (and build again), or only the file
                 base = st.job(data["job"]) if data.get("job") else None
                 map_id = base.map if base else data["map"]

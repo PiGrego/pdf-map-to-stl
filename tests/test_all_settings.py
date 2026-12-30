@@ -74,7 +74,7 @@ def test_each_setting_has_its_field():
     assert by_key["letters.show"]["fixed"] == "Si sceglie nella pagina della mappa: «Scritte»."  # page 1 sets it at each build
     assert by_key["app.keep_builds"]["fixed"] and by_key["position.north_deg"]["fixed"]  # read when the app starts
     assert by_key["pieces.joint_gap_mm"]["unit"] == "mm" and by_key["print.edge_layers"]["unit"] == "strati" and not by_key["position.decimals"]["unit"]
-    assert not by_key["pieces.joint_gap_mm"]["fixed"]
+    assert not by_key["pieces.joint_mm"]["fixed"] and "«Tolleranza degli incastri»" in by_key["pieces.joint_gap_mm"]["fixed"]
     assert [g["id"] for g in allsettings.page_data("it", "detailed", "")["groups"]][:3] == ["output", "size", "pieces"]
     classes = next(g for g in allsettings.page_data("en", "detailed", "")["groups"] if g["id"] == "class")
     assert classes["title"] == "Layers: streets, buildings, trees…" and classes["groups"][0]["title"] == "street (paved)"
@@ -103,16 +103,16 @@ def test_the_basic_settings_are_the_ones_that_change_the_plate_most():
 
 
 def test_settings_saved_by_an_earlier_version_do_not_show_what_is_gone():
-    saved = "[pieces]\nkey_gap_mm = 0.15\njoint_gap_mm = 0.2\n"
+    saved = "[pieces]\nkey_gap_mm = 0.15\njoint_mm = 5\n"
     by_key = {e["key"]: e for e in _every(allsettings.page_data("it", "detailed", saved))}
-    assert "pieces.key_gap_mm" not in by_key and by_key["pieces.joint_gap_mm"]["value"] == 0.2
+    assert "pieces.key_gap_mm" not in by_key and by_key["pieces.joint_mm"]["value"] == 5
     assert "key_gap_mm" not in allsettings.apply_changes(saved, {"output.base_mm": 2.4}, [], "detailed", "it")
 
 
 def test_the_window_shows_what_is_saved_and_what_page_1_chose():
-    saved = "[pieces]\njoint_gap_mm = 0.15\n\n[class.open_land]\ntexture = { kind = \"dots\", pitch_mm = 3.0, size_mm = 1.0 }\n"
+    saved = "[pieces]\njoint_mm = 6.5\n\n[class.open_land]\ntexture = { kind = \"dots\", pitch_mm = 3.0, size_mm = 1.0 }\n"
     by_key = {e["key"]: e for e in _every(allsettings.page_data("it", "detailed", saved, {"letters.show": "both"}))}
-    assert by_key["pieces.joint_gap_mm"]["value"] == 0.15 and by_key["pieces.joint_gap_mm"]["start"] == 0.1
+    assert by_key["pieces.joint_mm"]["value"] == 6.5 and by_key["pieces.joint_mm"]["start"] == 6
     assert by_key["letters.show"]["value"] == "both"
     own = by_key["class.open_land.texture"]  # a pattern made in "Adjust" is one of the choices
     assert own["value"]["pitch_mm"] == 3.0 and own["value"] in own["choices"]
@@ -120,24 +120,24 @@ def test_the_window_shows_what_is_saved_and_what_page_1_chose():
 
 def test_changes_are_saved_key_by_key(tmp_path):
     page2 = "[output]\nbase_mm = 1.8\n\n[class.building]\nenabled = true\nheight_mm = 1.2\n"
-    text = allsettings.apply_changes(page2, {"pieces.joint_gap_mm": 0.15, "class.building.height_mm": 1.8,
+    text = allsettings.apply_changes(page2, {"pieces.joint_mm": 6.5, "class.building.height_mm": 1.8,
                                              "class.paved.label.it": "via", "generalize.blend_classes": ["open_land"],
                                              "scale_bar.max_length_mm": 30}, [], "detailed", "it")
     data = tomllib.loads(text)
-    assert data["pieces"]["joint_gap_mm"] == 0.15 and data["class"]["building"] == {"enabled": True, "height_mm": 1.8}
+    assert data["pieces"]["joint_mm"] == 6.5 and data["class"]["building"] == {"enabled": True, "height_mm": 1.8}
     assert data["output"]["base_mm"] == 1.8  # what page 2 saved stays
     assert isinstance(data["scale_bar"]["max_length_mm"], int)  # as the file writes it
     used = settings_dict(_load(tmp_path, text))  # the build uses them: they are in its settings_used.toml
-    assert used["pieces"]["joint_gap_mm"] == 0.15 and used["class"]["paved"]["label"]["it"] == "via"
+    assert used["pieces"]["joint_mm"] == 6.5 and used["class"]["paved"]["label"]["it"] == "via"
     assert used["generalize"]["blend_classes"] == ["open_land"]
 
     # Back to the starting value: out of the settings.
-    back = tomllib.loads(allsettings.apply_changes(text, {}, ["pieces.joint_gap_mm", "class.building.height_mm"], "detailed", "it"))
+    back = tomllib.loads(allsettings.apply_changes(text, {}, ["pieces.joint_mm", "class.building.height_mm"], "detailed", "it"))
     assert "pieces" not in back and back["class"]["building"] == {"enabled": True}
 
     # "Update" in page 2 writes all of its fields: they win, the others stay.
     merged = tomllib.loads(allsettings.merge_settings(text, page2))
-    assert merged["class"]["building"]["height_mm"] == 1.2 and merged["pieces"]["joint_gap_mm"] == 0.15
+    assert merged["class"]["building"]["height_mm"] == 1.2 and merged["pieces"]["joint_mm"] == 6.5
     assert allsettings.merge_settings("", page2) == page2  # nothing saved before: as page 2 wrote it
 
 
@@ -151,11 +151,12 @@ def _load(folder, text):
 
 @pytest.mark.parametrize("changes, reset, says", [
     ({"letters.show": "both"}, [], "non si cambia qui"),  # page 1 chooses it
+    ({"pieces.joint_gap_mm": 0.2}, [], "non si cambia qui"),  # this too (30 December 2026)
     ({"app.keep_builds": 3}, [], "non si cambia qui"),  # the whole app's
     ({"recognition.known": []}, [], "non si cambia qui"),  # "Symbols" in page 2
     ({"pieces.no_such_thing": 1}, [], "non si cambia qui"),
     ({}, ["output.language"], "non si cambia qui"),
-    ({"pieces.joint_gap_mm": 5.0}, [], "Questo valore non va bene"),  # a hole that large holds nothing
+    ({"pieces.joint_mm": 2.0}, [], "Questo valore non va bene"),  # a tab that small breaks
     ({"smoothing.line_join": "zigzag"}, [], "Questo valore non va bene"),
 ])
 def test_what_does_not_go_is_said(changes, reset, says):

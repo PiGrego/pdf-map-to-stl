@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 from dataclasses import replace
 from importlib import resources
 from itertools import product
@@ -20,6 +21,7 @@ import pymupdf
 
 from . import i18n
 from .config import load_config
+from .drawing import DRAWING
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .model3d import margins
@@ -77,10 +79,16 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         # for "Fixed size": from the file name ("1-4000"), else printed on the page, else typed
         "image_only": image_only(pdf, page_number),  # a picture of a map: the page says so at once
         "relief_step_mm": cfg.relief.step_mm,  # slopes: the height at each contour line the page starts from
+        # a map already tactile: how much its black rises, how wide its thin lines become, and the least the printer makes
+        "black_height_mm": cfg.classes[DRAWING].height_mm, "black_width_mm": cfg.classes[DRAWING].min_width_mm,
+        "layer_mm": cfg.printer.layer_mm, "nozzle_mm": cfg.printer.nozzle_mm,
         "bed_mm": list(cfg.size.bed),  # the printer's bed: a larger plate comes out in pieces (pieces.py)
         "pieces": cfg.pieces.enabled,
         "pieces_margin_mm": cfg.pieces.margin_mm,
         "pieces_tab_mm": cfg.pieces.joint_mm + 2 * JOINT_MARGIN_MM if has_tabs(cfg) else 0,  # what a tab takes of the bed
+        # how much larger than a tab its hole is, and the most the page takes: well before the tab slips out (config._pieces)
+        "joint_gap_mm": cfg.pieces.joint_gap_mm,
+        "joint_gap_max_mm": max(cfg.pieces.joint_gap_mm, min(1.0, math.floor(4 * (cfg.pieces.joint_width_mm - cfg.pieces.joint_neck_mm)) / 10)),
         "margins_mm": by_details["detailed"]["11100"],  # one line of title, north symbols, scale bar
         "margins_by_details": by_details,
         "margins_by_width": {f"{w:g}": by_details if w == MARGIN_WIDTH_MM else _margins_by_details(w) for w in MARGIN_WIDTHS_MM},

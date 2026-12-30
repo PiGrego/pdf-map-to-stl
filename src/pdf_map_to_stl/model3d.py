@@ -46,6 +46,7 @@ from shapely.ops import unary_union
 from . import braille, i18n, letters
 from .compose import MapModel
 from .config import CORNERS, GROOVES, Config, PrintRules, Texture
+from .drawing import DRAWING, OUTLINE_MM, raised_black
 from .generalize import BLOCKS, generalize
 from .geo import GeoPoint, pin, qr_link, qr_matrix
 from .geometry import areal, polygons
@@ -622,6 +623,10 @@ def build_layers(
     drawn = {cls: unary_union([_to_model(p.geom, rect, scale) for p in m.objects[cls]]) for cls in BLOCKS if m.objects.get(cls)}
     layers, report = _generalize(layers, cfg, drawn, cfg.generalize.way_through_mm * cfg.size_scale_used * scale / PT_TO_MM)
     layers += _bead_layers(m, cfg, rect, scale, frame)  # hedges: rows of domes, not generalised
+    if cfg.recognition.tactile_drawing:  # the black of the sheet, as drawn: not generalised either
+        tc = cfg.classes[DRAWING]
+        black = _to_model(raised_black(m, tc.min_width_mm / scale), rect, scale).simplify(OUTLINE_MM).intersection(frame)
+        layers.append(Layer(DRAWING, "object", tc.height_mm, _drop_small(black, cfg.printer.nozzle_mm**2)))
     discs = [(cls, _to_model(g, rect, scale).intersection(frame)) for cls, g in m.discs]
     layers = _keep_discs(layers, [(cls, g) for cls, g in discs if not g.is_empty], cfg)
     fountains = [(cls, _to_model(g, rect, scale)) for cls, g in m.fountains]
