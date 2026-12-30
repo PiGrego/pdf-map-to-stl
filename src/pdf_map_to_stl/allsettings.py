@@ -73,6 +73,7 @@ AUTO = ("output.width_mm", "recognition.size_scale", "recognition.outline_width_
 PAGE_ONE = {"output.language": "language", "letters.show": "writing", "output.title": "d_title",
             "features.north_symbol": "d_north", "features.scale_bar": "scale_bar", "position.qr": "d_qr", "position.auto": "point_heading",
             "features.window_edge": "d_edge", "relief.enabled": "slopes", "relief.step_mm": "slope_step",
+            "class.drawing.height_mm": "black_height", "class.drawing.min_width_mm": "black_width",
             "size.bed_mm": "bed", "output.map_scale": "map_scale", "output.width_mm": "width"}
 # The app reads these when it starts, for every map: they are changed in config/default.toml.
 WHOLE_APP = ("app.", "position.north_deg", "position.blank_share")

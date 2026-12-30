@@ -103,6 +103,8 @@ def test_leaving_the_list_opens_the_map(page):
     p.wait_for_function("() => APP.map === 'maps/beta.pdf'")
     assert p.evaluate("() => document.activeElement.id") == "plateName"
     p.keyboard.press("Tab")
+    assert p.evaluate("() => document.activeElement.id") == "tactile"  # a map already tactile
+    p.keyboard.press("Tab")
     assert p.evaluate("() => document.activeElement.name") == "preset"
     p.keyboard.press("Tab")
     assert p.evaluate("() => document.activeElement.name") == "writing"  # Braille, or raised letters

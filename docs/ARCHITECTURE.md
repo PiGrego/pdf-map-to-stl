@@ -104,7 +104,8 @@ each step to a `progress` callback, by its number and name: `step_line` puts the
 | `pieces.py` | a plate larger than the printer's bed, cut into equal pieces that fit it, named A1, A2…, cuts kept off the Braille; tabs like swallows' tails that go into the next piece | `plan`, `piece_outline`, `cut`, `label` |
 | `tactile_check.py` | readability-by-touch checks | `check_model` |
 | `describe.py` | the reader's description and the operator's build notes | `describe`, `reader_text`, `notes_text`, `automatic_changes` |
-| `validate.py` | pixel check against the PDF | `validate` |
+| `validate.py` | pixel check against the PDF | `validate`, `validate_drawing` |
+| `drawing.py` | a map already tactile: its black, as drawn (`recognition.tactile_drawing`) | `drawing_map`, `raised_black` |
 | `preview.py`, `report.py` | images, CSV, SVG, JSON | |
 | `tuner.py` + `tuner_template.html` | interactive tuner: heights, switches, textures, shapes | `write_tuner` |
 | `i18n.py` + `locales/*.toml` | languages: every text (Braille labels, description, pages, messages) per language; `braille.BRAILLE_CODES` holds each language's Braille cells; the current language is each thread's own (a build in the app keeps the plate's while the server answers in the interface's) | `t`, `text_in`, `num`, `set_language` |

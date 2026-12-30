@@ -1,0 +1,16 @@
+# Profile: the map is already tactile, made for swell paper. Its black rises as it is drawn, at the
+# size of the sheet, and nothing is added to it: no title, north, scale bar or cone.
+# Use with: pdf-map-to-stl build MAP.pdf --settings tactile_drawing
+
+[recognition]
+tactile_drawing = true
+
+[output]
+title = ""
+
+[features]
+north_symbol = false
+scale_bar = false
+
+[position]
+auto = "none"

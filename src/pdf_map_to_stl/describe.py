@@ -22,6 +22,7 @@ from shapely.geometry import box
 from . import braille
 from .compose import RING_NOTE, Classified
 from .config import Config
+from .drawing import DRAWING
 from .generalize import BLOCKS
 from .i18n import num, t, version_text, whole
 from .legend import classes_in_model, feel, shown_pattern
@@ -45,6 +46,9 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
     """Every decision the tool took on its own, in words, with the setting behind it."""
     sm, gen, f = cfg.smoothing, cfg.generalize, cfg.features
     lines = [t("describe.settings_used", sources=t("describe.then").join(cfg.sources))]
+    if cfg.recognition.tactile_drawing:
+        tc = cfg.classes[DRAWING]
+        return [*lines, t("drawing.notes", height=num(tc.height_mm), width=num(tc.min_width_mm))]
 
     # Which map symbols became which tactile class, and which were left out.
     symbols: dict[str, set[str]] = defaultdict(set)
@@ -416,6 +420,8 @@ def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: lis
 
 def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None, pieces: dict | None = None) -> str:
     """description.txt: what whoever reads the plate needs, and nothing else."""
+    if cfg.recognition.tactile_drawing:
+        return drawing_text(tm, cfg, pieces)
     if cfg.description.style == "short":
         return short_text(tm, cfg, pieces)
     lines = [t("describe.heading", title=tm.plain_title or t("describe.untitled")), "",
@@ -447,6 +453,20 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None, pieces:
     slopes = relief_lines(relief, cfg, tm)
     if slopes:
         lines += ["", t("describe.slopes_heading")] + slopes
+    return "\n".join(lines) + "\n"
+
+
+def drawing_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str:
+    """Of a map that was already tactile: its symbols and its legend are those of whoever drew it, and where its north is
+    only the drawing says, unless the plate has its own."""
+    name = tm.plain_title
+    lines = [t("short.name", title=name[0].upper() + name[1:])] if name else []
+    if cfg.map_scale:
+        lines.append(t("short.scale", metres=num(tactile_scale(cfg, tm) / 100, ".0f")))
+    hold = _hold_lines(cfg, tm)
+    lines += [t("drawing.what"), *(hold if any(lyr.role == "north" for lyr in tm.layers) else hold[1:]), *pieces_reader_line(pieces)]
+    if tm.positions:
+        lines += position_lines(tm, cfg)
     return "\n".join(lines) + "\n"
 
 

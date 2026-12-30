@@ -22,14 +22,14 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 import pymupdf
 import shapely
 from scipy.spatial import cKDTree
-from shapely import make_valid
+from shapely import affinity, make_valid
 from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
@@ -219,10 +219,11 @@ def crop_rect_pt(page_rect, crop_mm: Window | None) -> Rect:
 
 
 def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | None = None,
-               curve_step_mm: float | None = None) -> Scene:
+               curve_step_mm: float | None = None, screens: bool = True) -> Scene:
     """Read one page (optionally only the window ``crop_mm`` of it: a rectangle or a
     polygon) into a Scene. Curves are drawn with chords of ``curve_step_mm`` (on the PDF
-    page; default 0.035 mm)."""
+    page; default 0.035 mm). ``screens`` false: a dot screen is not read as one area, each dot
+    is a fill of its own, and what a repeated tile draws too (a map already tactile: that is what one feels)."""
     step = curve_step_mm / PT_TO_MM if curve_step_mm else CURVE_STEP_PT
     pdf_path = Path(pdf_path)
     with pymupdf.open(pdf_path) as doc:
@@ -245,14 +246,17 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
             # as it is shown (pick.html), and the PDF check renders it as shown too.
             drawings = _rotate_drawings(drawings, page.rotation_matrix)
         images = len(page.get_images())
+        cells = [] if screens else _tile_cells(doc, page)
 
     paints, clips = _attach_clip_stacks(drawings)
     clip_region = _ClipRegions(clips, window, step)
-    screens = _find_dot_screens(paints)
+    dot_screens = _find_dot_screens(paints) if screens else {}
 
     prims: list[Primitive] = []
     seen_screens: set[int] = set()
     tiles: dict[tuple[int, ...], list[_Paint]] = {}
+    if not screens:  # what a tile draws, wherever it is repeated, not one area
+        paints, prims = _repeat_tiles(paints, clips, cells, clip_region, step)
     for paint in paints:
         if _in_tile(paint, clips):
             tiles.setdefault(paint.clips, []).append(paint)
@@ -264,15 +268,15 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
                 seen_tiles.add(paint.clips)
                 prims.extend(_pattern_primitive(tiles[paint.clips], clip_region(paint.clips[:-1])))
             continue
-        screen = paint.clips[-1] if paint.clips and paint.clips[-1] in screens else None
+        screen = paint.clips[-1] if paint.clips and paint.clips[-1] in dot_screens else None
         if screen is not None and screen not in rows:
             # All dots of a screen become one primitive, emitted at the first dot.
             if screen in seen_screens:
                 continue
             seen_screens.add(screen)
             region = clip_region(paint.clips)
-            if _fills(screens[screen], region):
-                prims.extend(_dot_screen_primitive(screens[screen], region, paint.blend))
+            if _fills(dot_screens[screen], region):
+                prims.extend(_dot_screen_primitive(dot_screens[screen], region, paint.blend))
                 continue
             rows.add(screen)  # not a screen: this dot and the others go on as ordinary fills
         if not _may_reach(paint.d, area) or _invisible(paint.d):
@@ -288,7 +292,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         "drawings": len(drawings),
         "paint_ops": dict(Counter(p.d["type"] for p in paints)),
         "clips": len(clips),
-        "dot_screens": len(screens),
+        "dot_screens": len(dot_screens),
         "dot_screens_in_area": sum(p.kind == "dots" for p in prims),
         "primitives_in_area": len(prims),
         "area_pt": [round(v, 4) for v in area],
@@ -378,6 +382,88 @@ def _in_tile(paint: _Paint, clips: dict[int, dict]) -> bool:
         return False
     r = clips[paint.clips[-1]].get("scissor")
     return r is not None and (r.x1 <= r.x0 or r.y1 <= r.y0)
+
+
+def _tile_cells(doc, page) -> list[np.ndarray]:
+    """The tiles of the PDF's tiling patterns on the page, where each pattern starts: an origin and the two steps at which
+    it is repeated (rows of a 3 x 2 array, in points of the page as shown)."""
+    to_page = page.transformation_matrix * page.rotation_matrix if page.rotation else page.transformation_matrix
+    out = {}
+    for xref in range(1, doc.xref_length()):
+        if doc.xref_get_key(xref, "PatternType")[1] != "1":
+            continue
+        def numbers(key, xref=xref):
+            return [float(v) for v in re.findall(r"[-+]?\d*\.?\d+", doc.xref_get_key(xref, key)[1])]
+        bbox, sx, sy, m = numbers("BBox"), numbers("XStep"), numbers("YStep"), numbers("Matrix") or [1, 0, 0, 1, 0, 0]
+        if len(bbox) != 4 or len(m) != 6 or not (sx and sy and sx[0] and sy[0]):
+            continue
+        m = pymupdf.Matrix(*m) * to_page
+        o, a, b = (pymupdf.Point(bbox[0] + x, bbox[1] + y) * m for x, y in ((0, 0), (sx[0], 0), (0, sy[0])))
+        cell = np.array([[o.x, o.y], [a.x - o.x, a.y - o.y], [b.x - o.x, b.y - o.y]])
+        out[tuple(np.round(cell, 3).ravel())] = cell
+    return list(out.values())
+
+
+TILE_OVERHANG = 0.25  # what a tile draws may stand out of it by this part of its size, or fall short of it by twice as much
+
+
+def _cell_of(ds: list[dict], cells: list[np.ndarray]) -> np.ndarray | None:
+    """The tile these paints are, drawn where its pattern starts: the one whose place and size are nearest to theirs."""
+    r = [min(d["rect"].x0 for d in ds), min(d["rect"].y0 for d in ds), max(d["rect"].x1 for d in ds), max(d["rect"].y1 for d in ds)]
+    best = None
+    for cell in cells:
+        o, a, b = cell
+        corners = np.array([o, o + a, o + b, o + a + b])
+        lo, hi = corners.min(axis=0), corners.max(axis=0)
+        out = np.concatenate([lo - r[:2], r[2:] - hi]) / np.tile(hi - lo, 2)  # above 0: it stands out on that side
+        off = float(np.abs(out).max())
+        if out.max() <= TILE_OVERHANG and out.min() >= -2 * TILE_OVERHANG and (best is None or off < best[0]):
+            best = (off, cell)
+    return best and best[1]
+
+
+def _repeat_tiles(paints: list[_Paint], clips: dict[int, dict], cells: list[np.ndarray], clip_region: _ClipRegions,
+                  step: float) -> tuple[list[_Paint], list[Primitive]]:
+    """(the paints that are not of a tile, what the tiles draw over the whole area they fill). MuPDF repeats a tile only
+    where it takes few of them; else PyMuPDF gives it once, where the pattern starts, often off the page: a meadow of a
+    tactile map lost all its dots so. Its steps are written in the PDF."""
+    if not cells:
+        return paints, []
+    groups: dict[tuple[int, ...], list[_Paint]] = {}
+    for p in paints:
+        if p.clips:
+            groups.setdefault(p.clips, []).append(p)
+    out: list[Primitive] = []
+    repeated = set()
+    for chain, group in groups.items():
+        cell = _cell_of([p.d for p in group], cells)
+        if cell is None:
+            continue
+        repeated.add(chain)
+        region = clip_region(chain[:-1] if _in_tile(group[0], clips) else chain)
+        if region.is_empty:
+            continue
+        drawn = [q for p in group if not _invisible(p.d)
+                 for q in _paint_primitives(p.d, shapely.box(*(p.d["rect"] + (-99, -99, 99, 99))), p.blend, step)]
+        if not drawn:
+            continue
+        x0, y0, x1, y1 = shapely.total_bounds([q.geom for q in drawn])
+        rx0, ry0, rx1, ry1 = region.bounds
+        # How many steps either way bring some of the tile over the region: from the corners of where it can go.
+        far = np.array([(rx0 - x1, ry0 - y1), (rx1 - x0, ry0 - y1), (rx0 - x1, ry1 - y0), (rx1 - x0, ry1 - y0)])
+        ij = np.linalg.solve(cell[1:].T, far.T)
+        (i0, j0), (i1, j1) = np.floor(ij.min(axis=1)).astype(int), np.ceil(ij.max(axis=1)).astype(int)
+        shapely.prepare(region)
+        for i in range(i0, i1 + 1):
+            for j in range(j0, j1 + 1):
+                dx, dy = i * cell[1] + j * cell[2]
+                if not shapely.box(x0 + dx, y0 + dy, x1 + dx, y1 + dy).intersects(region):
+                    continue
+                for q in drawn:
+                    g = _clip(affinity.translate(q.geom, dx, dy), region)
+                    if g is not None:
+                        out.append(replace(q, geom=g, lines=[]))
+    return [p for p in paints if p.clips not in repeated], out
 
 
 def _pattern_primitive(tile: list[_Paint], region: BaseGeometry) -> list[Primitive]:

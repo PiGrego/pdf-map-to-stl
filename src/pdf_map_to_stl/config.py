@@ -481,6 +481,7 @@ class PieceRules:
 class Recognition:
     """How symbol recognition copes with other exports of a map (Config.classify)."""
 
+    tactile_drawing: bool = False  # the map is already tactile (for swell paper): its black rises as drawn, no symbol is recognised (drawing.py)
     size_scale: float | str = "auto"  # sizes in the rules times this; "auto" = from the dot screens found
     colour_match_de: float = 10.0  # an unknown colour takes the nearest rule colour within this distance; 0 = off
     colour_margin_de: float = 3.0  # ...only if every other rule colour is at least this much farther

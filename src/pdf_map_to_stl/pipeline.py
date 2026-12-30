@@ -29,6 +29,7 @@ from . import i18n, pieces
 from .compose import build_map, classify
 from .config import Config, load_config, settings_dict, to_toml
 from .describe import describe, tactile_scale, write_description
+from .drawing import drawing_map
 from .geo import GeoPoint, name_parts, on_earth
 from .legend import DEFAULT_TITLE, build_legend, classes_in_map, classes_in_model, legend_text
 from .model3d import (
@@ -47,11 +48,11 @@ from .preview import check_image, crop_image, plate_pieces_image, relief_image, 
 from .relief import clip_relief, find_relief
 from .report import symbol_inventory, write_csv, write_json, write_layers_svg
 from .scene import PT_TO_MM, Scene, Window, check_window, load_scene, page_size_mm, read_map_scale
-from .size import SizeSuggestion, describe_size, suggest_size
+from .size import SizeSuggestion, describe_size, sheet_size, suggest_size
 from .tactile_check import check_model
 from .tuner import write_tuner
 from .unknown import unknown_share, unknown_symbols
-from .validate import class_colours, validate
+from .validate import class_colours, validate, validate_drawing
 
 Rect = tuple[float, float, float, float]
 MIN_PLATE_MAP_MM = 10.0  # a fixed plate (--plate) must leave at least this much height for the map
@@ -62,13 +63,13 @@ OUTPUT_FILES = ("model", "parts", "legend", "description", "crop", "notes", "set
                 "check", "report")
 
 
-def output_files(stl: dict | None = None) -> list[str]:
+def output_files(stl: dict | None = None, legend: bool = True) -> list[str]:
     """The files a build writes, in words (the FILES list of build_notes.txt). ``stl`` (what
     write_model wrote) says whether the plate is one file, one with a simpler surface, more than one
     (output.split_over_max) or pieces that fit the printer's bed."""
-    cut = bool(stl and stl.get("pieces"))
+    cut = bool(stl and stl.get("pieces"))  # ``legend`` false: a map already tactile has none
     return [model_file_line(stl) if f == "model" and stl else
-            i18n.t(f"pipeline.file_{f}_pieces" if cut and f in ("parts", "crop") else f"pipeline.file_{f}") for f in OUTPUT_FILES]
+            i18n.t(f"pipeline.file_{f}_pieces" if cut and f in ("parts", "crop") else f"pipeline.file_{f}") for f in OUTPUT_FILES if legend or f != "legend"]
 
 
 def model_file_line(stl: dict) -> str:
@@ -156,6 +157,7 @@ def strips(o: BuildOptions, cfg: Config, w: float, h: float, scale: float) -> tu
     """The strips (mm) that the title, the north, the coordinates... take above and below a map ``w`` mm wide at this
     tactile scale, as build() writes them; none where they go in a box in a corner of the map (``info.box_from_mm``).
     ``h``: the height of the plate if it is fixed, else of the map."""
+    scale = scale or cfg.map_scale or 0.0  # none asked: a map already tactile, as large as on the sheet
     title, metres_per_mm = plate_title(o, cfg, scale), scale / 1000 or None  # 1:1000 = 1 m on the ground per mm
     if info_box(cfg, w, h, title, o.geo, o.region_mm, metres_per_mm) is not None:
         return 0.0, 0.0
@@ -170,11 +172,12 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     room for the margins (Braille title, north symbols, coordinates) on the plate, unless
     they go in a box in a corner of the map (``info.box_from_mm``): then the map fills the plate."""
     w, h = o.plate_mm
-    if not o.scale:
+    drawing = cfg.recognition.tactile_drawing and not o.scale  # already tactile: as large as on the sheet, with no scale to choose
+    if not o.scale and not drawing:
         raise ValueError("--plate needs --scale, the scale of the tactile map (for example --scale 1000)")
     if o.width_mm:
         raise ValueError("--plate already sets the width of the map: leave out --width")
-    if not cfg.map_scale:
+    if not cfg.map_scale and not drawing:
         raise ValueError("--plate needs the scale of the printed map: add --map-scale (for example 5000)")
     if o.crop_mm is not None and len(o.crop_mm) != 4:
         raise ValueError("--plate needs a rectangle window (--crop with 4 numbers), not a polygon")
@@ -188,9 +191,11 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     if h < lowest(o, cfg):
         name = o.title != "" and h >= lowest(replace(o, title="Giardini"), cfg)  # with a short name it would do
         raise i18n.Problem("pipeline.plate_long_name" if name else "pipeline.plate_no_room", least=least_height(o, cfg))
-    enlarge = cfg.map_scale / o.scale  # mm on the plate per mm on the page
+    enlarge = 1.0 if drawing else cfg.map_scale / o.scale  # mm on the plate per mm on the page
     ww, wh = w / enlarge, map_h / enlarge
     if ww > page_w + 1e-6 or wh > page_h + 1e-6:
+        if drawing:
+            raise i18n.Problem("pipeline.plate_past_sheet", w=math.floor(page_w + 0.05), h=math.floor(page_h + h - map_h + 0.05))
         raise i18n.Problem("pipeline.plate_past_page", most=largest_scale(o, cfg, page_w, page_h))
     x0 = min(max(cx - ww / 2, 0.0), page_w - ww)
     y0 = min(max(cy - wh / 2, 0.0), page_h - wh)
@@ -298,7 +303,7 @@ def plate_ahead(o: BuildOptions) -> dict:
     set_map_scale(cfg, o.map_scale, o.pdf, o.page)
     o, _, centre, _ = pointed(o, cfg)
     whole, out = with_code(o, centre), {}
-    if o.plate_mm and not (o.scale and cfg.map_scale):
+    if o.plate_mm and not (o.scale and cfg.map_scale) and not cfg.recognition.tactile_drawing:
         return out
     try:
         if o.plate_mm:
@@ -308,9 +313,9 @@ def plate_ahead(o: BuildOptions) -> dict:
             check_window(o.pdf, o.page, o.crop_mm)
             xs, ys = o.crop_mm[::2], o.crop_mm[1::2]
             page_w, page_h = max(xs) - min(xs), max(ys) - min(ys)
-            if o.width_mm:
-                out["strips"] = strips(whole, cfg, o.width_mm, page_h * o.width_mm / page_w,
-                                       (cfg.map_scale or 0) * page_w / o.width_mm)
+            width = o.width_mm or (page_w if cfg.recognition.tactile_drawing else None)  # already tactile: as large as the sheet
+            if width:
+                out["strips"] = strips(whole, cfg, width, page_h * width / page_w, (cfg.map_scale or 0) * page_w / width)
         point_on_map(o)
     except i18n.Problem as e:
         out["problem"] = e
@@ -398,7 +403,7 @@ def _set_size(cfg: Config, o: BuildOptions, scene_width_pt: float, sg: SizeSugge
         return "--scale"
     if cfg.width_mm:
         return "output.width_mm"
-    cfg.width_mm = round(sg.width_mm, 3)
+    cfg.width_mm = round(sg.width_mm, 3)  # of a map already tactile: that of the sheet
     return "suggested"
 
 
@@ -541,7 +546,9 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
     if cfg.size_scale_used != 1.0:
         out.append(i18n.t("pipeline.warn_size_scale", factor=i18n.num(cfg.size_scale_used), note=cfg.size_scale_note))
     v = validation.get("metrics") if validation else None
-    if v and v["accuracy"] < cfg.validate.min_agreement:
+    if v and v.get("missing_mm2", 0.0) >= cfg.printer.min_raised_mm ** 2:  # a map already tactile: what is lost could be felt
+        out.append(i18n.t("pipeline.warn_missing_black"))
+    elif v and v["accuracy"] < cfg.validate.min_agreement:
         out.append(i18n.t("pipeline.warn_agreement", pct=pct(v["accuracy"], ".1%"),
                           min=pct(cfg.validate.min_agreement, ".0%")))
     share = v.get("checked_share_of_window") if v else None
@@ -576,7 +583,6 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
     # way (an error, the computer out of memory) leaves STL files that look like a result.
     unfinished = o.out / i18n.t("pipeline.unfinished_file")
     unfinished.write_text(i18n.t("pipeline.unfinished_text") + "\n", encoding="utf-8")
-    steps = [s for s in PROGRESS_STEPS if s != "validate" or o.validate]
 
     def step(name: str) -> None:
         if progress:
@@ -584,6 +590,10 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
 
     # 1. Configuration: symbol rules, tactile classes and every setting (+ settings files).
     cfg = load_config(o.config, o.heights, o.settings, o.overrides)
+    drawing = cfg.recognition.tactile_drawing  # a map already tactile: its black, no legend, no slopes
+    if drawing:
+        cfg.relief = replace(cfg.relief, enabled=False)
+    steps = [s for s in PROGRESS_STEPS if not (s == "validate" and not o.validate or s == "legend" and drawing)]
     step("settings")
 
     # 2. Scene: every paint operation of the page (or crop) as a clipped polygon. A fixed
@@ -594,18 +604,18 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
         o = replace(o, crop_mm=plate_window(with_code(o, centre), cfg))
     point_on_map(o)
     step("page")
-    scene = load_scene(o.pdf, o.page, o.crop_mm, cfg.smoothing.curve_step_mm)
+    scene = load_scene(o.pdf, o.page, o.crop_mm, cfg.smoothing.curve_step_mm, screens=not drawing)
 
     # 3. Classify and compose: which terrain is visible where; which objects sit on top.
     step("symbols")
-    m = build_map(scene, cfg)
+    m = drawing_map(scene) if drawing else build_map(scene, cfg)
 
     # 4. Size: suggested from the map's details; --width, --scale or the settings override it.
     step("size")
-    suggestion = suggest_size(m, cfg)
+    suggestion = sheet_size(scene, cfg) if drawing else suggest_size(m, cfg)
     size_source = _set_size(cfg, o, scene.width_pt, suggestion)
     size_lines = describe_size(suggestion, cfg, cfg.width_mm, size_source)
-    if o.plate_mm:
+    if o.plate_mm and o.scale:
         x0, y0, x1, y1 = o.crop_mm
         filled = abs((y1 - y0) * cfg.map_scale / o.scale - o.plate_mm[1]) < 0.05  # the information in a box on the map
         size_lines.append(i18n.t("size.plate_fixed_box" if filled else "size.plate_fixed", w=i18n.num(o.plate_mm[0]),
@@ -630,9 +640,15 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
     step("model")
     t = build_layers(m, cfg, o.region_mm, title, o.geo, relief)
     stl, parts = _write_model(t, o.out, "model", "parts", cfg)
-    step("legend")
-    legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures, you=bool(t.positions), code=bool(t.qr))  # as the textures came out on the map
-    legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg, prefix="L")
+    legend, legend_stl, legend_parts = None, {}, []
+    if drawing:  # whoever drew the map has made its legend: none of an earlier build stays here
+        shutil.rmtree(o.out / "legend_parts", ignore_errors=True)
+        for old in [*o.out.glob("legend*.stl"), o.out / "legend_preview.png"]:
+            old.unlink(missing_ok=True)
+    else:
+        step("legend")
+        legend = build_legend(classes_in_model(t, cfg), cfg, textures=t.textures, you=bool(t.positions), code=bool(t.qr))  # as the textures came out on the map
+        legend_stl, legend_parts = _write_model(legend, o.out, "legend", "legend_parts", cfg, prefix="L")
     for old in OLD_FILES:
         (o.out / old).unlink(missing_ok=True)
 
@@ -646,8 +662,8 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
     source = i18n.t("pipeline.source", pdf=o.pdf.name, page=o.page + 1) + (
         f", {describe_window(o.crop_mm)}" if o.crop_mm else "")
     cut = stl.get("pieces")  # the plate in pieces that fit the printer's bed (pieces.py), or None
-    reader, notes = describe(t, cfg, check.summary, source, output_files(stl), m.items, size_lines, relief, cut, legend_stl.get("pieces"),
-                             legend.braille_texts)
+    reader, notes = describe(t, cfg, check.summary, source, output_files(stl, legend is not None), m.items, size_lines, relief, cut,
+                             legend_stl.get("pieces"), legend.braille_texts if legend else None)
     write_description(reader, o.out / "description.txt")  # for whoever reads the plate
     write_description(notes, o.out / "build_notes.txt")  # for whoever makes and prints it
     for old in o.out.glob("*.png"):  # the crop picture's name depends on the language
@@ -659,7 +675,8 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
         terraces_image(t, colours).save(o.out / "relief_levels.png")
     plate = relief_image(t, colours)
     (plate_pieces_image(plate, t, cut) if cut else plate).save(o.out / "relief_preview.png")
-    relief_image(legend, colours).save(o.out / "legend_preview.png")
+    if legend:
+        relief_image(legend, colours).save(o.out / "legend_preview.png")
     check_image(t, check.problems).save(o.out / "tactile_check.png")
     write_layers_svg(t, colours, o.out / "layers.svg")
     symbols, unknown = unknown_symbols(m, cfg, o.pdf, o.page), unknown_share(m)
@@ -670,7 +687,7 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
     validation = {}
     if o.validate:
         step("validate")
-        v = validate(m, cfg)
+        v = validate_drawing(m, cfg) if drawing else validate(m, cfg)
         v.class_image.save(o.out / "classes.png")
         v.error_image.save(o.out / "validation_errors.png")
         validation = {"metrics": v.metrics, "per_class": v.per_class}
@@ -722,7 +739,7 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
         "unknown_share": round(unknown, 4),
         "no_driveways": m.scene.no_driveways,
         "readable": unknown <= cfg.recognition.max_unknown_share,
-        "warnings": input_warnings(validation, cfg, [*_stl_files(stl), *_stl_files(legend_stl), *parts, *legend_parts],
+        "warnings": input_warnings(validation, cfg, [*_stl_files(stl), *(_stl_files(legend_stl) if legend_stl else []), *parts, *legend_parts],
                                    inventory, unknown, m.scene.no_driveways),
         # Pieces too small to print, left out of the STL: crumbs of the geometry (cut ends of the water's waves,
         # 0.0001 mm2 and less, the largest 0.15 x 0.44 mm on the Giardini Margherita): here, not in build_notes.txt,
@@ -742,9 +759,10 @@ def suggest(pdf: Path, page: int = 0, crop_mm: Window | None = None, config: Pat
             settings: tuple = (), overrides: tuple = (), map_scale: float | None = None) -> tuple[SizeSuggestion, list[str]]:
     """Only the suggested size of a map (or part of it), without building: quick."""
     cfg = load_config(config, None, settings, overrides)
-    scene = load_scene(pdf, page, crop_mm, cfg.smoothing.curve_step_mm)
     set_map_scale(cfg, map_scale, pdf, page)
-    sg = suggest_size(build_map(scene, cfg), cfg)
+    drawing = cfg.recognition.tactile_drawing
+    scene = load_scene(pdf, page, crop_mm, cfg.smoothing.curve_step_mm, screens=not drawing)
+    sg = sheet_size(scene, cfg) if drawing else suggest_size(build_map(scene, cfg), cfg)
     return sg, describe_size(sg, cfg, sg.width_mm, "")
 
 

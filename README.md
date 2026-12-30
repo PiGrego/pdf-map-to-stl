@@ -65,6 +65,11 @@ high. Why: [docs/FONTI.md](docs/FONTI.md) (in Italian).
 The **simple** plate (`--settings simple`, or "Simple" in the app) keeps only streets, buildings,
 obstacles, portici, green, trees and water, the compass rose, and a text of about ten lines.
 
+**A map that is already tactile**, drawn for swell paper (`--settings tactile_drawing`, or "Map already tactile"
+in the app), is not converted: the black of the sheet rises 0.6 mm as it is drawn, at the size of the
+sheet, and the colours stay flat. Under the tick, the height and the least width of the lines can be changed. The symbols and the legend are those of whoever drew it. The PDF must be a
+drawing (vector), not an image; text must be turned into outlines, and the build warns if some black is missing.
+
 Footpaths, contours and the tags of cliffs are switched off (they can be switched on; a cliff
 stays a wall, without its tags), and the course and other symbols with no tactile use are
 left out.
@@ -385,7 +390,7 @@ pdf-map-to-stl legend MAP.pdf [--page N] [--crop X0,Y0,X1,Y1[,...]] [-c CONFIG.t
   window is made to fill it, centred where `--crop` is (`pick.html`, Fixed size).
 - `--region`: part of the *map* on the model, in mm from its bottom-left corner (test tiles).
 - `--title`: Braille title (default: the file name; `--title ""` for none).
-- `--settings`: a settings file or a profile (`simple`, `no_textures`);
+- `--settings`: a settings file or a profile (`simple`, `no_textures`, `tactile_drawing`);
   repeatable, applied in order. `--heights` still works for old tuner files.
 - `--set`: change one setting, e.g. `--set smoothing.line_join=mitre`; repeatable, applied last.
 - `--no-textures`: every area smooth.

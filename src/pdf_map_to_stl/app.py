@@ -46,6 +46,7 @@ import pymupdf
 
 from . import allsettings, i18n
 from .config import SETTINGS_LEVELS, AppRules, SettingError, load_config, parse_override
+from .drawing import DRAWING
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .pick import picker_data, picker_html
@@ -57,9 +58,12 @@ SPAWN = multiprocessing.get_context("spawn")
 NO_MEMORY = (8, 14, 1455)  # how Windows says that there is none left
 # Where to correct what would stop a build: the field of page 1 (its id in pick_template.html).
 FIELDS = {"pipeline.plate_long_name": "plateName", "pipeline.plate_no_room": "plateH", "pipeline.plate_past_page": "tscale",
+          "pipeline.plate_past_sheet": "plateW",
           "pipeline.window_flat": "points", "pipeline.window_outside": "points", "pipeline.point_outside": "geoX",
           "app.bad_setting": "allSettings"}
 WINDOWS_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+# Page 1's fields under "Map already tactile" (class.drawing), which page 2 can change too (black_from).
+BLACK = {"black_height": "height_mm", "black_width": "min_width_mm"}
 # What Export puts at the top of the chosen folder; everything else goes in "details".
 EXPORT_TOP = ("model.stl", "parts", "legend.stl", "legend_parts", "description.txt", *CROP_FILES)
 
@@ -459,6 +463,11 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
         overrides.append("position.auto=none")
     elif details.get("point_middle"):  # asked on the page where the settings say none
         overrides.append("position.auto=middle")
+    if o.get("tactile"):  # the map is already tactile: its black rises as drawn (drawing.py)
+        overrides.append("recognition.tactile_drawing=true")
+        for key, setting in BLACK.items():  # how high, and how wide its thin lines: typed under the tick
+            if o.get(key):
+                overrides.append(f"class.{DRAWING}.{setting}={float(o[key]):g}")
     if o.get("slopes"):
         overrides.append("relief.enabled=true")
         if o.get("slope_step"):  # the height between one contour line and the next, typed on the page
@@ -485,6 +494,15 @@ def build_options(pdf: Path, o: dict, out: Path, settings: tuple = (), region: t
         plate_mm=plate,
         map_centre=tuple(float(v) for v in o["map_centre"]) if o.get("map_centre") else None,
     )
+
+
+def black_from(options: dict, toml: str) -> dict:
+    """Page 1's choices with the height page 2 (``toml``) gives the black of a map already tactile: the same number is asked
+    on both pages, and the last one changed is the one built."""
+    if not options.get("tactile"):
+        return options
+    said = tomllib.loads(toml).get("class", {}).get(DRAWING, {})
+    return {**options, **{key: said[setting] for key, setting in BLACK.items() if said.get(setting)}}
 
 
 def point_of(asked: list | None) -> tuple[GeoPoint, ...]:
@@ -683,12 +701,15 @@ class Handler(BaseHTTPRequestHandler):
                 which = preset_of(base.options)
                 text = allsettings.merge_settings(st.saved_settings(base.map, which), data.get("toml", ""), st.settings_header())
                 st.save_settings(base.map, which, text)
-                job = st.start("build", base.map, base.options, text)
+                options = black_from(base.options, data.get("toml", ""))
+                if options != base.options:  # page 1 shows it too
+                    st.remember(base.map, options=options, state={**(st.memory(base.map).get("state") or {}), "blackHeight": options["black_height"]})
+                job = st.start("build", base.map, options, text)
             elif url.path == "/api/tile":
                 base = st.job(data["job"])
                 text = allsettings.merge_settings(st.saved_settings(base.map, preset_of(base.options)), data.get("toml", ""),
                                                   st.settings_header())
-                job = st.start("tile", base.map, base.options, text, tuple(data["region"]))
+                job = st.start("tile", base.map, black_from(base.options, data.get("toml", "")), text, tuple(data["region"]))
             elif url.path == "/api/settings":  # "All settings": save the changes (and build again), or only the file
                 base = st.job(data["job"]) if data.get("job") else None
                 map_id = base.map if base else data["map"]

@@ -20,6 +20,7 @@ import pymupdf
 
 from . import i18n
 from .config import load_config
+from .drawing import DRAWING
 from .geo import GeoPoint, name_parts
 from .letters import SHOW as LETTERS_SHOW
 from .model3d import margins
@@ -77,6 +78,9 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         # for "Fixed size": from the file name ("1-4000"), else printed on the page, else typed
         "image_only": image_only(pdf, page_number),  # a picture of a map: the page says so at once
         "relief_step_mm": cfg.relief.step_mm,  # slopes: the height at each contour line the page starts from
+        # a map already tactile: how much its black rises, how wide its thin lines become, and the least the printer makes
+        "black_height_mm": cfg.classes[DRAWING].height_mm, "black_width_mm": cfg.classes[DRAWING].min_width_mm,
+        "layer_mm": cfg.printer.layer_mm, "nozzle_mm": cfg.printer.nozzle_mm,
         "bed_mm": list(cfg.size.bed),  # the printer's bed: a larger plate comes out in pieces (pieces.py)
         "pieces": cfg.pieces.enabled,
         "pieces_margin_mm": cfg.pieces.margin_mm,

@@ -8,7 +8,7 @@
     pdf-map-to-stl size   MAP.pdf [options]   only the suggested print size (quick, builds nothing)
 
 Settings (build and legend): every value in config/default.toml can be changed for one
-build with --settings FILE (or a profile name: simple, no_textures) and
+build with --settings FILE (or a profile name: simple, no_textures, tactile_drawing) and
 --set section.key=value. See docs/SETTINGS.md.
 """
 
@@ -76,7 +76,7 @@ def _default_out(pdf: Path) -> Path:
 def _settings_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("-c", "--config", type=Path, help="symbol rules, classes and defaults (default config/default.toml)")
     p.add_argument("--settings", action="append", default=[], metavar="FILE",
-                   help="settings file or profile name (simple, no_textures), applied after the "
+                   help="settings file or profile name (simple, no_textures, tactile_drawing), applied after the "
                         "config; repeat to apply several in order. settings.toml from tuner.html and "
                         "settings_used.toml from a build are settings files")
     p.add_argument("--heights", type=Path, help="same as --settings (heights.toml from older tuner pages)")
@@ -212,8 +212,9 @@ def _run(a: argparse.Namespace) -> None:
         print(tr("cli.position", text=p["text"]) if p["text"] else tr("cli.position_alone"))
     scale = tr("cli.parts_scale", scale=m["tactile_scale"]) if m["tactile_scale"] else ""
     print(tr("cli.parts_written", path=out / "parts", n=len(r["parts"]), scale=scale))
-    print(tr("cli.legend_written", stl=out / "legend.stl", parts=out / "legend_parts"))
-    print(tr("cli.description_written", path=out / "description.txt"))
+    if r["legend_parts"]:  # a map already tactile has its own
+        print(tr("cli.legend_written", stl=out / "legend.stl", parts=out / "legend_parts"))
+    print(tr("cli.description_written" if r["legend_parts"] else "cli.drawing_described", path=out / "description.txt"))
     print(tr("cli.notes_written", path=out / "build_notes.txt"))
     print(tr("cli.settings_written", path=out / "settings_used.toml"))
     problems = [tr(f"check.count_{k}", n=c[k]["count"]) for k in ("thin_parts", "narrow_gaps", "narrow_passages",

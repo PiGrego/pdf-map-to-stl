@@ -217,14 +217,15 @@ def test_one_page_with_the_few_things_that_matter(context, app_url):
     assert not p.locator("#cmdSection").is_visible()
     assert [t.split(" ")[0] for t in _tabs(p)] == [
         "Italiano", "English", "Mostra",  # "Interface language" (8 December 2026), "Show the explanations" (26 December)
-        "Mappa", "Aggiungi", "Nome", "Dettagliata", "Braille", "Lingua", "Centro", "Dove", "Al", "QR", "Pendenze",
+        "Mappa", "Aggiungi", "Nome", "Mappa", "Dettagliata", "Braille", "Lingua", "Centro", "Dove", "Al", "QR", "Pendenze",
         "Altre", "Costruisci", "Zoom", "Zoom"]
     words = p.evaluate("""() => { const heard = document.querySelectorAll('.visually-hidden'); heard.forEach(e => { e.hidden = true; });
         const n = t => t.trim().split(/\\s+/).length, lists = [...document.querySelectorAll('select')].filter(e => e.checkVisibility());
         const shut = lists.reduce((s, e) => s + n(e.innerText) - n(e.selectedOptions[0].text), 0);  // of a list only the choice is seen
         const seen = n(document.body.innerText) - shut; heard.forEach(e => { e.hidden = false; }); return seen; }""")
-    assert words < 70, p.evaluate("() => document.body.innerText")  # to see: it was 94, then 44; the name, another map, the
-    # language and the slopes "non sono cose rare" (7 December 2026), and the cone is there before building (26 December 2026)
+    assert words < 75, p.evaluate("() => document.body.innerText")  # to see: it was 94, then 44; the name, another map, the
+    # language and the slopes "non sono cose rare" (7 December 2026), and the cone is there before building (26 December 2026);
+    # and one tick for a map already tactile (30 December 2026)
     assert p.evaluate("() => document.getElementById('more').getBoundingClientRect().bottom < "
                       "document.getElementById('buildSection').getBoundingClientRect().top")  # all in one screen, nothing to scroll
     assert p.locator("h1").text_content() == "Mappa tattile" == p.title()
@@ -1194,3 +1195,37 @@ def test_all_settings_build_again_and_adjust_keeps_them(context, app_url):
     w.wait_for_url(lambda u: new in u)
     w.wait_for_load_state("load")
     assert w.evaluate("() => ENTRIES.find(e => e.key === 'pieces.joints_per_cut').value") == 2
+
+
+def test_a_map_already_tactile_is_one_tick(context, app_url):
+    """"facciamo mettere una spunta per dire che le mappe sono tattili" (30 December 2026): the whole sheet, nothing added."""
+    p = _open(context, app_url)
+    assert p.get_by_label("Mappa già tattile").count() == 1
+    p.wait_for_function("() => ahead.strips")  # the program has said the strips of the plate
+    before = p.evaluate("() => JSON.stringify(buildOptions())")
+    p.check("#tactile")
+    assert p.locator("#presetBox").is_hidden() and p.locator("#slopesBox").is_hidden() and p.locator("#tscaleBox").is_hidden()
+    o = p.evaluate("() => buildOptions()")
+    w, h = p.evaluate("() => [PAGE.width_mm, PAGE.height_mm]")
+    assert o["tactile"] and o["mode"] == "rect" and o["crop"][:2] == [0, 0] and o["crop"][2:] == pytest.approx([w, h], abs=0.11)
+    assert "scale" not in o and "width" not in o and not any(o["details"][k] for k in ("title", "north", "scale_bar", "point"))
+    assert p.evaluate("() => problem()") is None
+    # "sarebbe meglio avere non nascosti il tuning su altezze e larghezze linee": in view, under the tick
+    for label, key, setting, start, new, least in (("Altezza del rilievo", "black_height", "height_mm", 0.6, "0,9", "0,12"),
+                                                   ("Linee larghe almeno", "black_width", "min_width_mm", 0.8, "1,2", "0,4")):
+        field = p.get_by_label(label)
+        assert field.is_visible() and field.bounding_box()["width"] < 100 and o[key] == start and setting not in p.evaluate("() => command()")
+        field.fill("0")
+        assert p.evaluate("() => problem()")[1] == f"{label}: scrivi un numero da {least} a 5."
+        field.fill(new)
+        assert p.evaluate("() => problem()") is None and p.evaluate("() => buildOptions()")[key] == float(new.replace(",", "."))
+        assert f"--set class.drawing.{setting}={new.replace(',', '.')}" in p.evaluate("() => command()")
+    p.evaluate("() => restoreState({...pageState(), blackHeight: 1.2})")  # a map remembers them; a number, from page 2
+    assert p.locator("#blackHeight").input_value() == "1,2" and p.locator("#blackWidth").input_value() == "1,2"
+    p.click("#more > summary")
+    p.click("input[name=mode][value=fixed]")  # a plate of a size: as large as on the sheet, no scale asked
+    o = p.evaluate("() => buildOptions()")
+    assert "scale" not in o and o["crop"][2] - o["crop"][0] == pytest.approx(o["plate"][0], abs=0.01)
+    p.uncheck("#tactile")
+    assert p.locator("#blackBox").is_hidden() and p.locator("#presetBox").is_visible()
+    p.wait_for_function("was => JSON.stringify(buildOptions()) === was", arg=before)  # once the program has said the strips again

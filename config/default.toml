@@ -307,6 +307,8 @@ min_symbol_area_mm2 = 9.0 # isolated areas smaller than this are hard to identif
 # These settings let the same rules work on another export of a map. Every symbol they
 # affect is marked in symbols.csv and description.txt, and the build prints a warning.
 [recognition]
+tactile_drawing = false   # true: the map is already tactile, made for swell paper. Its black rises as it is drawn (class.drawing), at
+                          # the size of the sheet; no symbol is recognised, nothing is simplified, and there is no legend
 size_scale = "auto"       # sizes in the rules times this; "auto" = measured on the dot screens
 colour_match_de = 10.0    # an unknown colour takes the nearest rule colour within this distance (2 = just visible); 0 = off
 colour_margin_de = 3.0    # ...only if every other rule colour is at least this much farther
@@ -671,6 +673,15 @@ min_width_mm = 0.8
 shape = "as_drawn"
 merge_gaps = false
 label = { it = "curva di livello", en = "contour" }
+
+[class.drawing]                     # the black of a map that is already tactile (recognition.tactile_drawing). Swell paper rises by
+role = "object"                     # about 0.5 mm, all of it alike: 0.6 is the nearest of our heights
+colour = [35, 31, 32]
+group = "lines"
+height_mm = 0.6
+min_width_mm = 0.8                  # thinner lines are drawn this wide: two nozzles, as whatever stands up ([print])
+shape = "as_drawn"
+label = { it = "disegno della mappa", en = "drawing of the map" }
 
 # Not shown on the tactile map (no tactile use, or decoration of other symbols).
 [class.outline]

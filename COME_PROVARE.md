@@ -40,6 +40,9 @@ Serve un computer con Windows e la connessione a internet.
    https://oomap.dna-software.co.uk/. Cerca il posto, fai clic dove vuoi il centro del foglio, apri "Rendering options" e
    accendi "Show driveways" (le strade d'accesso alle case, di partenza spente). Poi premi "Save & get PDF map" e aggiungi
    qui il PDF. Sulla tavoletta c'è solo quello che il sito ha disegnato: controlla che ci sia quello che ti serve.
+   **Se la mappa è già tattile**, cioè disegnata per la carta a rilievo, spunta "Mappa già tattile": il nero del
+   foglio va in rilievo com'è, alla stessa grandezza, e non serve scegliere altro. Premi "Costruisci".
+   Sotto la spunta puoi cambiare l'altezza del rilievo (0,6 mm) e la larghezza minima delle linee (0,8 mm).
 3. **Tavoletta:** "Dettagliata" o "Semplice". **Scritte:** "Braille e testo in nero" (già scelto), "Braille"
    o "Solo testo in nero". Il testo in nero sono le lettere normali, qui in rilievo.
    **Lingua della tavoletta:** quella del Braille, della legenda e della descrizione.
