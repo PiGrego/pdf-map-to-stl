@@ -85,6 +85,7 @@ class SymbolRule:
     pitch_mm: float | None = None
     vertical: bool = False  # only straight lines standing upright on the page (north lines): see upright_line
     dashed: bool | None = None  # strokes: only those the PDF draws in dashes (true), only whole ones (false)
+    marks_mm: float | None = None  # strokes: only lines with marks this wide on them (Primitive.marks_mm): a power line
     maker: str = ""  # only on PDFs made by this program (in their Creator or Producer, case ignored); "" = every PDF
 
     def for_maker(self, maker: str) -> bool:
@@ -110,16 +111,18 @@ class SymbolRule:
             return False
         if self.max_extent_mm is not None and p.extent_mm > self.max_extent_mm * scale:
             return False
-        for want, got in ((self.dot_mm, p.dot_mm), (self.pitch_mm, p.pitch_mm)):
+        for want, got in ((self.dot_mm, p.dot_mm), (self.pitch_mm, p.pitch_mm), (self.marks_mm, p.marks_mm)):
             if want is not None and abs(got - want * scale) > DOT_TOLERANCE * want * scale:
                 return False
         return not self.vertical or upright_line(p)
 
 
 SYMBOL_KEYS = {"class", "isom", "kind", "rgb", "rgb_tol", "min_width_mm", "max_width_mm", "min_extent_mm",
-               "max_extent_mm", "dot_mm", "pitch_mm", "vertical", "dashed", "maker"}  # the keys of a [[symbol]] rule
+               "max_extent_mm", "dot_mm", "pitch_mm", "vertical", "dashed", "marks_mm", "maker"}  # the keys of a [[symbol]] rule
 NOT_SHOWN = "not_shown"  # the class of a symbol told not to be on the model (every config has it)
+RAILWAY = "railway"  # the class of railways and tram lines: no symbol of its own on the plate, so whoever reads it must be told that there is one
 TOLD = "told by hand (recognition.known)"  # what symbols.csv says of a symbol recognised that way
+RULE_KINDS = ("any", "fill", "stroke", "dots", "pattern", "x")  # what a [[symbol]] rule can be about; "x" = compose._object_signs
 KNOWN_WIDTH_MM = 0.02  # a told stroke matches widths at most this different
 KNOWN_COLOUR = 1  # ...and a told colour values at most this different
 KNOWN_DOTS = 0.05  # ...and told dots sizes at most this share different
@@ -488,6 +491,10 @@ class Recognition:
     size_scale: float | str = "auto"  # sizes in the rules times this; "auto" = from the dot screens found
     colour_match_de: float = 10.0  # an unknown colour takes the nearest rule colour within this distance; 0 = off
     colour_margin_de: float = 3.0  # ...only if every other rule colour is at least this much farther
+    objects_by_shape: bool = True  # a black X or small ring is an object (class man_made_object), a blue X or asterisk a fountain, however wide the lines
+    blank_outside: bool = True  # the blank paper round the map is outside it, not forest: the map ends there, with a raised line (paper.py)
+    blank_width_mm: float = 8.0  # ...where a ball so wide (page mm) gets, rolling in from the edge of the sheet
+    railway_as_wall: bool = True  # a railway, a black line with white dashes along it, is felt as a wall; False = not on the plate
     lone_dash_class: str = "footpath"  # a stroke of a cross class that no stroke crosses (a path dash) gets this
     known: tuple = ()  # kinds of symbols of this map told by hand ("this is a ..."), tried before the rules
     outline_width_mm: float | str = "auto"  # lines up to this wide (page mm) are outlines, not walls; "auto" = as around buildings; 0 = off
@@ -1097,6 +1104,8 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
                              f"Known: {', '.join(sorted(SYMBOL_KEYS))}")
         if s["class"] not in classes:
             raise ValueError(f"symbol rule uses undefined class {s['class']!r}")
+        if s.get("kind", "any") not in RULE_KINDS:
+            raise ValueError(f"symbol rule {s.get('isom', '?')!r}: kind must be one of {RULE_KINDS}, not {s['kind']!r}")
         rules.append(
             SymbolRule(
                 cls=s["class"],
@@ -1112,6 +1121,7 @@ def from_dict(data: dict, sources: list[str] | None = None) -> Config:
                 pitch_mm=s.get("pitch_mm"),
                 vertical=bool(s.get("vertical", False)),
                 dashed=None if s.get("dashed") is None else bool(s["dashed"]),
+                marks_mm=s.get("marks_mm"),
                 maker=str(s.get("maker", "")).strip(),
             )
         )
@@ -1397,6 +1407,8 @@ def _recognition(d: dict, classes: dict) -> Recognition:
         raise ValueError(f"recognition.max_unknown_share is above 0 and at most 1, not {rec.max_unknown_share:g}")
     if min(rec.fill_rings_max_mm, rec.symbol_disc_mm) < 0:
         raise ValueError("recognition.fill_rings_max_mm and recognition.symbol_disc_mm must be 0 or more")
+    if rec.blank_width_mm <= 0:
+        raise ValueError(f"recognition.blank_width_mm is above 0, not {rec.blank_width_mm:g}")
     if rec.stairs_min_steps < 2 or min(rec.stairs_max_step_mm, rec.stairs_max_gap_mm) <= 0:
         raise ValueError("recognition: stairs_min_steps is at least 2, stairs_max_step_mm and stairs_max_gap_mm above 0")
     if rec.cliff_tags_min < 2 or min(rec.cliff_tags_max_mm, rec.cliff_tags_max_gap_mm) <= 0:

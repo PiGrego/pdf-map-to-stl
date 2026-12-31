@@ -67,6 +67,7 @@ printer_changes = "Fitted to this printer (settings [print]):"
 braille_left_out = "Braille: these signs have no cell and are not written: {signs}. If they matter, change the text."
 braille_plain = "Braille: written as the plain letter: {signs}."
 hold_heading = "HOW TO HOLD IT"
+table = "Lay it on the table: the top is away from you, the bottom is near you."
 where_heading = "WHERE IT IS"
 slopes_heading = "SLOPES"
 legend_heading = "LEGEND (also on a separate plate)"
@@ -75,7 +76,7 @@ check_heading = "TACTILE CHECK"
 files_heading = "FILES"
 pieces_heading = "PIECES"
 pieces_reader_row = "The plate is in {n} pieces to put side by side, in a row."
-pieces_reader_column = "The plate is in {n} pieces to put one above the other."
+pieces_reader_column = "The plate is in {n} pieces to put together in a line, from the far side to the side near you."
 pieces_reader_grid = "The plate is in {n} pieces to put together: {rows} rows of {columns}."
 pieces_bed = "The plate, {w} by {h} mm, is larger than the printer's bed ({bw} by {bd} mm, size.bed_mm, keeping {m} mm free on each side: pieces.margin_mm). It comes out in {n} equal pieces, {rows} rows (A, B... from the top) of {columns} (1, 2... from the left), each at most {uw} by {ud} mm. With pieces.enabled = false it comes out as one file."
 pieces_more = "In {n} pieces instead of the {asked} the bed would need: so each file has at most {max} triangles (output.max_triangles, output.split_over_max)."
@@ -98,6 +99,8 @@ pieces_joints_how = "To put the pieces together: lay the bottom right piece on t
 north_up = "North is up, and every text reads left to right with north at the top."
 edge = "The map has the shape of the chosen window; a raised line runs along its edge, and outside it the plate is flat."
 edge_margins = "A raised line shows where the map ends."
+edge_blank = "The map ends before the edge of the plate: a raised line shows where, and outside it the plate is flat."
+blank_outside = "Edge of the map: there is blank paper around the map ({share} % of the chosen window). There the plate is flat, outside the raised line; what stands alone on that white (title, tables, logos) is left out (recognition.blank_outside)."
 north_rose = "At the top right is a compass rose, a star: one half of each point is solid and the other is hollow. The top point, with an N in letters on it, points north."
 north_guide = "At the top right is the north symbol: a ring open at the top, with a line in the middle and a handle below. The n {script}, above the ring, is on the north side."
 corner = "The top-right corner of the plate is cut off."
@@ -132,8 +135,8 @@ maker = "PDF made with {maker}: its {n} colour rules are used too (the [[symbol]
 nearest_one = "1 kind of symbol recognised by the nearest rule colour, not an exact one (recognition.colour_match_de): check it in symbols.csv."
 nearest = "{n} kinds of symbol recognised by the nearest rule colour, not an exact one (recognition.colour_match_de): check them in symbols.csv."
 not_walls = { one = "{n} black line as thin as those around buildings (or a dash of a path) is not a wall (recognition.outline_width_mm, dashed_gap_mm).", other = "{n} black lines as thin as those around buildings (or dashes of a path) are not walls (recognition.outline_width_mm, dashed_gap_mm)." }
-rings = { one = "{n} small ring of water (a fountain or a well, up to {mm} mm on the page) shown as a full disc (recognition.fill_rings).", other = "{n} small rings of water (fountains or wells, up to {mm} mm on the page) shown as full discs (recognition.fill_rings)." }
-basins = { one = "{n} small ring of water (a fountain or a well, up to {mm} mm on the page) shown as a fountain: a raised ring around a hollow (recognition.fill_rings_symbol).", other = "{n} small rings of water (fountains or wells, up to {mm} mm on the page) shown as fountains: a raised ring around a hollow (recognition.fill_rings_symbol)." }
+rings = { one = "{n} small sign of water (a fountain or a well: a blue ring up to {mm} mm on the page, an X or a square) shown as a full disc (recognition.fill_rings).", other = "{n} small signs of water (fountains or wells: blue rings up to {mm} mm on the page, X's or squares) shown as full discs (recognition.fill_rings)." }
+basins = { one = "{n} small sign of water (a fountain or a well: a blue ring up to {mm} mm on the page, an X or a square) shown as a fountain: a raised ring around a hollow (recognition.fill_rings).", other = "{n} small signs of water (fountains or wells: blue rings up to {mm} mm on the page, X's or squares) shown as fountains: a raised ring around a hollow (recognition.fill_rings)." }
 grouped = "Map symbols grouped into tactile classes (the [[symbol]] rules of the config):"
 merged = " ({off} is switched off, so it is shown as {shown}: class.{cls}.enabled)"
 switched_off = "{name} (switched off)"
@@ -152,6 +155,8 @@ smooth_full = "at the full height of the class"
 joined = "Layers joined with “Join to…” (class.NAME.same_as): {list}."
 joined_item = "{off} into {shown}"
 legend_joined = "; it also includes: {list}"
+railway = "Take care: there is a railway or a tram line {where}. It cannot be felt on the plate."
+railway_wall = "Take care: there is a railway {where}. Its tracks feel like walls."
 note_fitted = "; in the narrowest pieces the pattern is smaller"
 note_smooth_full = "; some very narrow pieces are smooth"
 standard_item = "{name} as a {size} mm {shape} ({count} on the map)"
@@ -185,7 +190,7 @@ north_guide_box = "At the top right of the box is the north symbol: a ring open 
 title_box = { one = "The title {script}, \"{title}\", is at the top left of the box.", other = "The title {script} is at the top left of the box, on {n} lines: {title}." }
 box_notes = "The box of the information is {w} by {h} mm, in the corner {corner} (info.box_from_mm); the map takes the rest of the plate."
 list_and = " and "
-ring_symbols = { one = "{n} small ring of water (a fountain or a well, up to {mm} mm on the page) shown by the symbol of fountains (recognition.fill_rings_symbol).", other = "{n} small rings of water (fountains or wells, up to {mm} mm on the page) shown by the symbol of fountains (recognition.fill_rings_symbol)." }
+ring_symbols = { one = "{n} small sign of water (a fountain or a well: a blue ring up to {mm} mm on the page, an X or a square) shown by the symbol of fountains (recognition.fill_rings).", other = "{n} small signs of water (fountains or wells: blue rings up to {mm} mm on the page, X's or squares) shown by the symbol of fountains (recognition.fill_rings)." }
 
 [drawing]  # a map already tactile (recognition.tactile_drawing)
 what = "This map was drawn to be read with the fingers: what is black on the sheet is raised here. The symbols are those of whoever drew it."
@@ -431,6 +436,8 @@ warn_size_scale = "the symbols in this PDF are {factor} times the size the rules
 warn_missing_black = "part of the black of the map is not raised (it may be text written with a font, or an image). What is missing is red in validation_errors.png: look at it before printing the plate."
 warn_agreement = "the model agrees with the PDF on only {pct} of the checked area (validate.min_agreement is {min}). Look at validation_errors.png; an unusual PDF (for example a rotated or re-exported page) can cause this."
 warn_no_driveways = "this OpenOrienteeringMap map was made without the driveways to the houses, so they are missing on the plate. To have them, open Rendering options on the website, turn on Show driveways and download the PDF again."
+warn_railway = "the map has a railway or a tram line, which cannot be felt on the plate: tell whoever reads it. description.txt says so too."
+warn_railway_wall = "the map has a railway, and on the plate its tracks feel like walls: tell whoever reads it. description.txt says so too."
 warn_checked = "only {pct} of the window could be compared with the PDF (validate.min_checked_share is {min}): its colours are not in the symbol rules, or it is not a vector map. Check symbols.csv."
 warn_repair_failed = "I could not make the surface of an STL file fully closed: open it in Bambu Studio, which usually repairs it by itself, and check that it reports no errors."
 warn_open_edges = { one = "an STL file has {n} open edge; the slicer may need to repair it.", other = "an STL file has {n} open edges; the slicer may need to repair it." }
@@ -517,6 +524,8 @@ preview_alt = "Picture of the plate that was built, for sighted people: you can 
 done = "Done."
 unreadable = "I do not know the colours of this map: the plate would be wrong. Press “Adjust” to say what they are."
 no_driveways = "The driveways to the houses are missing: on OpenOrienteeringMap open Rendering options, turn on Show driveways and download the PDF again."
+railway = "Take care: the map has a railway or a tram line, which cannot be felt on the plate. Tell whoever reads it."
+railway_wall = "The map has a railway, and on the plate its tracks feel like walls. Tell whoever reads it."
 done_unknown = "Done. Some symbols of the map are not recognised: press “Adjust”."
 updated = "Updated."
 build_again = "You changed something: press “Build” again."

@@ -34,6 +34,8 @@ and a tactile legend, and checks what is still too fine. Pixels are used only to
  classified primitives
    │  compose.py    terrain: painter's algorithm with polygons → each point has one class
    │                objects: kept as drawn (walls, hedges, trees sit on the terrain)
+   │  paper.py      the blank paper round the map is outside it, not forest: the window
+   │                becomes the map's own shape
    ▼
  map model (PDF points)
    │  size.py       suggested print size from the passages and parts of the map
@@ -92,6 +94,7 @@ each step to a `progress` callback, by its number and name: `step_line` puts the
 | `geometry.py` | PDF path items → Shapely polygons (fill rules, stroke caps/joins, Béziers) | `fill_geometry`, `stroke_geometry` |
 | `config.py` | loads the config and settings files; matches a primitive to a class; writes settings_used.toml | `load_config`, `Config.classify`, `Config.shown_as`, `settings_dict` |
 | `compose.py` | visible terrain + objects | `build_map` |
+| `paper.py` | where the map ends on the sheet: a ball rolls in from outside the page, on a picture of it, and what it reaches is blank paper | `map_ends` |
 | `model3d.py` | layers in mm, textures, standard symbols, Braille title, north symbols, solid, STL | `build_layers`, `build_solid`, `write_stl` |
 | `geo.py` | the position point (one on a plate): coordinates in any form, its cone | `parse_geo`, `pin` |
 | `relief.py` | slopes (optional): bands between contour lines and their levels; the smooth surface through them | `find_relief`, `smooth_surface` |
@@ -303,10 +306,14 @@ What this cannot do yet, in order of what would help most:
    through. White is forest in its PseudO style and plain ground in StreetO, so `load_scene`
    reads the style on the sheet. Ground nobody described is shown as open land, houses and
    gardens (olive) as forbidden, in town too. The bank of a stream is told from a wall by its
-   width (1.6 pt); a power line is as wide as a wall (1 pt) and is taken for one; railways,
-   and marsh, sand and scree patterns are not shown. The map is OpenStreetMap, not a survey:
-   what is missing there is missing on the plate. The website leaves out the driveways to the
-   houses unless "Show driveways" is on: the sheet says so, and the program warns.
+   width (1.6 pt); a power line, as wide as a wall (1 pt), by its masts, painted just before it
+   (`marks_mm`), and is left out. The blue square of a fountain, always of one size, becomes the
+   usual fountain (`objects_by_shape`). Benches, picnic tables and bins, all a black × there, are left
+   out (class `bench`, off): up to 35 on one plate. A railway or a tram line, drawn alike, cannot be felt
+   either: the build and `description.txt` warn that there is one. Marsh, sand and scree patterns are not shown. The
+   map is OpenStreetMap, not a survey: what is missing there is missing on the plate. The website
+   leaves out the driveways to the houses unless "Show driveways" is on: the sheet says so, and
+   the program warns.
 5. **The next step.** Recognise colours by what they are in the standard (the CMYK of each
    ISOM / ISSprOM colour, which every program starts from, and the names of spot colours
    where a PDF keeps them) instead of exact RGB per program. Then the rules would be

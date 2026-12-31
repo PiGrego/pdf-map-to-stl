@@ -100,6 +100,7 @@ class Job:
     unknown: int = 0  # kinds of symbols the program does not know (page "Adjust" asks what they are)
     pieces: dict | None = None  # the plate in pieces that fit the printer's bed: {"n", "rows", "columns"}
     no_driveways: bool = False  # the map was made without the ways to the houses (Scene.no_driveways)
+    railway: str = ""  # the text to show if the map has a railway or a tram line (TactileModel.railway_text)
 
 
 class AppState:
@@ -303,7 +304,7 @@ class AppState:
             if job.state == "running":
                 what, value = end or ("error", ("app.no_memory", {}))  # ended without a word: Windows closed it, short of memory
                 if what == "done":
-                    job.unknown, job.readable, job.pieces, job.no_driveways = value
+                    job.unknown, job.readable, job.pieces, job.no_driveways, job.railway = value
                 else:
                     job.error = value
                 job.state = what
@@ -450,7 +451,8 @@ def build_apart(o: BuildOptions, app: multiprocessing.connection.Connection) -> 
         r = build(o, progress=lambda *step: app.send(("step", step)))
         cut = r.get("pieces")
         app.send(("done", (r["unknown_symbols"], r["readable"],
-                           {"n": len(cut["files"]), "rows": cut["rows"], "columns": cut["columns"]} if cut else None, r["no_driveways"])))
+                           {"n": len(cut["files"]), "rows": cut["rows"], "columns": cut["columns"]} if cut else None,
+                           r["no_driveways"], r["railway"])))
     except Exception as e:  # noqa: BLE001 - any failure is said on the page; its details stay in the black window
         if not isinstance(e, i18n.Problem):
             traceback.print_exc()
@@ -674,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                 job = st.job((q.get("id") or [""])[0])
                 self._json({"state": job.state, "lines": st.lines(job), "error": st.said(job.error) if job.error else "",
                             "page": self._page_url(job), "unknown": job.unknown, "readable": job.readable, "pieces": job.pieces,
-                            "no_driveways": job.no_driveways})
+                            "no_driveways": job.no_driveways, "railway": job.railway})
             elif url.path == "/api/preview":
                 job = st.job((q.get("job") or [""])[0])
                 self._send(200, (job.out / "relief_preview.png").read_bytes(), "image/png")

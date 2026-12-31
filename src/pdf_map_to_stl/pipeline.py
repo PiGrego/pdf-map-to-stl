@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from shapely.geometry import Point, Polygon, box
+from shapely.ops import nearest_points
 
 from . import i18n, pieces
 from .compose import build_map, classify
@@ -43,6 +44,7 @@ from .model3d import (
     split_within,
     write_stl,
 )
+from .paper import map_ends
 from .parts import build_parts, write_parts
 from .preview import check_image, crop_image, plate_pieces_image, relief_image, terraces_image
 from .relief import clip_relief, find_relief
@@ -344,12 +346,12 @@ def auto_code_fits(o: BuildOptions, cfg: Config, centre: tuple[float, float]) ->
 
 def auto_point(o: BuildOptions, cfg: Config, scene: Scene, title: str, centre: tuple[float, float] | None) -> GeoPoint:
     """The point of ``position.auto``: the middle of the window (of a polygon, a place inside it), moved off
-    the cuts of a plate in pieces, where the cone would be cut in two."""
+    the cuts of a plate in pieces, where the cone would be cut in two; if blank paper is there, the map's nearest place."""
     k = cfg.width_mm / (scene.width_pt * PT_TO_MM)  # plate mm per page mm
     x0, y0 = scene.page_rect[:2]
     w, h = cfg.width_mm, scene.height_pt * PT_TO_MM * k
     x, y = w / 2, h / 2  # on the map's part of the plate, from its top-left corner
-    if scene.is_polygon:
+    if scene.is_polygon and not scene.blank_share:
         p = scene.window.centroid if scene.window.contains(scene.window.centroid) else scene.window.representative_point()
         x, y = (p.x - x0) * PT_TO_MM * k, (p.y - y0) * PT_TO_MM * k
     else:
@@ -362,6 +364,10 @@ def auto_point(o: BuildOptions, cfg: Config, scene: Scene, title: str, centre: t
         if plan is not None:
             x = _off(x, plan.xs[1:-1], reach, w)
             y = _off(y, [total - c - top for c in plan.ys[1:-1]], reach, h)
+        if scene.blank_share:
+            room = scene.window.buffer(-reach / k / PT_TO_MM)
+            p = nearest_points(scene.window if room.is_empty else room, Point(x0 + x / k / PT_TO_MM, y0 + y / k / PT_TO_MM))[0]
+            x, y = (p.x - x0) * PT_TO_MM * k, (p.y - y0) * PT_TO_MM * k
     px, py = round(x0 * PT_TO_MM + x / k, 3), round(y0 * PT_TO_MM + y / k, 3)  # page mm, as --geo writes it
     if not centre:  # the cone alone: nobody knows where it is
         return GeoPoint(px, py)
@@ -530,7 +536,7 @@ def _stl_files(stl: dict) -> list[dict]:
 
 
 def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: list[dict] = (), unknown: float = 0.0,
-                   no_driveways: bool = False) -> list[str]:
+                   no_driveways: bool = False, railway: str = "") -> list[str]:
     """Signs that the input, not the map, is the problem: a model that disagrees with the
     PDF, a window that could hardly be checked, an STL that is not closed, symbols known
     only by their nearest colour, symbol sizes that differ from the rules, a mesh repair that failed."""
@@ -556,6 +562,8 @@ def input_warnings(validation: dict, cfg: Config, stls: list[dict], inventory: l
         out.append(i18n.t("pipeline.warn_checked", pct=pct(share, ".0%"), min=pct(cfg.validate.min_checked_share, ".0%")))
     if no_driveways:
         out.append(i18n.t("pipeline.warn_no_driveways"))
+    if railway:
+        out.append(i18n.t(f"pipeline.warn_{railway}"))
     if any(s.get("repair_failed") or (s.get("definition") or {}).get("repair_failed") for s in stls):
         out.append(i18n.t("pipeline.warn_repair_failed"))
     for s in stls:
@@ -608,7 +616,8 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
 
     # 3. Classify and compose: which terrain is visible where; which objects sit on top.
     step("symbols")
-    m = drawing_map(scene) if drawing else build_map(scene, cfg)
+    m = drawing_map(scene) if drawing else map_ends(build_map(scene, cfg), cfg)
+    scene = m.scene  # where the map ends before the window does, its edge is the window (paper.py)
 
     # 4. Size: suggested from the map's details; --width, --scale or the settings override it.
     step("size")
@@ -738,9 +747,11 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
         "outlines": m.outlines,
         "unknown_share": round(unknown, 4),
         "no_driveways": m.scene.no_driveways,
+        "railway": t.railway_text,
+        "blank_share": round(m.scene.blank_share, 4),
         "readable": unknown <= cfg.recognition.max_unknown_share,
         "warnings": input_warnings(validation, cfg, [*_stl_files(stl), *(_stl_files(legend_stl) if legend_stl else []), *parts, *legend_parts],
-                                   inventory, unknown, m.scene.no_driveways),
+                                   inventory, unknown, m.scene.no_driveways, t.railway_text),
         # Pieces too small to print, left out of the STL: crumbs of the geometry (cut ends of the water's waves,
         # 0.0001 mm2 and less, the largest 0.15 x 0.44 mm on the Giardini Margherita): here, not in build_notes.txt,
         # where 139 of them would only alarm the operator.
@@ -762,7 +773,7 @@ def suggest(pdf: Path, page: int = 0, crop_mm: Window | None = None, config: Pat
     set_map_scale(cfg, map_scale, pdf, page)
     drawing = cfg.recognition.tactile_drawing
     scene = load_scene(pdf, page, crop_mm, cfg.smoothing.curve_step_mm, screens=not drawing)
-    sg = sheet_size(scene, cfg) if drawing else suggest_size(build_map(scene, cfg), cfg)
+    sg = sheet_size(scene, cfg) if drawing else suggest_size(map_ends(build_map(scene, cfg), cfg), cfg)
     return sg, describe_size(sg, cfg, sg.width_mm, "")
 
 

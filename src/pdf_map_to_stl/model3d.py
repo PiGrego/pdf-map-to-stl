@@ -41,13 +41,13 @@ from scipy.spatial import cKDTree
 from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import unary_union
+from shapely.ops import substring, unary_union
 
 from . import braille, i18n, letters
 from .compose import MapModel
-from .config import CORNERS, GROOVES, Config, PrintRules, Texture
+from .config import CORNERS, GROOVES, RAILWAY, Config, PrintRules, Texture
 from .drawing import DRAWING, OUTLINE_MM, raised_black
-from .generalize import BLOCKS, generalize
+from .generalize import BLOCKS, Hedges, Way, generalize
 from .geo import GeoPoint, pin, qr_link, qr_matrix
 from .geometry import areal, polygons
 from .relief import Relief, Surface, smooth_surface
@@ -61,6 +61,7 @@ WELD_MM = 1e-5  # vertices closer than this are one vertex for a slicer that wel
 FIT_SCALE_STEP = 0.2  # narrow pieces: the pattern is tried this much smaller at each step
 FIT_SHIFTS = 4  # narrow pieces: positions of the pattern tried per pitch, in each direction
 LIFT_CUT_MM = 0.2  # slopes (relief): everything above this height moves up with its band
+MAP_END = "map end"  # the layer of the raised line round a map that ends before its window does (paper.py)
 DRAPE_OVERLAP_MM = 0.01  # slopes: pieces overlap this much instead of only touching (one closed body)
 
 
@@ -144,6 +145,9 @@ class TactileModel:
     printer: PrintRules | None = None  # [print]: domes cut flat, heights in layers (None: as before 5 December 2026)
     info_box: dict = field(default_factory=dict)  # the box of the information (info.box_from_mm): corner, x_mm, y_mm, w_mm, h_mm
     braille_texts: list[str] = field(default_factory=list)  # every text written in Braille (braille.unwritten checks them)
+    railway: BaseGeometry | None = None  # where the map has a railway or a tram line, if it has no symbol of its own on the plate
+    railway_text: str = ""  # which text says so: "railway" (it cannot be felt) or "railway_wall" (its tracks feel like walls)
+    blank_share: float = 0.0  # the part of the window that is blank paper round the map (paper.py): flat on the plate
 
     def tactile_layers(self) -> list[Layer]:
         """Terrain and object layers (the map's content, without textures and Braille)."""
@@ -597,13 +601,14 @@ def build_layers(
     scale = cfg.width_mm / m.scene.width_pt
     w, h = cfg.width_mm, m.scene.height_pt * scale
     frame = box(0, 0, w, h)
-    if m.scene.is_polygon:  # a polygon window: the map stops at its edge
+    if m.scene.is_polygon:  # a polygon window, or blank paper round the map: the map stops at its edge
         frame = frame.intersection(_to_model(m.scene.window, rect, scale))
     if region is not None:
         frame = frame.intersection(box(*region))
         if frame.is_empty:
             raise ValueError(f"region {region} lies outside the {w:.1f} x {h:.1f} mm model")
-    x0, y0, x1, y1 = frame.bounds  # the plate's map part (a box cut out of it does not change it)
+    # The plate's map part: a box cut out of it does not change it, nor does the blank paper of a window (paper.py).
+    x0, y0, x1, y1 = (0.0, 0.0, w, h) if m.scene.blank_share and region is None else frame.bounds
     w, h = x1 - x0, y1 - y0
     metres_per_mm = PT_TO_MM * cfg.map_scale / scale / 1000 if cfg.map_scale else None  # ground m per model mm
 
@@ -620,8 +625,12 @@ def build_layers(
 
     layers = _map_layers(m, cfg, rect, scale, frame)
     drawn = {cls: unary_union([_to_model(p.geom, rect, scale) for p in m.objects[cls]]) for cls in BLOCKS if m.objects.get(cls)}
-    layers, report = _generalize(layers, cfg, drawn, cfg.generalize.way_through_mm * cfg.size_scale_used * scale / PT_TO_MM)
-    layers += _bead_layers(m, cfg, rect, scale, frame)  # hedges: rows of domes, not generalised
+    least = cfg.generalize.way_through_mm * cfg.size_scale_used * scale / PT_TO_MM if cfg.generalize.open_passages else 0.0
+    rows = _bead_rows(m, cfg, rect, scale, frame)  # hedges: rows of domes, not generalised
+    layers, report = _generalize(layers, cfg, drawn, least, _hedges(rows, drawn, cfg))
+    stand = [g for c, geom in drawn.items() if c not in rows for g in polygons(geom)]
+    stand += [g for lyr in layers if lyr.role == "terrain" and lyr.cls in BLOCKS for g in polygons(lyr.geom)]
+    layers += _bead_layers(rows, cfg, stand, report.ways, least)
     if cfg.recognition.tactile_drawing:  # the black of the sheet, as drawn: not generalised either
         tc = cfg.classes[DRAWING]
         black = _to_model(raised_black(m, tc.min_width_mm / scale), rect, scale).simplify(OUTLINE_MM).intersection(frame)
@@ -677,6 +686,9 @@ def build_layers(
     for i, line in enumerate(lines):
         dots += braille.dot_centres(line, spec, ox + cfg.info.pad_mm, y_title - mg.line_downs[i])
 
+    tracks = [c for c in m.items if c.source == RAILWAY and (c.role == "ignore" or c.cls != RAILWAY)]  # no symbol of its own
+    railway = affinity.translate(_to_model(unary_union([c.prim.geom for c in tracks]), rect, scale).intersection(frame), -x0, -y0 + bottom)
+    railway_text = ("railway" if any(c.role == "ignore" for c in tracks) else "railway_wall") if railway.area > 0 else ""
     plate = box(0, 0, w, total_h)
     c = min(cfg.orientation_corner_mm, w / 3, total_h / 3)
     if c > 0:
@@ -775,14 +787,14 @@ def build_layers(
                             **dome_shape(pattern)))
         if rim is not None and not rim.is_empty:  # lower than the texture (generalize.border_height); in the texture's part
             layers.append(border_layer(layer.cls, rim, z0, top, pattern, cfg, border_mm))
+    inside, around = affinity.translate(frame, -x0, -y0 + bottom), None
     if m.scene.is_polygon and cfg.features.window_edge:
-        # A raised line just outside a polygon window, so the edge of the map can be felt
-        # (outside it the plate is flat, like paved ground).
-        inside = affinity.translate(frame, -x0, -y0 + bottom)
-        band = inside.buffer(cfg.window_edge_mm, 4).difference(inside).intersection(box(0, bottom, w, bottom + h))
-        if not band.is_empty:
-            layers.append(Layer("edge", "edge", cfg.window_edge_height_mm, band))
-    elif cfg.features.map_edge == "margins" and region is None:
+        # A raised line just outside a polygon window, or round the map where the sheet is blank beyond it (MAP_END),
+        # so the edge of the map can be felt (outside it the plate is flat, like paved ground).
+        around = areal(inside.buffer(cfg.window_edge_mm, 4).difference(inside).intersection(box(0, bottom, w, bottom + h)))
+        if not around.is_empty:
+            layers.append(Layer(MAP_END if m.scene.blank_share else "edge", "edge", cfg.window_edge_height_mm, around))
+    if cfg.features.map_edge == "margins" and region is None and (around is None or m.scene.blank_share):
         # A low line in the margin, along the map's edge where a margin (the title, the coordinates)
         # meets it, so the margin is not taken for a street (blind readers, 5 December 2026).
         # It reaches DRAPE_OVERLAP_MM into the map: the patterns the map's edge cuts would only touch
@@ -797,10 +809,13 @@ def build_layers(
             inner = box(bx0 - 1 if bx0 <= 1e-6 else bx0 + e, by0 - 1 if by0 <= 1e-6 else by0 + e,
                         bx1 + 1 if bx1 >= w - 1e-6 else bx1 - e, by1 + 1 if by1 >= total_h - 1e-6 else by1 - e)
             band = box(bx0 - o, by0 - o, bx1 + o, by1 + o).difference(inner).intersection(plate)
+        if around is not None:  # only where the map gets there: elsewhere the line round it is enough
+            band = areal(band.intersection(areal(inside.buffer(e, join_style="mitre").difference(around))))
         if not band.is_empty:
             layers.append(Layer("map edge", "edge", cfg.window_edge_height_mm, band))
     positions, pr = [], cfg.position
-    inside = affinity.translate(frame, -x0, -y0 + bottom)
+    if m.scene.blank_share and region is None:  # a point asked just off the map stands on the flat beside it
+        inside = box(0, bottom, w, bottom + h)
     for p in geo[:1]:  # one point on a plate
         px, py = _to_model(Point(m.scene.page_point(p.x_mm, p.y_mm)), rect, scale).coords[0]
         px, py = px - x0, py - y0 + bottom
@@ -923,7 +938,7 @@ def build_layers(
         [*mg.letter_lines, *([mg.scale_letters[0]] if mg.scale_letters else [])], surface, cfg.printer,
         {"corner": corner, "x_mm": round(box_rect[0], 2), "y_mm": round(box_rect[1], 2), "w_mm": round(ib.width, 2),
          "h_mm": round(ib.height, 2)} if ib is not None else {},
-        braille_texts,
+        braille_texts, railway if railway_text else None, railway_text, m.scene.blank_share,
     )
 
 
@@ -1341,11 +1356,11 @@ def notches(g: BaseGeometry, tc) -> BaseGeometry:
                         for k in range(tc.notches)])
 
 
-def _generalize(layers: list[Layer], cfg: Config, drawn: dict[str, BaseGeometry], way_mm: float):
+def _generalize(layers: list[Layer], cfg: Config, drawn: dict[str, BaseGeometry], way_mm: float, hedges: Hedges | None = None):
     terrain = {lyr.cls: lyr.geom for lyr in layers if lyr.role == "terrain"}
     heights = {lyr.cls: lyr.height_mm for lyr in layers}
     objects = {lyr.cls: lyr.geom for lyr in layers if lyr.role == "object"}
-    terrain, objects, report = generalize(terrain, heights, objects, cfg, drawn, way_mm)
+    terrain, objects, report = generalize(terrain, heights, objects, cfg, drawn, way_mm, hedges)
     # Generalising can leave hairline pieces; nothing that small can be printed or felt.
     out = [Layer(c, "terrain", heights[c], _drop_small(g, cfg.generalize.min_area_mm2)) for c, g in sorted(terrain.items())]
     out += [Layer(c, "object", heights[c], _drop_small(g, cfg.generalize.min_area_mm2), profile=cfg.classes[c].profile)
@@ -1418,27 +1433,76 @@ def _map_layers(m: MapModel, cfg: Config, rect, scale: float, frame: BaseGeometr
     return layers
 
 
-def _bead_layers(m: MapModel, cfg: Config, rect, scale: float, frame: BaseGeometry) -> list[Layer]:
-    """Lines of a class with ``feel = "beads"`` (hedges): a row of small domes ``size_mm`` across,
-    one every ``pitch_mm`` along the line, so that they touch: "grainy" under the finger where a
-    wall is smooth. Each dome is a standard symbol: the row is not generalised."""
-    out = []
+def _bead_rows(m: MapModel, cfg: Config, rect, scale: float, frame: BaseGeometry) -> dict[str, list[LineString]]:
+    """The lines on the plate of each class with ``feel = "beads"`` (hedges): ``_bead_layers`` makes them rows of domes."""
+    out = {}
     for cls, prims in sorted(m.objects.items()):
+        if cfg.classes[cls].feel == "beads":
+            lines = [_to_model(ln, rect, scale).intersection(frame) for p in prims if p.kind == "stroke" for ln in p.lines]
+            out[cls] = [g for ln in lines for g in shapely.get_parts(ln) if g.geom_type in ("LineString", "LinearRing") and g.length > 0]
+    return {cls: lines for cls, lines in out.items() if lines}
+
+
+def _hedges(rows: dict[str, list[LineString]], drawn: dict[str, BaseGeometry], cfg: Config) -> Hedges | None:
+    """The rows that nobody walks through (``drawn``: these classes, as wide as on the map)."""
+    mine = [cls for cls in rows if cls in drawn]
+    wide = [ln.buffer(cfg.classes[cls].size_mm / 2, cap_style="flat") for cls in mine for ln in rows[cls]]
+    return Hedges(unary_union([drawn[cls] for cls in mine]), unary_union(wide), max(cfg.classes[cls].size_mm for cls in mine)) if mine else None
+
+
+ASIDE_STEP_MM = 0.1  # a row that steps aside from a way is worked out at points this far apart
+ASIDE_TIGHT = 0.8  # between two ways with little room the domes reach into them: only this share of half a dome keeps out
+
+
+def _step_aside(row: BaseGeometry, ways: list[Way], half: float) -> list[BaseGeometry]:
+    """``row`` (a line, or the point of a single dome), its domes ``half`` wide on each side of it, beside the ``ways`` that it was
+    in: where it was the nearest to them, on its own side. In pieces, if the ways part two of its points. Where there is no room
+    for it, it stays where the map has it."""
+    ways = [w for w in ways if row.distance(w.line) < w.half_mm + half]
+    if not ways:
+        return [row]
+    xy, middles = shapely.get_coordinates(shapely.segmentize(row, ASIDE_STEP_MM)), shapely.multilinestrings([w.line for w in ways])
+    was = xy.copy()
+    left = np.ones(len(xy), dtype=bool)
+    for share in (1.0, ASIDE_TIGHT):
+        taken = shapely.union_all([w.line.buffer(w.half_mm + share * half, 16) for w in ways])
+        left &= shapely.contains_xy(taken, was)
+        if not left.any():
+            break
+        to = shapely.get_coordinates(shapely.shortest_line(taken.boundary, shapely.points(was[left])))[::2]
+        steps = shapely.linestrings(np.stack([was[left], to], axis=1))
+        fits = (shapely.length(steps) <= max(w.half_mm for w in ways) + half) & ~shapely.intersects(steps, middles)
+        at = np.flatnonzero(left)[fits]
+        xy[at] = to[fits]
+        left[at] = False
+    apart = np.flatnonzero(np.hypot(*np.diff(xy, axis=0).T) > 10 * ASIDE_STEP_MM) + 1
+    pieces = [p[np.r_[True, np.hypot(*np.diff(p, axis=0).T) > 1e-6]] for p in np.split(xy, apart)]
+    return [LineString(p) if len(p) > 1 else Point(p[0]) for p in pieces]
+
+
+def _bead_layers(rows: dict[str, list[LineString]], cfg: Config, stand: list[BaseGeometry], ways: list[Way],
+                 least: float) -> list[Layer]:
+    """The ``rows`` of a class with ``feel = "beads"`` (hedges): small domes ``size_mm`` across, one every ``pitch_mm`` along the
+    line, so that they touch: "grainy" under the finger where a wall is smooth. Each dome is a standard symbol: the row is not
+    generalised. It ends where the line ends on the map, unless something that stands (another row, ``stand``) is nearer than a
+    way through (``least``): until 31 December 2026 there was a dome on each tip, half of it past the end of the hedge, and a way
+    between two hedges was 1.6 mm narrower than on the map. Beside one of the ``ways`` the row steps aside, as a wall does. Not
+    the rows of what can be walked through."""
+    out, lines = [], [ln for lines in rows.values() for ln in lines]
+    near = shapely.STRtree([*lines, *stand])
+    for cls, mine in rows.items():
         tc = cfg.classes[cls]
-        if tc.feel != "beads":
-            continue
-        pts = []
-        for p in prims:
-            if p.kind != "stroke" or not p.lines:
-                continue
-            for ln in p.lines:
-                for piece in shapely.get_parts(_to_model(ln, rect, scale).intersection(frame)):
-                    if piece.geom_type not in ("LineString", "LinearRing") or piece.length <= 0:
-                        continue
-                    n = max(1, round(piece.length / tc.pitch_mm))
-                    pts += [piece.interpolate(k * piece.length / n).coords[0] for k in range(n + 1)]
+        half, pts, blocks = tc.size_mm / 2, [], cls in BLOCKS
+        for ln in mine:
+            tips = [half if blocks and least > 0 and not ln.is_closed and len(near.query(Point(tip), "dwithin", least)) < 2 else 0.0
+                    for tip in (ln.coords[0], ln.coords[-1])]  # one is the row itself
+            length = ln.length - sum(tips)
+            row = substring(ln, tips[0], tips[0] + length) if length > 0 else ln.interpolate(0.5, normalized=True)
+            for part in _step_aside(row, ways if blocks else [], half):
+                n = max(1, round(part.length / tc.pitch_mm))
+                pts += [part.interpolate(k * part.length / n).coords[0] for k in range(n + 1)] if part.length > 0 else [part.coords[0]]
         if pts:
-            geom = unary_union([Point(x, y).buffer(tc.size_mm / 2, 16) for x, y in pts])
+            geom = unary_union([Point(x, y).buffer(half, 16) for x, y in pts])
             out.append(Layer(cls, "object", tc.height_mm, geom, profile="beads", points=tuple(pts), size_mm=tc.size_mm))
     return out
 

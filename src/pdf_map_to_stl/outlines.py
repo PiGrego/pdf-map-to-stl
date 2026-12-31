@@ -166,17 +166,19 @@ def dash_rows(items, walls: list[int], cfg: Config) -> set[int]:
             i = row[i]
         return i
 
-    links = []
-    for a, b in cKDTree(np.array(ends)).query_pairs(rec.dashed_gap_mm / PT_TO_MM):
+    links, next_to = [], set()
+    pairs = cKDTree(np.array(ends)).query_pairs(rec.dashed_gap_mm / PT_TO_MM)
+    for d, a, b in sorted((float(np.hypot(*(ends[b] - ends[a]))), a, b) for a, b in pairs):
         i, j = owner[a], owner[b]
         gap = ends[b] - ends[a]
-        d = float(np.hypot(*gap))
         if (i == j or d * PT_TO_MM < ROW_TOUCH_MM
                 or abs(items[dashes[i][0]].prim.width_mm - items[dashes[j][0]].prim.width_mm) > 0.02):
             continue
         if way[a] @ gap > ROW_STRAIGHT * d and -(way[b] @ gap) > ROW_STRAIGHT * d:
             row[first(i)] = first(j)
-            links.append((i, d * PT_TO_MM))
+            if not next_to & {a, b}:  # the nearest first: past a short dash, the one after it is near too
+                links.append((i, d * PT_TO_MM))
+                next_to |= {a, b}
     rows, gaps = defaultdict(list), defaultdict(list)
     for i in range(len(dashes)):
         rows[first(i)].append(i)

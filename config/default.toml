@@ -218,7 +218,8 @@ legend_frame_mm = 1.2     # ...this high: twice the ridges of the portici, not t
 legend_column_line = true # a low line between two columns of the legend, each column as wide as its widest name ("lo spazio
                           # tra le due colonne della legenda ... possono essere ravvicinate, al massimo puoi usare una riga
                           # per separarle", 6 December 2026)
-window_edge = true        # polygon windows: a raised line along the map's edge (outside it the plate is flat)
+window_edge = true        # where the map ends before the plate does (a polygon window, blank paper round the map): a raised line
+                          # along its edge (outside it the plate is flat)
 map_edge = "margins"      # a raised line (output.window_edge_height_mm) where the map meets the margins with the title and the QR code, so the
                           # margin is not taken for a street ("evidenziare dove la mappa finisce", 5 December 2026); "none"
 
@@ -251,8 +252,8 @@ round_corners_mm = 0.0    # round sharp corners of areas and objects with this r
 trees_in_forest = false   # false: no tree symbol inside a forest with domes like trees (class.forest.domes_mm): it would feel like one of them
 clean_slivers = true      # strips narrower than sliver_mm are drawing artefacts: give them to the neighbour
 sliver_mm = 0.4
-open_passages = true      # widen passages between raised areas, and the ways between walls, to tactile.min_gap_mm
-way_through_mm = 0.25     # two walls this far apart on the map (page mm) leave a way through: a gate, a stairway, an alley. The
+open_passages = true      # widen passages between raised areas, and the ways between walls and hedges, to tactile.min_gap_mm
+way_through_mm = 0.25     # two walls or hedges this far apart on the map (page mm) leave a way through: a gate, a stairway, an alley. The
                           # standard asks for 0.4 mm ("passages between symbols representing uncrossable features should be 0.4 mm",
                           # ISSprOM 2019-2, 3.3), but on five maps stairways and ramps go down to 0.26; below that are the gaps
                           # between the pieces of one line. Nearer walls are joined (merge_close_objects). 0 = off: every gap up to
@@ -315,6 +316,17 @@ tactile_drawing = false   # true: the map is already tactile, made for swell pap
 size_scale = "auto"       # sizes in the rules times this; "auto" = measured on the dot screens
 colour_match_de = 10.0    # an unknown colour takes the nearest rule colour within this distance (2 = just visible); 0 = off
 colour_margin_de = 3.0    # ...only if every other rule colour is at least this much farther
+objects_by_shape = true   # a black X (two short lines crossing at their middles) or a small black ring is an object (class.man_made_object),
+                          # a blue X or asterisk (ISSprOM 313) and the blue square of OpenOrienteeringMap a fountain (class.fountain),
+                          # whatever the width of its lines: each map program draws them its own way, and those the rules did not
+                          # know were taken for walls or dashes, or lost (31 December 2026); false = only the [[symbol]] rules
+blank_outside = true      # the blank paper round the map (white, like the forest) is outside the map: a raised line follows the map's edge
+                          # and the plate is flat beyond it; a title, a table, a logo alone on that white are left out. false = forest,
+                          # as until 0.10.0. Not on OpenOrienteeringMap sheets, all map; nor without features.window_edge
+blank_width_mm = 8.0      # ...where a ball this wide (page mm) gets, rolling in from the edge of the sheet without touching the drawing
+railway_as_wall = true    # a black line with white dashes along it is a railway (ISOM, ISSprOM 509), whatever its width: it is felt as a
+                          # wall, since nobody walks across it; false = not on the plate. Either way the description says where it is
+                          # (31 December 2026: it did not). class.railway can give it a symbol of its own
 lone_dash_class = "footpath"  # crosses are two strokes in an X: a lone short stroke (a path dash) gets this class
 outline_width_mm = "auto" # black lines up to this wide (page mm) are outlines, not walls: "auto" = as the lines around buildings; 0 = off
 outline_margin = 1.06     # ...times this
@@ -657,6 +669,16 @@ shape = "cross"
 size_mm = 3.5
 merge_gaps = false
 label = { it = "oggetto", en = "object" }
+[class.bench]                       # on OpenOrienteeringMap every bench, picnic table and bin that OpenStreetMap knows is an X: up to 35
+role = "object"                     # crosses on one plate ("Imagine being blind: do you need that much information?"). Off by default.
+enabled = false                     # An X that a mapper chose to draw, on other maps, is a man-made object
+colour = [35, 31, 32]
+height_mm = 1.2
+min_width_mm = 0.9
+shape = "cross"
+size_mm = 3.5
+merge_gaps = false
+label = { it = "panchina o cestino", en = "bench or bin" }
 [class.footpath]                    # ISSprOM 505 footpath (dashed). Off by default. On: a raised
 role = "object"                     # line; merge_close_objects joins its dashes.
 group = "lines"           # heading in the app and the tuner: "ground", "objects" or "lines"
@@ -708,6 +730,13 @@ label = { it = "linee del nord", en = "north lines" }
 [class.grey_line]
 role = "ignore"
 label = { it = "linea grigia", en = "grey line" }
+[class.power_line]                  # one walks under it; the guidebook has no symbol for it
+role = "ignore"
+label = { it = "linea elettrica", en = "power line" }
+[class.railway]                     # nor for this: the build warns, since a railway is dangerous to cross and cannot be felt, or feels like
+                                    # a wall (recognition.railway_as_wall)
+role = "ignore"
+label = { it = "ferrovia o tram", en = "railway or tram" }
 [class.unclassified]
 role = "ignore"
 label = { it = "non riconosciuti", en = "unclassified" }
@@ -717,6 +746,7 @@ label = { it = "non riconosciuti", en = "unclassified" }
 # Optional: min_width_mm / max_width_mm (strokes), min_extent_mm / max_extent_mm
 # (bbox of the source path), dot_mm / pitch_mm (dot screens, matched within 15 %),
 # dashed = true / false (strokes the PDF draws in dashes / whole),
+# marks_mm (only lines with marks this wide on them, short strokes painted just before the line, within 15 %: a power line),
 # vertical = true (only straight lines within 3 degrees of the page's vertical: north lines),
 # maker = "program" (only on PDFs made by that program: its name is in the PDF's Creator or
 # Producer, case ignored; on other PDFs the rule does not exist, not even as a nearest colour).
@@ -1062,11 +1092,57 @@ kind = "fill"
 rgb = [47, 180, 87]
 maker = "OpenOrienteeringMap"
 [[symbol]]
-class = "not_shown"
-isom = "? railway or tram, the white between its dashes"
+class = "railway"
+isom = "509 railway or tram: the white between its dashes"
 kind = "stroke"
 rgb = [255, 255, 255]
 max_width_mm = 0.7
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "railway"
+isom = "509 railway or tram: its black edge"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 1.04
+max_width_mm = 1.075
+dashed = false
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "railway"
+isom = "509 railway: its black edge (street maps)"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.8
+max_width_mm = 0.825
+dashed = false
+maker = "OpenOrienteeringMap StreetO"
+[[symbol]]
+class = "railway"
+isom = "509 railway or tram: its black dashes"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.69
+max_width_mm = 0.9
+dashed = true
+maker = "OpenOrienteeringMap"
+# a power line is as wide as a wall or a fence: only its marks tell it apart (31 December 2026: three of them were walls across a map)
+[[symbol]]
+class = "power_line"
+isom = "510 power line: a line as wide as a wall, with its own marks"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.34
+max_width_mm = 0.365
+marks_mm = 0.423
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "power_line"
+isom = "510 power line: the marks across it"
+kind = "stroke"
+rgb = [0, 0, 0]
+min_width_mm = 0.41
+max_width_mm = 0.435
+max_extent_mm = 1.8
 maker = "OpenOrienteeringMap"
 [[symbol]]
 class = "not_shown"
@@ -1146,6 +1222,12 @@ class = "north_line"
 isom = "601 magnetic north line"
 kind = "stroke"
 rgb = [128, 128, 255]
+maker = "OpenOrienteeringMap"
+[[symbol]]
+class = "bench"
+isom = "bench, picnic table or bin: an X"
+kind = "x"                # recognised by its shape (recognition.objects_by_shape): its lines are as wide as those round a building
+rgb = [0, 0, 0]
 maker = "OpenOrienteeringMap"
 [[symbol]]
 class = "not_shown"

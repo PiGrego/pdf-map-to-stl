@@ -25,7 +25,7 @@ from shapely.geometry import LineString, MultiLineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .config import NOT_SHOWN, Config, estimate_size_scale
+from .config import NOT_SHOWN, RAILWAY, TOLD, Config, estimate_size_scale
 from .geometry import polygons
 from .outlines import not_walls
 from .scene import PT_TO_MM, Primitive, Scene
@@ -71,7 +71,9 @@ def classify(scene: Scene, cfg: Config) -> list[Classified]:
             continue  # what is painted under it shows, as if it were not there
         shown = cfg.shown_as(source)
         out.append(Classified(p, shown or source, isom, cfg.role(shown) if shown else "ignore", source))
-    return _stairs(_filled_rings(_symbol_discs(_lone_dashes(_course_halos(out, cfg), cfg), cfg), cfg), cfg)
+    out = _north_pieces(_course_halos(out, cfg), scene, cfg)
+    out = _lone_dashes(_object_signs(_railways(out, scene, cfg), cfg), cfg)
+    return _stairs(_filled_rings(_water_signs(_symbol_discs(out, cfg), cfg), cfg), cfg)
 
 
 RING_NOTE = "small closed ring, filled"
@@ -414,6 +416,150 @@ def _filled_rings(items: list[Classified], cfg: Config) -> list[Classified]:
 
 
 RING_ROUND = 0.95  # a ring fills at least this share of its convex hull
+SIGN_MM = 1.1  # a sign of water becomes a disc this wide (page mm): the ring of a fountain, as the map programs draw it
+SQUARE_MM = 3.5  # a blue square up to this large is a sign (page mm; 2.5 on OpenOrienteeringMap, 3.2 on its largest scales)...
+SQUARE_WIDE = 0.12  # ...if its line is at least this share of its size: the bank of a square pool is thinner
+STAR_ANGLE = 0.6  # the lines of an asterisk cross at 60 degrees: the cosine of the angle is at most this
+
+
+def _water_signs(items: list[Classified], cfg: Config) -> list[Classified]:
+    """Water has other signs that are always drawn in one size: a blue asterisk (ISSprOM 2019-2, 313, "prominent water feature"),
+    an X on older maps (22 of them on five maps, most in the parks of Bologna), and the blue square of a
+    fountain on OpenOrienteeringMap, larger than a ring can be (``fill_rings_max_mm``). Taken as drawn, an X was a ragged
+    little hollow and the square a moat (31 December 2026). They become the disc of a small ring: a fountain
+    (``_filled_rings``)."""
+    rec = cfg.recognition
+    if not rec.objects_by_shape:
+        return items
+    mine = [i for i, c in enumerate(items) if c.prim.kind == "stroke" and c.source in rec.fill_rings and c.role == "terrain"]
+    out = list(items)
+
+    def sign(i: int, x: float, y: float) -> None:
+        c = items[i]
+        out[i] = replace(c, prim=replace(c.prim, geom=Point(x, y).buffer(SIGN_MM / 2 / PT_TO_MM)), isom=f"{c.isom}: {RING_NOTE}")
+
+    part = {}  # line -> the first line of its sign, that stands for all of it
+    for i, j, x, y in _crosses(items, mine, cfg, 3, STAR_ANGLE):
+        if part.setdefault(i, i) == i:
+            sign(i, x, y)
+        if part.setdefault(j, part[i]) != j:
+            c = items[j]
+            out[j] = Classified(c.prim, NOT_SHOWN, f"{c.isom}: {DISC_NOTE}", "ignore", NOT_SHOWN)
+    for i in mine:
+        p = items[i].prim
+        size = p.extent_mm + p.width_mm
+        if rec.fill_rings_max_mm < size <= SQUARE_MM and p.width_mm >= SQUARE_WIDE * size and len(p.lines) == 1 and _square(p.lines[0]):
+            sign(i, *p.lines[0].envelope.centroid.coords[0])
+    return out
+
+
+def _square(ring: LineString) -> bool:
+    """Is it a closed line with four equal sides and square corners? It may be turned."""
+    if not ring.is_ring:
+        return False
+    g = Polygon(ring.coords)
+    frame = g.minimum_rotated_rectangle
+    if frame.geom_type != "Polygon" or g.area < 0.97 * frame.area:
+        return False
+    a, b = (LineString(frame.exterior.coords[k:k + 2]).length for k in (0, 1))
+    return min(a, b) >= 0.9 * max(a, b)
+
+
+OBJECT = "man_made_object"
+X_NOTE = "two short lines crossing in an X: an object, whatever their width"
+O_NOTE = "a small black ring: an object, whatever its width"
+X_LONG_MM = (0.7, 2.6)  # the lines of an X are so long (page mm)...
+X_WIDE = (0.08, 0.3)  # ...so wide, as a share of their length: thinner ones are a drawing, thicker ones a block
+X_MIDDLE = 0.1  # ...cross at their middles, within this share of their length
+X_SAME = 0.12  # ...are equally long, within this
+X_ANGLE = 0.35  # ...and the cosine of the angle between them is at most this (from 70 degrees up)
+DASH_ON = 0.9  # a dash goes on in the next one: the cosine of the angle between them, and to the gap, is at least this
+O_MM = (0.6, 1.3)  # a ring is so large (page mm)...
+O_DOT_MM = 3.0  # ...or so large with a black dot in its middle: a monument
+O_WIDE = (0.15, 0.4)  # ...and its line so wide, as a share of its size: the outline of a round building is thinner
+
+
+def _object_signs(items: list[Classified], cfg: Config) -> list[Classified]:
+    """A man-made object is a black X or a small black ring on the map (ISSprOM 540 and 539; with a dot in it, 526, a small
+    monument). The rules know them by the width of their lines, and every map program draws its own: on one club map
+    14 X's and 26 rings were taken for dashes of a path and lost, on OpenOrienteeringMap every bench for the frame of a
+    building (31 December 2026). So what has that form is an object, whatever the rules took it for
+    (``recognition.objects_by_shape``). A rule with ``kind = "x"`` says otherwise for the X's of its maker: there they are
+    benches and bins, too many for a plate."""
+    if not cfg.recognition.objects_by_shape or OBJECT not in cfg.classes:
+        return items
+    mine = [i for i, c in enumerate(items) if c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK and c.isom != TOLD and c.source != OBJECT]
+    found = {k: X_NOTE for i, j, *_ in _crosses(items, mine, cfg) for k in (i, j)}
+    rings = [i for i in mine if not (p := items[i].prim).dashed and len(p.lines) == 1 and p.lines[0].is_ring and _circle(p.lines[0])
+             and O_MM[0] <= p.extent_mm <= O_DOT_MM and O_WIDE[0] <= p.width_mm / p.extent_mm <= O_WIDE[1]]
+    if rings:
+        dots = [(c.prim.geom.centroid, c.prim.extent_mm) for c in items if c.prim.kind == "fill" and max(c.prim.rgb) <= DARK
+                and c.prim.extent_mm <= 0.6 * O_DOT_MM and not c.prim.geom.is_empty]
+        near = cKDTree([(q.x, q.y) for q, _ in dots]) if dots else None
+        for i in rings:
+            p = items[i].prim
+            q = p.lines[0].centroid
+            d, k = near.query((q.x, q.y)) if near is not None else (np.inf, 0)
+            if p.extent_mm <= O_MM[1] or (d * PT_TO_MM <= DISC_OFF_MM and dots[k][1] <= 0.6 * p.extent_mm):
+                found[i] = O_NOTE
+    out = list(items)
+    rules = [r for r in cfg.rules_in_use if r.kind == "x"]
+    for i, note in found.items():
+        c = items[i]
+        rule = next((r for r in rules if note == X_NOTE and r.matches(replace(c.prim, kind="x"), cfg.size_scale_used)), None)
+        source = rule.cls if rule else OBJECT
+        shown = cfg.shown_as(source)
+        out[i] = Classified(c.prim, shown or source, f"{rule.isom if rule else c.isom}: {note}", cfg.role(shown) if shown else "ignore", source)
+    return out
+
+
+def _crosses(items: list[Classified], mine: list[int], cfg: Config, most: int = 2, angle: float = X_ANGLE) -> list[tuple[int, int, float, float]]:
+    """The pairs of short straight lines among ``mine``, equally long and wide, that cross at their middles: an X, or an asterisk
+    of three. For each pair (item, item, x, y): the same item twice where the PDF holds the lines (at most ``most``) as one. Not
+    two dashed paths that cross in the middle of a dash: there the lines go on, after a gap."""
+    bars = []
+    for i in mine:
+        p = items[i].prim
+        if p.dashed or not 1 <= len(p.lines) <= most or p.extent_mm > X_LONG_MM[1]:
+            continue
+        for ln in p.lines:
+            xy = np.asarray(ln.coords)
+            v, length = xy[-1] - xy[0], ln.length * PT_TO_MM
+            if (X_LONG_MM[0] <= length <= X_LONG_MM[1] and X_WIDE[0] <= p.width_mm / length <= X_WIDE[1]
+                    and np.hypot(*v) >= 0.99 * ln.length):
+                bars.append((i, (xy[0] + xy[-1]) / 2, v / np.hypot(*v), length))
+    if len(bars) < 2:
+        return []
+    out = []
+    for a, b in sorted(cKDTree([m for _, m, *_ in bars]).query_pairs(X_MIDDLE * X_LONG_MM[1] / PT_TO_MM)):
+        (i, m, u, la), (j, n, v, lb) = bars[a], bars[b]
+        if (abs(la - lb) <= X_SAME * max(la, lb) and np.hypot(*(m - n)) * PT_TO_MM <= X_MIDDLE * max(la, lb) and abs(u @ v) <= angle
+                and abs(items[i].prim.width_mm - items[j].prim.width_mm) <= SAME_WIDTH_MM
+                and (i == j or len(items[i].prim.lines) == len(items[j].prim.lines) == 1)):
+            out.append((a, b, (m + n) / 2))
+    signs = {bars[k][0] for a, b, _ in out for k in (a, b)}
+    ends = [(xy[k], xy[k] - xy[n], i) for i in mine if i not in signs for ln in items[i].prim.lines if not ln.is_ring
+            for xy in (np.asarray(ln.coords),) for k, n in ((0, 1), (-1, -2))]
+    near = cKDTree([e for e, *_ in ends]) if out and ends else None
+
+    def goes_on(bar: int) -> bool:
+        i, m, u, length = bars[bar]
+        for way in (u, -u):
+            tip = m + way * length / 2 / PT_TO_MM
+            for k in near.query_ball_point(tip, cfg.recognition.dashed_gap_mm / PT_TO_MM):
+                end, along, other = ends[k]
+                gap = end - tip
+                if (abs(items[other].prim.width_mm - items[i].prim.width_mm) <= SAME_WIDTH_MM and way @ gap >= DASH_ON * np.hypot(*gap)
+                        and -(way @ along) >= DASH_ON * np.hypot(*along)):
+                    return True
+        return False
+
+    return [(bars[a][0], bars[b][0], *middle) for a, b, middle in out if near is None or not (goes_on(a) or goes_on(b))]
+
+
+def _circle(ring: LineString) -> bool:
+    """Is it a circle, or nearly? (Of a square this share is 0.79.)"""
+    return 4 * np.pi * Polygon(ring.coords).area >= 0.96 * ring.length ** 2
 
 
 def _lone_dashes(items: list[Classified], cfg: Config) -> list[Classified]:
@@ -496,6 +642,81 @@ def _course_halos(items: list[Classified], cfg: Config) -> list[Classified]:
 
     return [Classified(c.prim, shown or "course", "white halo of the course overprint (painted after the map)",
                        cfg.role(shown) if shown else "ignore", "course") if halo(c) else c for c in items]
+
+
+NORTH = "north_line"
+NORTH_NOTE = "601 magnetic north line: a piece of one"
+NORTH_PIECE_MM = 5.0  # a piece of a north line is at least so long (page mm)...
+NORTH_OFF_MM = 0.5  # ...and lies where one of these lines, evenly spaced, passes, within this
+
+
+def _north_pieces(items: list[Classified], scene: Scene, cfg: Config) -> list[Classified]:
+    """A north line may be cut in pieces, too short for its rule where it has the blue of the water: at Casteldebole two of them
+    were a straight canal, across a road too (31 December 2026). A straight line of the same colour and width as the long ones,
+    on their grid, is one of them."""
+    north = [p for p in scene.long_lines if cfg.classify(p)[0] == NORTH]
+    if not north:
+        return items
+    longest = max((ln for p in north for ln in p.lines), key=lambda ln: ln.length)
+    a, b = np.array(longest.coords[0]), np.array(longest.coords[-1])
+    across = np.array([a[1] - b[1], b[0] - a[0]]) / np.hypot(*(b - a))
+
+    def places(p: Primitive) -> np.ndarray:  # of the ends of its lines, from the longest one, across it
+        return np.array([(np.array(q) - a) @ across for ln in p.lines for q in (ln.coords[0], ln.coords[-1])]) * PT_TO_MM
+    gaps = np.diff(np.sort(np.concatenate([places(p) for p in north])))
+    step = min(gaps[gaps > 2 * NORTH_OFF_MM], default=np.inf)
+    drawn = {(p.rgb, round(p.width_mm, 2)) for p in north}
+
+    def piece(c: Classified) -> bool:
+        p = c.prim
+        if p.kind != "stroke" or c.source == NORTH or c.isom == TOLD or (p.rgb, round(p.width_mm, 2)) not in drawn or not p.lines:
+            return False
+        if not all(ln.length * PT_TO_MM >= NORTH_PIECE_MM and len(ln.simplify(NORTH_OFF_MM / PT_TO_MM).coords) == 2 for ln in p.lines):
+            return False
+        at = places(p)
+        return bool((np.abs(at - step * np.round(at / step) if np.isfinite(step) else at) <= NORTH_OFF_MM).all())
+    shown = cfg.shown_as(NORTH)
+    return [Classified(c.prim, shown or NORTH, NORTH_NOTE, cfg.role(shown) if shown else "ignore", NORTH) if piece(c) else c for c in items]
+
+
+TRACK_NOTE = "509 railway: a black line with white dashes along it (recognition.railway_as_wall)"
+TRACK_WIDE = (0.35, 0.8)  # these dashes are so wide, as a share of the width of the black line (0.55 in the standards)...
+TRACK_SHARE = (0.25, 0.75)  # ...and so long, all together, as a share of its length: a white line all along it is a road
+TRACK_OFF_MM = 0.05  # ...and lie on its middle, within this (page mm)
+
+
+def _railways(items: list[Classified], scene: Scene, cfg: Config) -> list[Classified]:
+    """A black line with white dashes along its middle is a railway (ISOM and ISSprOM 509), whatever the rules took it for: by its
+    width, a wall. It is still felt as one (``recognition.railway_as_wall``), since nobody walks across it, but whoever reads the
+    plate is told: at Casteldebole two tracks were two walls side by side, and nothing said what they were (31 December 2026).
+    With a symbol of its own (``class.railway``) it has that."""
+    def strokes(wanted) -> list[int]:
+        return [i for i, c in enumerate(items) if c.prim.kind == "stroke" and c.prim.lines and c.source != RAILWAY and c.isom != TOLD and wanted(c.prim.rgb)]
+    white = strokes(lambda rgb: rgb == WHITE)
+    black = strokes(lambda rgb: max(rgb) <= DARK) if white else []
+    if not black or RAILWAY not in cfg.classes:
+        return items
+    lines = [MultiLineString(items[i].prim.lines) for i in black]
+    tree, off, on = STRtree(lines), TRACK_OFF_MM / PT_TO_MM, defaultdict(list)
+    for i in white:
+        p = items[i].prim
+        pts = shapely.points([q for ln in p.lines for q in (ln.coords[0], ln.coords[-1], ln.interpolate(0.5, normalized=True).coords[0])])
+        for k in tree.query(pts[0], "dwithin", off):
+            b = items[black[k]].prim
+            if (b.seqno < p.seqno and TRACK_WIDE[0] * b.width_mm <= p.width_mm <= TRACK_WIDE[1] * b.width_mm
+                    and (shapely.distance(lines[k], pts) <= off).all()):
+                on[k].append(i)
+    out = list(items)
+    shown = cfg.shown_as(RAILWAY) or (cfg.shown_as("barrier") if cfg.recognition.railway_as_wall else None)
+    for k, dashes in on.items():
+        long = lines[k].intersection(scene.area).length
+        share = sum(MultiLineString(items[i].prim.lines).intersection(scene.area).length for i in dashes) / long if long else 0.0
+        if not TRACK_SHARE[0] <= share <= TRACK_SHARE[1] and not any(items[i].prim.dashed for i in dashes):
+            continue
+        out[black[k]] = Classified(items[black[k]].prim, shown or RAILWAY, TRACK_NOTE, cfg.role(shown) if shown else "ignore", RAILWAY)
+        for i in dashes:
+            out[i] = Classified(items[i].prim, NOT_SHOWN, f"{TRACK_NOTE}: one of them", "ignore", NOT_SHOWN)
+    return out
 
 
 def visible_terrain(items: list[Classified], page: BaseGeometry, background: str) -> dict[str, BaseGeometry]:

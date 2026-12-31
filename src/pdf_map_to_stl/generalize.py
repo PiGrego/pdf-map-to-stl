@@ -23,6 +23,8 @@ Steps, in order. Each is a setting in ``[generalize]`` or ``[smoothing]`` of the
    open, with ``open_passages``: as wide as ``tactile.min_gap_mm``, or a little less where a wall
    between two of them needs the room, and the walls step aside. Where there is no room for all of
    them, those that a street or a path takes come first; their floor is street from wall to wall.
+   The same for a way between two hedges, or a hedge and a wall: the hedges, rows of domes, step
+   aside when they are made (``model3d._bead_layers``).
 5. ``smoothing.round_corners_mm`` (off by default): sharp corners of areas and objects
    are rounded with this radius; a terrain corner goes to the area next to it.
 
@@ -67,6 +69,14 @@ def _inter(a: BaseGeometry, b: BaseGeometry) -> BaseGeometry:
 
 
 @dataclass
+class Way:
+    """A way through that is open on the plate."""
+
+    line: LineString  # its middle, from one end to the other
+    half_mm: float  # how far it goes on each side
+
+
+@dataclass
 class GeneralizeReport:
     simplified_mm2: float = 0.0  # area that changed class through simplification
     slivers_moved: int = 0
@@ -74,6 +84,7 @@ class GeneralizeReport:
     thin_parts_widened: int = 0
     objects_merged: dict[str, int] = field(default_factory=dict)
     corners_rounded: int = 0
+    ways: list[Way] = field(default_factory=list)  # those opened between walls and hedges
 
     def as_dict(self) -> dict:
         return {
@@ -281,13 +292,18 @@ def _joined(g: BaseGeometry, gap: float, quad: int) -> BaseGeometry:
 
 
 def _with_ways(walls: BaseGeometry, joined: BaseGeometry, drawn: BaseGeometry, blocked: BaseGeometry, street: BaseGeometry,
-               land: BaseGeometry, least: float, width: float, cfg: Config) -> tuple[BaseGeometry, list[BaseGeometry], BaseGeometry]:
+               land: BaseGeometry, least: float, width: float, cfg: Config, hedges: Hedges | None = None,
+               ) -> tuple[BaseGeometry, list[Way], BaseGeometry]:
     """``walls`` joined where they are close (``joined``), but with the ways that the map leaves between them open, as wide as a
     finger needs to feel them; these ways; and those of them along a ``street``, together. The walls beside a way step aside,
     ``width`` wide. The ways along a street are the first to be opened, then the wide ones: beside a footbridge there may be room
-    for one way only."""
+    for one way only. With ``hedges``, the ways between them and beside them too, where there is room for the hedges."""
     gap, quad = cfg.tactile.min_gap_mm, max(1, cfg.smoothing.arc_segments)
-    ways, beside, along = [], [], []
+    ways, beside, along, aside, opened = [], [], [], [], []
+    all_drawn, stand, shut = drawn, walls, joined
+    if hedges:
+        all_drawn, stand = _union(drawn, hedges.drawn), _union(walls, hedges.wide)
+        shut = _joined(stand, gap, quad)
 
     def paved(line: LineString) -> bool:
         return shapely.intersection(line, street).length > 0.5 * line.length
@@ -295,7 +311,7 @@ def _with_ways(walls: BaseGeometry, joined: BaseGeometry, drawn: BaseGeometry, b
     def cuts(way: BaseGeometry, wall: BaseGeometry) -> bool:  # more than a corner of it, or than a fifth of its width all along
         return way.intersects(wall) and _inter(way, wall).buffer(-0.1 * width).area > 0.3 * width**2
     shapely.prepare(street)
-    found = _ways(drawn, walls, joined, blocked, street, least, gap, width)
+    found = _ways(all_drawn, stand, shut, blocked, street, least, gap, width)
     for wide, line, meets in (w for g in sorted(found, key=lambda g: min((not paved(line), -wide) for wide, line, _ in g)) for w in g):
         if meets and not any(w.intersects(Point(meets.coords[-1])) for w in ways):
             continue  # it would lead nowhere
@@ -303,24 +319,27 @@ def _with_ways(walls: BaseGeometry, joined: BaseGeometry, drawn: BaseGeometry, b
         for share in WAY_SHARES:  # narrower where a wall between two ways needs the room
             way = line.buffer(0.5 * share * gap, max(quad, 8))
             strip = _aside(walls, line, bool(meets), way, 0.5 * share * gap, width)
-            strip = strip if land.is_empty else _inter(strip, land)  # not past the edge of the map
-            mine, its = _diff(way, there), _diff(strip, there)
+            green = _aside(hedges.wide, line, bool(meets), way, 0.5 * share * gap, hedges.width) if hedges else Polygon()
+            strip, green = (strip, green) if land.is_empty else (_inter(strip, land), _inter(green, land))  # not past the edge of the map
+            mine, its = _diff(way, there), _diff(_union(strip, green) if hedges else strip, there)
             if not (any(cuts(mine, b) for b in beside) or any(cuts(w, its) for w in ways)):
-                room = way, strip
+                room = way, strip, _union(strip, green) if hedges else strip, Way(line, 0.5 * share * gap)
                 if not _long_wall_lost(walls, drawn, way, strip, gap, width):  # or between two flights of this one
                     break
         if room:
             ways.append(room[0])
-            beside.append(room[1])
+            aside.append(room[1])
+            beside.append(room[2])
+            opened.append(room[3])
             along += [room[0]] if paved(line) else []
     if not ways:
-        return joined, ways, Polygon()
+        return joined, opened, Polygon()
     clear = shapely.union_all(ways, grid_size=GRID)
-    walls = _diff(_union(walls, shapely.union_all(beside, grid_size=GRID)), clear)
+    walls = _diff(_union(walls, shapely.union_all(aside, grid_size=GRID)), clear)
     filled = _inter(_joined(walls, cfg.generalize.merge_gap_mm, quad), _union(joined, walls))  # what was open ground stays open
     # Not the crumbs that two ways cut off between them: on no wall of the map, and shorter than a way is wide.
     kept = [p for p in polygons(_diff(filled, clear)) if p.area >= gap * width or p.intersects(drawn)]
-    return areal(shapely.union_all(kept)), ways, areal(shapely.union_all(along, grid_size=GRID))
+    return areal(shapely.union_all(kept)), opened, areal(shapely.union_all(along, grid_size=GRID))
 
 
 def _simplify_terrain(t: _Terrain, tol: float) -> float:
@@ -339,10 +358,20 @@ def _simplify_terrain(t: _Terrain, tol: float) -> float:
     return sum(_diff(before[c], t.g.get(c, Polygon())).area for c in before)
 
 
+@dataclass
+class Hedges:
+    """What is a row of domes on the plate. The rows are made later: here they say where the ways are, and need room beside them."""
+
+    drawn: BaseGeometry  # as wide as on the map
+    wide: BaseGeometry  # as wide as on the plate
+    width: float  # that is how wide
+
+
 def generalize(terrain: dict[str, BaseGeometry], heights: dict[str, float], objects: dict[str, BaseGeometry],
-               cfg: Config, drawn: dict[str, BaseGeometry] | None = None, way_mm: float = 0.0,
+               cfg: Config, drawn: dict[str, BaseGeometry] | None = None, way_mm: float = 0.0, hedges: Hedges | None = None,
                ) -> tuple[dict[str, BaseGeometry], dict[str, BaseGeometry], GeneralizeReport]:
-    """``drawn``: the walls as wide as on the map; ``way_mm``: how far apart two of them leave a way through, on the plate."""
+    """``drawn``: the walls as wide as on the map; ``way_mm``: how far apart two of them, or a wall and one of the ``hedges``,
+    leave a way through, on the plate."""
     s, r, sm = cfg.generalize, cfg.tactile, cfg.smoothing
     quad = max(1, sm.arc_segments)
     rep = GeneralizeReport()
@@ -391,6 +420,19 @@ def generalize(terrain: dict[str, BaseGeometry], heights: dict[str, float], obje
                     t.move(grow, cls)
                     rep.thin_parts_widened += 1
 
+    def with_ways(walls: BaseGeometry, joined: BaseGeometry, lines: BaseGeometry, width: float, beside: Hedges | None) -> BaseGeometry:
+        def ground(which) -> BaseGeometry:
+            return shapely.union_all([areal(p) for c, p in t.g.items() if which(c)], grid_size=GRID)
+        land = ground(lambda c: True)
+        g, ways, along = _with_ways(walls, joined, lines, ground(lambda c: c in BLOCKS or t.h[c] < 0),
+                                    ground(cfg.walked_on.__contains__), land, way_mm, max(width, r.min_feature_mm), cfg, beside)
+        rep.passages_opened += len(ways)
+        rep.ways += ways
+        # What the walls that stepped aside leave bare, a strip of meadow or of canal, would narrow the way again.
+        bare = _diff(_inter(along, land), ground(lambda c: c in BLOCKS or c in cfg.walked_on))
+        t.give_to([p for p in polygons(bare) if p.area > TINY_MM2], cfg.walked_on)
+        return g
+
     merged = {}
     for cls, g in objects.items():
         tc = cfg.classes.get(cls)
@@ -398,19 +440,13 @@ def generalize(terrain: dict[str, BaseGeometry], heights: dict[str, float], obje
             before = sum(1 for _ in polygons(g))
             walls, g = g, _joined(g, s.merge_gap_mm, quad)
             if s.open_passages and way_mm > 0 and cls in (drawn or {}):
-                def ground(which) -> BaseGeometry:
-                    return shapely.union_all([areal(p) for c, p in t.g.items() if which(c)], grid_size=GRID)
-                land = ground(lambda c: True)
-                g, ways, along = _with_ways(walls, g, drawn[cls], ground(lambda c: c in BLOCKS or t.h[c] < 0),
-                                            ground(cfg.walked_on.__contains__), land, way_mm, max(tc.min_width_mm, r.min_feature_mm), cfg)
-                rep.passages_opened += len(ways)
-                # What the walls that stepped aside leave bare, a strip of meadow or of canal, would narrow the way again.
-                bare = _diff(_inter(along, land), ground(lambda c: c in BLOCKS or c in cfg.walked_on))
-                t.give_to([p for p in polygons(bare) if p.area > TINY_MM2], cfg.walked_on)
+                g, hedges = with_ways(walls, g, drawn[cls], tc.min_width_mm, hedges), None
             after = sum(1 for _ in polygons(g))
             if after < before:
                 rep.objects_merged[cls] = before - after
         merged[cls] = g
+    if hedges and s.open_passages and way_mm > 0:  # no walls on this map
+        with_ways(Polygon(), Polygon(), Polygon(), 0.0, hedges)
 
     if sm.round_corners_mm > 0:
         for cls in sorted(t.g, key=lambda c: -t.h[c]):
