@@ -121,6 +121,17 @@ def test_rotated_page_converts_the_window_as_shown(tmp_path):
     assert r["warnings"] == []
 
 
+def test_a_rectangle_on_a_turned_page(tmp_path):
+    """A building, a frame: on a page saved turned, a rectangle stopped the program (31 December 2026)."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=200, height=100)
+    page.draw_rect((20, 10, 60, 30), color=None, fill=(0.5, 0.5, 0.5))
+    page.set_rotation(90)
+    doc.save(tmp_path / "turned.pdf")
+    [prim] = load_scene(tmp_path / "turned.pdf").primitives
+    assert prim.geom.bounds == pytest.approx((70, 20, 90, 60))
+
+
 def test_scanned_page_is_refused(tmp_path):
     src = pymupdf.open(NAVILE)
     doc = pymupdf.open()

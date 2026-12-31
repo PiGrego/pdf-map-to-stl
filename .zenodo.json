@@ -18,5 +18,17 @@
     "blind",
     "visual impairment",
     "accessibility"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/PiGrego/pdf-map-to-stl",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "10.48550/arXiv.2612.32577",
+      "relation": "isSupplementTo",
+      "resource_type": "publication-preprint"
+    }
   ]
 }

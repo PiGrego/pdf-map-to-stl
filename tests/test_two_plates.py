@@ -51,7 +51,8 @@ def test_the_simple_plate_has_eight_things_and_three_textures(tmp_path):  # stai
     text = (tmp_path / "description.txt").read_text(encoding="utf-8")
     assert "Piatto: strada." in text and "Basso, a puntini: verde." in text and "Alto, a righe incrociate: ostacolo." in text
     assert "Alto, a solco: edificio." in text  # as high as the obstacles, with a groove (5 December 2026)
-    assert len(text.splitlines()) < 20 and len(text.split()) < 115  # the cone and its coordinates too since 14 December 2026
+    assert len(text.splitlines()) < 21 and len(text.split()) < 130  # the cone and its coordinates too since 14 December 2026; what
+    # "at the top" means since 31 December
 
 
 @pytest.mark.slow
@@ -145,7 +146,8 @@ def simple(tmp_path_factory):
 def test_the_simple_plate_says_who_you_are_and_what_you_touch(simple):
     r, text, _ = simple
     assert text.splitlines() == [
-        "Navile.", "1 centimetro sono 10 metri.", "Tienila con la stella in alto a destra: la sua punta in alto indica il nord.",
+        "Navile.", "1 centimetro sono 10 metri.", "Appoggiala sul tavolo: in alto vuol dire lontano da te, in basso vicino a te.",
+        "Tienila con la stella in alto a destra: la sua punta in alto indica il nord.",
         "Il cono è il posto che apre il QR code, a sinistra del simbolo del nord.", "Le sue coordinate: 44,53307 N 11,34910 E.",
         "Una linea in rilievo segna dove finisce la mappa.", "",
         "Piatto: strada.", "Piatto, a righe lungo il bordo: portici.", "Basso, a puntini e cupole: bosco.",

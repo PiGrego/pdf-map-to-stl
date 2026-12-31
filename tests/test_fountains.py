@@ -64,6 +64,14 @@ def test_the_basin_is_in_the_legend_and_the_short_text_and_water_only_there_is_n
     assert hollow.height_mm == -0.6 and hollow.geom.area == pytest.approx(3.14159 * 1.3**2, rel=0.03)  # 5 mm, rim 1.2
 
 
+@pytest.mark.slow
+def test_the_blue_x_of_the_navile_is_the_same_little_basin():
+    t = _layers((145, 158, 155.5, 167.5))  # near a playground: an X, and on its left a ring
+    rims = list(polygons(next(lyr for lyr in t.layers if lyr.cls == "fountain").geom))
+    assert len(rims) == 2 and len(list(polygons(_water(t)))) == 2  # nothing else is water
+    assert [r.bounds[2] - r.bounds[0] for r in rims] == pytest.approx([5.5, 5.5], abs=0.6)
+
+
 def test_a_larger_ring_keeps_its_size():
     rim, hollow = basin(Point(0, 0).buffer(4.0), 6.0, 1.2)
     assert hollow.area == pytest.approx(3.14159 * 2.8**2, rel=0.02) and rim.bounds[2] == pytest.approx(4.0, abs=0.01)

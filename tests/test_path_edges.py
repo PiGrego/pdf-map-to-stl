@@ -105,6 +105,7 @@ def test_what_is_not_a_dashed_path_stays_a_wall(tmp_path, lines):
 @pytest.mark.parametrize("lines", [
     [(10, 20, 10.9, 20, 0.3), (11.1, 20, 12.0, 20, 0.3)],  # two dashes: the shortest path of the standards
     [(10, 20, 10.45, 20, 0.2), (10.65, 20, 11.55, 20, 0.2), (11.75, 20, 12.2, 20, 0.2)],  # one, and half a dash at each end
+    [(10, 20, 10.9, 20, 0.3), (11.1, 20, 11.55, 20, 0.3), (11.75, 20, 12.65, 20, 0.3)],  # past half a dash the next one is near too
 ])
 def test_the_shortest_path_of_the_standards_is_a_path(tmp_path, lines):
     m = _map(sheet(tmp_path / "a.pdf", outline=0.14, edge=0.14, lines=lines))

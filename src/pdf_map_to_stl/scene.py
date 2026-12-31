@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +31,7 @@ import pymupdf
 import shapely
 from scipy.spatial import cKDTree
 from shapely import affinity, make_valid
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from . import i18n
@@ -47,6 +48,8 @@ SCREEN_SIZE_TOLERANCE = 0.05
 # an area filled to its outline: each dot is then a fill of its own.
 DOT_REACH = 0.75
 DOT_COVER_SHARE = 0.9
+MARK_MM = 2.0  # a mark on a line (the mast of a power line) is at most so long
+LONG_LINE_MM = 40.0  # straight lines at least so long are kept apart for the whole page (Scene.long_lines): north lines are
 
 Rect = tuple[float, float, float, float]
 # A window on the page, in mm from its top-left corner: 4 numbers are a rectangle (two
@@ -67,6 +70,7 @@ class Primitive:
     blend: str = "Normal"  # PDF blend mode of the enclosing group
     lines: list[LineString] = field(default_factory=list)  # stroke centrelines, unclipped
     dashed: bool = False  # a stroke drawn in dashes by the PDF itself (``geom`` and ``lines`` are the whole line)
+    marks_mm: float = 0.0  # a line that has marks on it (the masts of a power line): their width; 0 = none (``_marks``)
 
 
 @dataclass
@@ -80,6 +84,8 @@ class Scene:
     page_origin: tuple[float, float] = (0.0, 0.0)  # top-left corner of the page, PDF points
     maker: str = ""  # the program that made the PDF: its Creator and Producer (symbol rules with a maker)
     no_driveways: bool = False  # the sheet says the ways to the houses were left out (OpenOrienteeringMap, "Show driveways" off)
+    long_lines: list[Primitive] = field(default_factory=list)  # the long straight lines of the whole page, whatever the window
+    blank_share: float = 0.0  # the part of the window that is blank paper round the map (paper.py): then ``window`` is the map's edge
 
     def page_point(self, x_mm: float, y_mm: float) -> tuple[float, float]:
         """A point given in mm from the page's top-left corner (like --crop), in PDF points."""
@@ -92,7 +98,7 @@ class Scene:
 
     @property
     def is_polygon(self) -> bool:
-        return self.window is not None and self.window.area < self.window.envelope.area * (1 - 1e-9)
+        return self.window is not None and self.window.area < box(*self.page_rect).area * (1 - 1e-9)
 
     @property
     def width_pt(self) -> float:
@@ -245,12 +251,14 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
             # PyMuPDF gives drawings in the unrotated page; the window is picked on the page
             # as it is shown (pick.html), and the PDF check renders it as shown too.
             drawings = _rotate_drawings(drawings, page.rotation_matrix)
+        long_lines = [p for d in drawings if _is_long_line(d) for p in _paint_primitives(d, box(*(d["rect"] + (-9, -9, 9, 9))), "Normal", step)]
         images = len(page.get_images())
         cells = [] if screens else _tile_cells(doc, page)
 
     paints, clips = _attach_clip_stacks(drawings)
     clip_region = _ClipRegions(clips, window, step)
     dot_screens = _find_dot_screens(paints) if screens else {}
+    marks = _marks(paints, step)
 
     prims: list[Primitive] = []
     seen_screens: set[int] = set()
@@ -283,7 +291,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
             continue
         region = clip_region(paint.clips)
         if not region.is_empty:
-            prims.extend(_paint_primitives(paint.d, region, paint.blend, step))
+            prims.extend(_paint_primitives(paint.d, region, paint.blend, step, marks.get(paint.d["seqno"], 0.0)))
     prims.sort(key=lambda p: p.seqno)
     if not prims:  # a picture of a map (a scan, an image export), or a part of the page with nothing drawn
         raise i18n.Problem("pick.image_only" if images and not paints else "pipeline.nothing_drawn")
@@ -299,10 +307,15 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         "window_points": 0 if crop_mm is None else len(crop_mm) // 2,
     }
     return Scene(pdf_path, page_number, area, prims, stats, window if crop_mm is not None else None, origin, maker,
-                 no_driveways)
+                 no_driveways, long_lines)
 
 
 # ----------------------------------------------------------------------------- steps
+
+
+def _is_long_line(d: dict) -> bool:
+    return d["type"] == "s" and bool(d["items"]) and all(
+        it[0] == "l" and abs(it[2] - it[1]) * PT_TO_MM >= LONG_LINE_MM for it in d["items"])
 
 
 def _rotate_drawings(drawings: list[dict], m: pymupdf.Matrix) -> list[dict]:
@@ -315,7 +328,7 @@ def _rotate_drawings(drawings: list[dict], m: pymupdf.Matrix) -> list[dict]:
             items = []
             for it in d["items"]:
                 if it[0] == "re":
-                    items.append(("qu", pymupdf.Quad(it[1]) * m))
+                    items.append(("qu", pymupdf.Rect(it[1]).quad * m))
                 elif it[0] == "qu":
                     items.append(("qu", it[1] * m))
                 else:
@@ -544,7 +557,23 @@ def _may_reach(d: dict, area: Rect) -> bool:
     return not (r.x1 + pad < area[0] or r.x0 - pad > area[2] or r.y1 + pad < area[1] or r.y0 - pad > area[3])
 
 
-def _paint_primitives(d: dict, region: BaseGeometry, blend: str, step: float = CURVE_STEP_PT) -> list[Primitive]:
+def _marks(paints: list[_Paint], step: float = CURVE_STEP_PT) -> dict[int, float]:
+    """The lines that have marks on them, by ``seqno``, with the width of the marks in mm: short strokes of the colour of the
+    line, painted just before it, their middle on it. OpenOrienteeringMap draws a power line so, and as wide as a wall. Looked
+    for on the whole page: a window can hold a piece of the line between two marks."""
+    out = {}
+    for before, after in pairwise(paints):
+        a, b = before.d, after.d
+        if not (a["type"] == b["type"] == "s" and a.get("width") and b.get("width") and a["color"] == b["color"]
+                and abs(a["width"] - b["width"]) * PT_TO_MM > 0.02 and max(a["rect"].width, a["rect"].height) * PT_TO_MM <= MARK_MM):
+            continue
+        middle = Point((a["rect"].x0 + a["rect"].x1) / 2, (a["rect"].y0 + a["rect"].y1) / 2)
+        if any(middle.distance(ln) <= b["width"] / 2 for ln in centerlines(b["items"], bool(b.get("closePath")), step)):
+            out[b["seqno"]] = a["width"] * PT_TO_MM
+    return out
+
+
+def _paint_primitives(d: dict, region: BaseGeometry, blend: str, step: float = CURVE_STEP_PT, marks_mm: float = 0.0) -> list[Primitive]:
     """A fill, a stroke, or both (``fs``: the stroke is painted over the fill)."""
     out = []
     extent = max(d["rect"].width, d["rect"].height) * PT_TO_MM
@@ -569,6 +598,7 @@ def _paint_primitives(d: dict, region: BaseGeometry, blend: str, step: float = C
                     blend=blend,
                     lines=centerlines(d["items"], close, step),
                     dashed=not str(d.get("dashes") or "[]").startswith("[]"),
+                    marks_mm=marks_mm,
                 )
             )
     return out

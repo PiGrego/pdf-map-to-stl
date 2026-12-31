@@ -43,12 +43,12 @@ Blind readers touched the first printed plates (December 2026); the defaults fol
 | forbidden area | a base 0.6 mm high, thin sharp crossed ridges 0.6 high on it (one line, 0.45 mm, every 2, up to 3.2 on wide areas) with a round node where they cross; 1 mm free between them and the edge | 520 out of bounds |
 | building | raised 1.2 mm, a groove winding over its top like a maze (0.4 mm wide, a turn every 1.6) | 521 |
 | water | recessed 0.6 mm, wavy ridges | water |
-| wall | smooth ridge 1.2 mm high | walls, fences |
+| wall | smooth ridge 1.2 mm high | walls, fences, the tracks of a railway |
 | hedge | ridge 1.2 mm high, a row of small domes that touch | impassable hedges |
 | stairs | low ridges, 0.6 mm, one per step, on flat street | 532 stairway |
 | tree | dome, 2.5 mm across, 1.2 mm high (none inside a forest) | tree dots and rings |
-| fountain | ring 5 mm across, 1.2 mm high, notched across, hollow inside | small rings of water |
-| man-made object | cross, 3.5 mm | the black × objects |
+| fountain | ring 5 mm across, 1.2 mm high, notched across, hollow inside | small rings of water, small blue crosses or asterisks |
+| man-made object | cross, 3.5 mm | the black × objects, small black rings (statues), high towers |
 | boulder | pentagon, 4 mm | (no rule yet) |
 | where I am | cone with a round tip, 6 mm across, 3.6 mm high | the point you choose |
 
@@ -282,7 +282,9 @@ more room, the map gets a little less height, and the plate keeps its size.
 
 A polygon window gives a map with the shape of the polygon: the plate stays a
 rectangle, a low raised line runs along the polygon's edge so it can be felt, and
-outside it the plate is flat (`features.window_edge`).
+outside it the plate is flat (`features.window_edge`). The same happens where the window
+takes in the blank paper round the map: the map ends where its drawing ends, and the
+white of the sheet is not taken for forest (`recognition.blank_outside`).
 
 **2. Build**
 

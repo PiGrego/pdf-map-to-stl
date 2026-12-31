@@ -522,6 +522,18 @@ def test_a_map_without_driveways_is_said_when_the_plate_is_done(context, app_url
     assert "Show driveways" in p.locator("#buildStatus").text_content()
 
 
+@pytest.mark.parametrize("text, said", [("railway", "che sulla tavoletta non si sente"), ("railway_wall", "i binari si sentono come muri")])
+def test_a_railway_is_said_when_the_plate_is_done(context, app_url, text, said):
+    """It cannot be felt, or feels like walls, and whoever reads the plate walks there."""
+    p = _open(context, app_url)
+    p.route("**/api/build?**", lambda r: r.fulfill(json={"job": "a"}))
+    p.route("**/api/job?**", lambda r: r.fulfill(json={"state": "done", "readable": True, "unknown": 0, "pieces": None, "railway": text}))
+    p.route("**/api/preview?**", lambda r: r.fulfill(status=404))
+    p.get_by_role("button", name="Costruisci").click()
+    p.wait_for_function("() => document.getElementById('buildStatus').textContent.includes('ferrovia')")
+    assert said in p.locator("#buildStatus").text_content()
+
+
 def test_the_program_closed_is_said(context, app_url):
     """ "Failed to fetch": the black window was closed, or the computer started again."""
     p = _open(context, app_url)

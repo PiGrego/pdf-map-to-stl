@@ -92,6 +92,9 @@ def test_the_reader_hears_the_legend_an_overview_and_where_it_is(plate):
     overview = [ln for ln in text[positions[2]:positions[3]].splitlines() if ln.startswith("- ")]
     assert {ln.split(",")[0].split(":")[0] for ln in legend} == {ln.split(":")[0] for ln in overview}
     assert "44,51500 N 11,34000 E" in text if lang == "it" else "44.51500" in text
+    told, words = {"it": ("in alto vuol dire lontano da te", r"\b(in alto|in basso)\b"), "en": ("the top is away from you", r"\b(top|bottom|up)\b")}[lang]
+    first = re.search(words, text[positions[0]:])  # what they mean on a table, before anything is said with them (31 December 2026)
+    assert text[positions[0] + first.start():].startswith(told.removeprefix("the ")) and text.count(told) == 1
     for operator_word in ("SCELTE AUTOMATICHE", "AUTOMATIC CHANGES", "CONTROLLO TATTILE", "TACTILE CHECK", "DIMENSIONI"):
         assert operator_word not in text
 

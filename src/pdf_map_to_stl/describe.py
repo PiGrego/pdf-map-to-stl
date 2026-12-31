@@ -21,12 +21,12 @@ from shapely.geometry import box
 
 from . import braille
 from .compose import RING_NOTE, Classified
-from .config import Config
+from .config import RAILWAY, Config
 from .drawing import DRAWING
 from .generalize import BLOCKS
 from .i18n import num, t, version_text, whole
 from .legend import classes_in_model, feel, shown_pattern
-from .model3d import TactileModel
+from .model3d import MAP_END, TactileModel
 from .outlines import DASH_NOTE, NOTE, ROW_NOTE
 from .scene import PT_TO_MM
 from .tactile_check import summary_lines
@@ -59,7 +59,7 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
             hidden[c.source or c.cls] += 1
         else:
             symbols[c.cls].add(c.isom)
-            if c.source and c.source != c.cls:
+            if c.source and c.source not in (c.cls, RAILWAY):  # a railway like a wall is no class switched off
                 merged[c.cls].add(c.source)
     shown = {lyr.cls for lyr in tm.tactile_layers()}
     joined = {c: tc.same_as for c, tc in cfg.classes.items() if tc.same_as and c in symbols}
@@ -76,6 +76,8 @@ def automatic_changes(cfg: Config, tm: TactileModel, items: list[Classified]) ->
     if joined:
         lines.append(t("describe.joined", list=", ".join(
             t("describe.joined_item", off=_name(cfg, c), shown=_name(cfg, target)) for c, target in sorted(joined.items()))))
+    if tm.blank_share:
+        lines.append(t("describe.blank_outside", share=num(100 * tm.blank_share, ".0f") if tm.blank_share >= 0.01 else num(1)))
     edges = sum(1 for c in items if c.isom.endswith((NOTE, DASH_NOTE, ROW_NOTE)))
     if edges:
         lines.append(t("describe.not_walls", n=edges))
@@ -380,11 +382,20 @@ def _share(cfg: Config, tm: TactileModel, cls: str, area: float) -> str:
     return t("describe.share_small") if pct < 1 else t("describe.share", pct=num(pct, ".0f"))
 
 
-def _hold_lines(cfg: Config, tm: TactileModel) -> list[str]:
-    """How to hold the plate and what is in its margins, one sentence per line."""
-    hold = [t("describe.north_up"), *box_lines(tm, cfg)]
-    for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
-        hold.append(t("describe.edge" if edge == "edge" else "describe.edge_box" if tm.info_box else "describe.edge_margins"))
+def edge_lines(tm: TactileModel) -> list[str]:
+    """What the raised lines round the map are."""
+    edges = {lyr.cls for lyr in tm.layers if lyr.role == "edge"}
+    out = [t(f"describe.{key}") for cls, key in (("edge", "edge"), (MAP_END, "edge_blank")) if cls in edges]
+    if "map edge" in edges and (tm.info_box or MAP_END not in edges):
+        out.append(t("describe.edge_box" if tm.info_box else "describe.edge_margins"))
+    return out
+
+
+def _hold_lines(cfg: Config, tm: TactileModel, north: bool = True) -> list[str]:
+    """How to hold the plate and what is in its margins, one sentence per line. First what "at the top" means on a table: the way
+    directions were told was the main difficulty at the event of 13 December 2026, where nobody had explained it."""
+    hold = [t("describe.table"), *([t("describe.north_up")] if north else []), *box_lines(tm, cfg)]
+    hold += edge_lines(tm)
     if any(lyr.role == "north" for lyr in tm.layers):
         hold.append(t(f"describe.north_{cfg.features.north_style}{_box(tm)}", script=_script(cfg)))
     if tm.corner_mm:
@@ -418,6 +429,11 @@ def describe(tm: TactileModel, cfg: Config, check: dict, source: str, files: lis
             notes_text(tm, cfg, check, source, files, items, size_lines, relief, pieces, legend_pieces, legend_texts))
 
 
+def railway_line(tm: TactileModel, cfg: Config) -> list[str]:
+    """For the reader: a railway is dangerous to cross, and the plate says nothing of it, or shows it as walls."""
+    return [t(f"describe.{tm.railway_text}", where=where_on_map(tm.railway, tm.map_box, cfg))] if tm.railway_text else []
+
+
 def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None, pieces: dict | None = None) -> str:
     """description.txt: what whoever reads the plate needs, and nothing else."""
     if cfg.recognition.tactile_drawing:
@@ -433,7 +449,8 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None, pieces:
     else:
         lines.append(t("describe.reader_scale_unknown"))
 
-    lines += ["", t("describe.hold_heading")] + pieces_reader_line(pieces) + _hold_lines(cfg, tm)
+    table, *hold = _hold_lines(cfg, tm)
+    lines += ["", t("describe.hold_heading"), table, *pieces_reader_line(pieces), *hold]
 
     lines += ["", t("describe.legend_heading")]
     classes = classes_in_model(tm, cfg)
@@ -443,6 +460,7 @@ def reader_text(tm: TactileModel, cfg: Config, check: dict, relief=None, pieces:
         narrow = narrow_note(cfg, tm, cls) + (t("describe.legend_joined", list=", ".join(parts)) if parts else "")
         lines.append(t("describe.legend_line", label=cfg.classes[cls].legend_label, feel=feel(cfg, cls, tm.textures),
                        share=_share(cfg, tm, cls, areas[cls]), narrow=narrow))
+    lines += railway_line(tm, cfg)
 
     if cfg.description.overview:
         overview = overview_lines(cfg, tm, classes)
@@ -463,8 +481,7 @@ def drawing_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> s
     lines = [t("short.name", title=name[0].upper() + name[1:])] if name else []
     if cfg.map_scale:
         lines.append(t("short.scale", metres=num(tactile_scale(cfg, tm) / 100, ".0f")))
-    hold = _hold_lines(cfg, tm)
-    lines += [t("drawing.what"), *(hold if any(lyr.role == "north" for lyr in tm.layers) else hold[1:]), *pieces_reader_line(pieces)]
+    lines += [t("drawing.what"), *_hold_lines(cfg, tm, any(lyr.role == "north" for lyr in tm.layers)), *pieces_reader_line(pieces)]
     if tm.positions:
         lines += position_lines(tm, cfg)
     return "\n".join(lines) + "\n"
@@ -479,6 +496,7 @@ def short_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str
         lines.append(t("short.scale", metres=num(tactile_scale(cfg, tm) / 100, ".0f")))
     north = any(lyr.role == "north" for lyr in tm.layers)
     corner = t(f"corner.{tm.info_box['corner']}") if tm.info_box else ""
+    lines.append(t("describe.table"))
     lines.append(t(f"short.hold_{cfg.features.north_style}{_box(tm)}", corner=corner) if north else t("short.hold"))
     if tm.positions:
         p, what = tm.positions[0], t("short.cone")
@@ -486,10 +504,9 @@ def short_text(tm: TactileModel, cfg: Config, pieces: dict | None = None) -> str
             lines.append(t("short.you_there", what=what))
         else:  # only here, under the sentence of the cone
             lines += [t("short.you_qr" if tm.qr else "short.you_alone", where=qr_where(tm), what=what), t("short.point", text=p["text"])]
-    for edge in sorted({lyr.cls for lyr in tm.layers if lyr.role == "edge"}):
-        lines.append(t("describe.edge" if edge == "edge" else "describe.edge_box" if tm.info_box else "describe.edge_margins"))
+    lines += edge_lines(tm)
     lines += pieces_reader_line(pieces)
-    return "\n".join([*lines, "", *short_legend(tm, cfg)]) + "\n"
+    return "\n".join([*lines, "", *short_legend(tm, cfg), *railway_line(tm, cfg)]) + "\n"
 
 
 LARGE_DOT_MM = 1.6  # dots at least this wide are "large" in the short text (big_dots 2.2; the meadow's domes, 1.2 at the foot, are not)
