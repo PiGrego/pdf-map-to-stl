@@ -147,6 +147,20 @@ def test_the_sign_for_north_is_chosen_under_its_tick(pick_page):
     p.select_option("#northStyle", "rose")
 
 
+def test_an_explanation_has_a_picture_that_only_sighted_people_meet(pick_page):
+    """ "E se non facesse vedere solo una descrizione ma anche un'immagine?" (1 January 2027)."""
+    p = pick_page
+    _reset(p)
+    assert p.evaluate("() => Object.keys(PICTURES).filter(k => !document.querySelector(`[data-tip=${k}]`))") == []
+    assert p.evaluate("() => Object.values(PICTURES).filter(v => /NaN|undefined/.test(v)).length") == 0
+    p.hover("#northStyleBox")
+    p.wait_for_selector("#tip svg")
+    assert p.locator("#tip").get_attribute("aria-hidden") == "true" and p.locator("#tip p").inner_text().startswith("Stella")
+    assert p.evaluate("() => [...tips.values()].every(said => !said.querySelector('svg'))")  # what a screen reader reads
+    p.keyboard.press("Escape")
+    p.wait_for_selector("#tip", state="hidden")
+
+
 @pytest.fixture(scope="module")
 def app_url(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("app_pages")
@@ -428,7 +442,7 @@ def test_what_is_wrong_is_said_once_the_field_is_left_and_only_while_it_is(conte
     p.wait_for_function("() => !document.getElementById('buildStatus').textContent")
     assert height.get_attribute("aria-invalid") == "false" and p.evaluate("() => spoken") == [said]
     for field, value, words in (("plateW", "20", "Larghezza della tavoletta: scrivi un numero da 50 a 1000."),
-                                ("cx0", "5000", "Sinistra: scrivi un numero da 0 a "), ("bedW", "", "Piatto di stampa: scrivi un numero da 50 a 2000."),
+                                ("cx0", "5000", "Da sinistra: scrivi un numero da 0 a "), ("bedW", "", "Piatto di stampa: scrivi un numero da 50 a 2000."),
                                 ("mapCentre", "boh", "Centro della mappa: scrivi latitudine e longitudine, per esempio 44.5357, 11.3496.")):
         right = p.input_value(f"#{field}")
         p.fill(f"#{field}", value)
@@ -445,7 +459,7 @@ def test_build_goes_to_what_is_wrong(context, app_url):
     p = _open(context, app_url)
     asked, build = _asked(p), p.get_by_role("button", name="Costruisci")
     p.click("#more > summary")
-    for fields, field, words in (({"plateH": 55}, "plateH", HEIGHT), ({"plateH": 170, "tscale": 20000}, "tscale", "Scala della mappa tattile: con questa tavoletta può arrivare a 1:"),
+    for fields, field, words in (({"plateH": 55}, "plateH", HEIGHT), ({"plateH": 170, "tscale": 50000}, "tscale", "Scala della tavoletta: la mappa è troppo piccola. Scrivi "),
                                  ({"tscale": 1000, "plateH": 100, "plateName": "Dalla stazione al parco della Montagnola e ritorno"}, "plateName", "Nome sulla tavoletta: è lungo")):
         _type(p, **fields)
         if p.evaluate("() => document.getElementById('more').open"):
@@ -1108,7 +1122,7 @@ def test_what_a_setting_does_is_said_only_on_it(context, app_url):
         p.keyboard.press("Tab")
         met.append(p.evaluate("() => document.activeElement.id"))
         p.wait_for_function("""() => { const on = document.activeElement.closest('[data-tip]');
-            return !on || !tip.hidden && tip.textContent.startsWith(tips.get(on).firstElementChild.textContent); }""")
+            return !on || !tip.hidden && tip.querySelector('p').textContent.startsWith(tips.get(on).firstElementChild.textContent); }""")
     assert "plateW" in met
     p.keyboard.press("Escape")
     p.locator("#plateName").focus()  # the keyboard: the same, though the panel scrolls under a pointer that is still
@@ -1271,3 +1285,22 @@ def test_a_map_already_tactile_is_one_tick(context, app_url):
     p.uncheck("#tactile")
     assert p.locator("#blackBox").is_hidden() and p.locator("#presetBox").is_visible()
     p.wait_for_function("was => JSON.stringify(buildOptions()) === was", arg=before)  # once the program has said the strips again
+
+
+def test_a_plate_larger_than_the_sheet_is_seen_whole_and_moved(context, app_url):
+    """1 January 2027: it was refused, and what stood out above the sheet could not be seen."""
+    p = _open(context, app_url)
+    p.click("#more > summary")
+    p.fill("#plateW", "230")
+    p.fill("#plateH", "240")
+    p.evaluate("() => { $('tscale').value = 10000; update(); }")  # 575 mm of a sheet 420 mm wide
+    p.wait_for_function("() => ahead.key === plateKey()")
+    assert p.evaluate("() => problem()") is None
+    x0, _, x1, _ = p.evaluate("() => window_()")
+    assert x0 < 0 and x1 > p.evaluate("() => PAGE.width_mm")
+    assert p.evaluate("""() => { const s = $("stage"), r = svg.querySelector("rect.shape").getBoundingClientRect(), b = s.getBoundingClientRect();
+        return r.left + s.scrollLeft >= b.left && r.top + s.scrollTop >= b.top; }""")  # nothing of it where no scroll bar gets
+    assert p.locator("#windowTitle").text_content() == "Sposta la tavoletta (mm)"
+    p.locator("#cx0").fill("-60")
+    p.locator("#cx0").press("Enter")
+    assert p.evaluate("() => window_()[0]") == pytest.approx(-60, abs=0.1) and p.evaluate("() => problem()") is None

@@ -49,6 +49,8 @@ SCREEN_SIZE_TOLERANCE = 0.05
 DOT_REACH = 0.75
 DOT_COVER_SHARE = 0.9
 MARK_MM = 2.0  # a mark on a line (the mast of a power line) is at most so long
+FRAME_SHARE = 0.9  # a line that goes round this much of the sheet, both ways, is a frame (Scene.frames)
+PAST_MM = 0.01  # a window past the page by less than this is on it: its numbers are rounded
 LONG_LINE_MM = 40.0  # straight lines at least so long are kept apart for the whole page (Scene.long_lines): north lines are
 
 Rect = tuple[float, float, float, float]
@@ -85,7 +87,8 @@ class Scene:
     maker: str = ""  # the program that made the PDF: its Creator and Producer (symbol rules with a maker)
     no_driveways: bool = False  # the sheet says the ways to the houses were left out (OpenOrienteeringMap, "Show driveways" off)
     long_lines: list[Primitive] = field(default_factory=list)  # the long straight lines of the whole page, whatever the window
-    blank_share: float = 0.0  # the part of the window that is blank paper round the map (paper.py): then ``window`` is the map's edge
+    frames: list[Primitive] = field(default_factory=list)  # the lines that go round the whole sheet, whatever the window
+    blank_share: float = 0.0  # the part of the window that is blank paper round the map (paper.py), or past the page: then ``window`` is the map's edge
 
     def page_point(self, x_mm: float, y_mm: float) -> tuple[float, float]:
         """A point given in mm from the page's top-left corner (like --crop), in PDF points."""
@@ -219,17 +222,48 @@ def check_window(pdf_path: str | Path, page_number: int, crop_mm: Window) -> Non
         window_pt(doc[page_number].rect, crop_mm)
 
 
+def whole_window_pt(page_rect, crop_mm: Window) -> Rect:
+    """A rectangle window in PDF points, also where it goes past the page (a fixed plate larger than the sheet)."""
+    x, y = (sorted(v / PT_TO_MM for v in side) for side in (crop_mm[::2], crop_mm[1::2]))
+    px, py = page_rect[0], page_rect[1]
+    return px + x[0], py + y[0], px + x[1], py + y[1]
+
+
+def past_page(crop_mm: Window, page_w: float, page_h: float) -> bool:
+    """Whether a rectangle window goes past the page (mm)."""
+    x0, y0, x1, y1 = crop_mm
+    return min(x0, y0, page_w - x1, page_h - y1) < -PAST_MM
+
+
+def page_picture(scene: Scene, k: float) -> np.ndarray:
+    """The window as the PDF itself is drawn, ``k`` pixels per point (rows, columns, RGB): white where it goes past the page."""
+    with pymupdf.open(scene.path) as doc:
+        page = doc[scene.page_number]
+        m, want = pymupdf.Matrix(k, k), pymupdf.Rect(scene.page_rect)
+        pix = page.get_pixmap(matrix=m, clip=want, alpha=False)
+        got = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
+        if page.rect.contains(want):
+            return got
+        whole = (want * m).irect
+    out = np.full((whole.height, whole.width, 3), 255, np.uint8)
+    y, x = max(pix.y - whole.y0, 0), max(pix.x - whole.x0, 0)
+    got = got[: whole.height - y, : whole.width - x]
+    out[y : y + got.shape[0], x : x + got.shape[1]] = got
+    return out
+
+
 def crop_rect_pt(page_rect, crop_mm: Window | None) -> Rect:
     """Bounding box of the window, in PDF points."""
     return tuple(window_pt(page_rect, crop_mm).bounds)
 
 
 def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | None = None,
-               curve_step_mm: float | None = None, screens: bool = True) -> Scene:
+               curve_step_mm: float | None = None, screens: bool = True, whole: bool = False) -> Scene:
     """Read one page (optionally only the window ``crop_mm`` of it: a rectangle or a
     polygon) into a Scene. Curves are drawn with chords of ``curve_step_mm`` (on the PDF
     page; default 0.035 mm). ``screens`` false: a dot screen is not read as one area, each dot
-    is a fill of its own, and what a repeated tile draws too (a map already tactile: that is what one feels)."""
+    is a fill of its own, and what a repeated tile draws too (a map already tactile: that is what one feels).
+    ``whole``: a rectangle larger than the page keeps its size, blank where there is no page; else it is cut to the page."""
     step = curve_step_mm / PT_TO_MM if curve_step_mm else CURVE_STEP_PT
     pdf_path = Path(pdf_path)
     with pymupdf.open(pdf_path) as doc:
@@ -242,7 +276,10 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         if "style=streeto" in asked:
             maker += "; OpenOrienteeringMap StreetO"  # its styles give one colour different meanings; the sheet says which
         window = window_pt(page.rect, crop_mm)
-        area = tuple(window.bounds)
+        area, blank = tuple(window.bounds), 0.0
+        if whole and crop_mm and len(crop_mm) == 4 and past_page(crop_mm, page.rect.width * PT_TO_MM, page.rect.height * PT_TO_MM):
+            area = whole_window_pt(page.rect, crop_mm)
+            blank = 1 - window.area / box(*area).area
         origin = (float(page.rect.x0), float(page.rect.y0))
         drawings = page.get_drawings(extended=True)
         if _is_picture(page, drawings):  # say so, rather than make a plate of its white background
@@ -252,6 +289,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
             # as it is shown (pick.html), and the PDF check renders it as shown too.
             drawings = _rotate_drawings(drawings, page.rotation_matrix)
         long_lines = [p for d in drawings if _is_long_line(d) for p in _paint_primitives(d, box(*(d["rect"] + (-9, -9, 9, 9))), "Normal", step)]
+        frames = [p for d in drawings if _goes_round(d, page.rect) for p in _paint_primitives(d, box(*(d["rect"] + (-9, -9, 9, 9))), "Normal", step)]
         images = len(page.get_images())
         cells = [] if screens else _tile_cells(doc, page)
 
@@ -307,7 +345,7 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
         "window_points": 0 if crop_mm is None else len(crop_mm) // 2,
     }
     return Scene(pdf_path, page_number, area, prims, stats, window if crop_mm is not None else None, origin, maker,
-                 no_driveways, long_lines)
+                 no_driveways, long_lines, frames, blank)
 
 
 # ----------------------------------------------------------------------------- steps
@@ -316,6 +354,10 @@ def load_scene(pdf_path: str | Path, page_number: int = 0, crop_mm: Window | Non
 def _is_long_line(d: dict) -> bool:
     return d["type"] == "s" and bool(d["items"]) and all(
         it[0] == "l" and abs(it[2] - it[1]) * PT_TO_MM >= LONG_LINE_MM for it in d["items"])
+
+
+def _goes_round(d: dict, page) -> bool:
+    return d["type"] == "s" and d["rect"].width >= FRAME_SHARE * page.width and d["rect"].height >= FRAME_SHARE * page.height
 
 
 def _rotate_drawings(drawings: list[dict], m: pymupdf.Matrix) -> list[dict]:

@@ -23,7 +23,7 @@ GUIDE = ROOT / "COME_PROVARE.md"
 APP_WORDS = ["Mappa", "Altre opzioni", "Aggiungi una mappa (PDF)", "Tavoletta", "Dettagliata", "Semplice", "Scritte",
              "Braille", "Braille e testo in nero", "Solo testo in nero", "Centro della mappa", "Dove sono io", "Trovato.",
              "Sei vicino al bordo.", "Costruisci", "Ferma", "Fatta.", "Salva i file", "Regola",
-             "Altro", "Unisci a…", "Aggiorna", "Nome sulla tavoletta", "Lingua della tavoletta", "Cono", "Dove scelgo io", "Piatto di stampa",
+             "Altro", "Unisci a…", "Aggiorna", "Nome sulla tavoletta", "Lingua della tavoletta", "Cono segnaposto", "Dove scelgo io", "Piatto di stampa",
              "Mostra le spiegazioni", "Lingua dell'interfaccia", "Tutte le regolazioni"]
 
 

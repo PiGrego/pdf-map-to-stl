@@ -110,8 +110,8 @@ def _ahead(call, **options) -> tuple[str | None, str | None]:
      lambda n: {"plate": [170, n]}, lambda n: {"plate": [170, n - 1]}),
     ({"plate": [170, 100], "writing": "both", "name": "Dalla stazione al parco della Montagnola e ritorno"}, "plateName",
      r"Nome sulla tavoletta: è lungo .* almeno (\d+) mm\.", lambda n: {"plate": [170, n]}, lambda n: {"plate": [170, n - 1]}),
-    ({"scale": 20000}, "tscale", r"Scala della mappa tattile: .* può arrivare a 1:(\d+), poi la mappa finisce\.",
-     lambda n: {"scale": n}, lambda n: {"scale": n + 100}),
+    ({"scale": 20000}, "tscale", r"Scala della tavoletta: .* Scrivi (\d+) o meno\.",
+     lambda n: {"scale": n}, lambda n: {"scale": n + 1000}),
 ])
 def test_the_number_the_page_gives_works(app, options, field, words, good, bad):
     """Each message names its field and says what to type there: that number is right, and one step past it is not."""

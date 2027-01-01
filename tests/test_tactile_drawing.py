@@ -107,8 +107,10 @@ def test_a_fixed_plate_needs_no_scale(tmp_path):
     o = BuildOptions(pdf, tmp_path, plate_mm=(60.0, 50.0), title="", settings=("tactile_drawing",))
     x0, y0, x1, y1 = plate_window(o, cfg)
     assert (x1 - x0, y1 - y0) == pytest.approx((60, 50))
+    x0, _, x1, _ = plate_window(BuildOptions(pdf, tmp_path, plate_mm=(120.0, 50.0), title=""), cfg)
+    assert (x0, x1) == pytest.approx((-10, 110))  # larger than the sheet: flat on both sides of it (1 January 2027)
     with pytest.raises(Problem) as e:
-        plate_window(BuildOptions(pdf, tmp_path, plate_mm=(120.0, 50.0), title=""), cfg)
+        plate_window(BuildOptions(pdf, tmp_path, plate_mm=(300.0, 250.0), title=""), cfg)
     assert "100 per 80 mm" in str(e.value)
 
 

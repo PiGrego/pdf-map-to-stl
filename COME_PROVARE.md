@@ -51,13 +51,13 @@ Serve un computer con Windows e la connessione a internet.
    - con la tastiera: scrivi "Dove sono io", latitudine e longitudine come le copia
      Google Maps. La pagina risponde "Trovato.", "Sei vicino al bordo.", o che quel posto è fuori
      dalla mappa. Per provare con il Navile: `44.53307, 11.3491`. Oppure scrivi i millimetri sul foglio:
-     "Altre opzioni", "Posizione sulla pagina (mm)", Sinistra e Alto.
+     "Altre opzioni", "Sposta la tavoletta (mm)".
 
    Negli esempi la scala e il "Centro della mappa" ci sono già: sono nel nome del PDF.
    Fai così anche con le tue mappe: aggiungi al nome la scala, con il trattino al posto
    dei due punti, e la coordinata del centro del foglio come la copia Google Maps. Per
    esempio `Navile 1-5000 44.53571, 11.34964.pdf` è la mappa del Navile in scala 1:5000.
-   **Cono:** sulla tavoletta ce n'è uno, al centro. Se lo vuoi in un altro punto scegli "Dove scelgo io",
+   **Cono segnaposto:** sulla tavoletta ce n'è uno, al centro. Se lo vuoi in un altro punto scegli "Dove scelgo io",
    poi fai clic sulla mappa. Il QR code accanto al nord apre quel posto sul telefono.
 5. Premi "Costruisci": è in fondo, sempre in vista anche con le altre opzioni aperte. Con lo screen reader lo trovi
    anche dal suo titolo, "Costruisci la tavoletta". Se c'è qualcosa da correggere, la pagina ti porta in quel campo e

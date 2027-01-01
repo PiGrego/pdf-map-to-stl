@@ -208,6 +208,25 @@ def hex_rgb(rgb: tuple[int, int, int]) -> str:
     return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
+# The white or pale green dots of 402, 404 and 408 (dot, pitch: mm on the sheet) where the symbols have their usual size. They differ
+# too much from map to map (0.70 to 1.0 mm apart on ten of them) for a small difference to say anything: only a sheet that is
+# printed enlarged, this many times or more, is known by them. 1 January 2027, the map of a small park: a 1:4000 map at 1:2000, twice as large.
+USUAL_DOTS = ((0.659, 0.75), (0.6, 0.75))
+ENLARGED = 1.6
+
+
+def _enlarged(prims: list[Primitive]) -> list[float]:
+    """How many times larger than usual each dot screen of a clearly enlarged sheet is; nothing if one of them is not."""
+    found = []
+    for p in prims:
+        if p.kind == "dots" and min(p.rgb) > 120:
+            near = [(p.dot_mm / d + p.pitch_mm / q) / 2 for d, q in USUAL_DOTS if abs(p.dot_mm / d / (p.pitch_mm / q) - 1) <= 0.05]
+            if not near or near[0] < ENLARGED:
+                return []
+            found.append(near[0])
+    return found
+
+
 def estimate_size_scale(cfg: Config, prims: list[Primitive]) -> tuple[float, str]:
     """How much larger the symbols are drawn in this PDF than in the map the rules were
     made on: the same map printed at another scale has proportionally thicker or thinner
@@ -228,6 +247,7 @@ def estimate_size_scale(cfg: Config, prims: list[Primitive]) -> tuple[float, str
             a, b = p.dot_mm / r.dot_mm, p.pitch_mm / r.pitch_mm
             if 0.5 <= a <= 2.0 and abs(a / b - 1) <= 0.05:
                 ratios.append((a + b) / 2)
+    ratios = ratios or _enlarged(prims)
     if not ratios:
         return 1.0, ""
     k = statistics.median(ratios)
@@ -791,6 +811,12 @@ class Config:
             kept = (key, [r for r in self.rules if r.for_maker(self.maker_used)])
             self.__dict__["_rules_in_use"] = kept
         return kept[1]
+
+    @property
+    def enlarged(self) -> float:
+        """How many times larger than usual the map is printed (1 if it is not): the sizes of ``recognition`` in page mm
+        that tell one symbol from another go with it."""
+        return max(1.0, self.size_scale_used)
 
     def classify(self, p: Primitive) -> tuple[str, str]:
         """(class, isom code) the symbol rules give a primitive; ``unclassified`` if none.

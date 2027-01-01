@@ -6,13 +6,12 @@ description.txt says the same in text."""
 from __future__ import annotations
 
 import numpy as np
-import pymupdf
 from PIL import Image, ImageDraw, ImageFont
 from shapely.geometry.base import BaseGeometry
 
 from .geometry import polygons
 from .model3d import TactileModel
-from .scene import Scene
+from .scene import Scene, page_picture
 from .validate import rasterize
 
 CROP_LONG_SIDE_PX = 3000  # the crop picture's longer side
@@ -182,9 +181,7 @@ def crop_image(scene: Scene, t: TactileModel, pieces: dict | None = None, long_p
     window, with its edge; and the cuts and names of the pieces, if the plate is in pieces."""
     x0, y0, x1, y1 = scene.page_rect
     k = long_px / max(x1 - x0, y1 - y0)  # pixels per PDF point
-    with pymupdf.open(scene.path) as doc:
-        pix = doc[scene.page_number].get_pixmap(matrix=pymupdf.Matrix(k, k), clip=pymupdf.Rect(scene.page_rect), alpha=False)
-    img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    img = Image.fromarray(page_picture(scene, k))
     if scene.is_polygon:
         arr = np.asarray(img, np.float32).copy()
         out = ~rasterize(scene.window, img.size, k, (x0, y0))

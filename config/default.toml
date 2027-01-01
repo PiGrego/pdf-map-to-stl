@@ -1337,6 +1337,16 @@ class = "forbidden"
 isom = "520 area that shall not be entered"
 kind = "any"
 rgb = [180, 179, 22]
+[[symbol]]                # the colours of OCAD 11 (a park, 1 January 2027): gardens were a wood, and hedges were missing
+class = "forbidden"
+isom = "520 area that shall not be entered (OCAD 11)"
+kind = "any"
+rgb = [172, 166, 55]
+[[symbol]]
+class = "hedge"
+isom = "411 uncrossable vegetation: a hedge (OCAD 11)"
+kind = "any"
+rgb = [0, 133, 68]
 
 # -- paved
 [[symbol]]
@@ -1372,7 +1382,7 @@ isom = "601 magnetic north line, in the water's blue: straight, upright and long
 kind = "stroke"
 rgb = [0, 157, 221]
 max_width_mm = 0.3
-min_extent_mm = 40
+min_extent_mm = 20         # they are short on a small map: at 40 those of a small park were canals (1 January 2027)
 vertical = true
 [[symbol]]
 class = "water"

@@ -49,7 +49,16 @@ from .parts import build_parts, write_parts
 from .preview import check_image, crop_image, plate_pieces_image, relief_image, terraces_image
 from .relief import clip_relief, find_relief
 from .report import symbol_inventory, write_csv, write_json, write_layers_svg
-from .scene import PT_TO_MM, Scene, Window, check_window, load_scene, page_size_mm, read_map_scale
+from .scene import (
+    PT_TO_MM,
+    Scene,
+    Window,
+    check_window,
+    load_scene,
+    page_size_mm,
+    past_page,
+    read_map_scale,
+)
 from .size import SizeSuggestion, describe_size, sheet_size, suggest_size
 from .tactile_check import check_model
 from .tuner import write_tuner
@@ -170,7 +179,8 @@ def strips(o: BuildOptions, cfg: Config, w: float, h: float, scale: float) -> tu
 def plate_window(o: BuildOptions, cfg: Config) -> Rect:
     """--plate: the window, in mm on the page, that fills a plate of exactly ``o.plate_mm``
     at the tactile scale ``o.scale``. It is centred where the picked window (--crop) is,
-    or on the page, and moved inside the page if it would stick out. Its height leaves
+    or on the page, and moved inside the page if it would stick out; a plate larger than the page
+    holds all of it, and is flat beyond (Scene.blank_share). Its height leaves
     room for the margins (Braille title, north symbols, coordinates) on the plate, unless
     they go in a box in a corner of the map (``info.box_from_mm``): then the map fills the plate."""
     w, h = o.plate_mm
@@ -195,14 +205,20 @@ def plate_window(o: BuildOptions, cfg: Config) -> Rect:
         raise i18n.Problem("pipeline.plate_long_name" if name else "pipeline.plate_no_room", least=least_height(o, cfg))
     enlarge = 1.0 if drawing else cfg.map_scale / o.scale  # mm on the plate per mm on the page
     ww, wh = w / enlarge, map_h / enlarge
-    if ww > page_w + 1e-6 or wh > page_h + 1e-6:
+    if o.crop_mm is None and wh > page_h and map_h == h:  # a box with the title: the room past the page is for it
+        cy = page_h - wh / 2 if cfg.info.corner.startswith("top") else wh / 2
+    if page_share(ww, wh, page_w, page_h) < cfg.size.min_map_share:
         if drawing:
             raise i18n.Problem("pipeline.plate_past_sheet", w=math.floor(page_w + 0.05), h=math.floor(page_h + h - map_h + 0.05))
         raise i18n.Problem("pipeline.plate_past_page", most=largest_scale(o, cfg, page_w, page_h))
-    x0 = min(max(cx - ww / 2, 0.0), page_w - ww)
-    y0 = min(max(cy - wh / 2, 0.0), page_h - wh)
+    x0, y0 = (min(max(c - size / 2, min(0.0, page - size)), max(0.0, page - size)) for c, size, page in ((cx, ww, page_w), (cy, wh, page_h)))
     # Rounded as the description and the rebuild command write it, so a rebuild is identical.
     return (round(x0, 3), round(y0, 3), round(x0 + ww, 3), round(y0 + wh, 3))
+
+
+def page_share(ww: float, wh: float, page_w: float, page_h: float) -> float:
+    """How much of a window ``ww`` by ``wh`` the page fills, at most."""
+    return min(1.0, page_w / ww) * min(1.0, page_h / wh)
 
 
 def lowest(o: BuildOptions, cfg: Config) -> float:
@@ -225,18 +241,21 @@ def least_height(o: BuildOptions, cfg: Config) -> int:
 
 
 def largest_scale(o: BuildOptions, cfg: Config, page_w: float, page_h: float) -> int:
-    """The largest scale number, in two figures as one types it, at which the page still fills this plate: the number
-    ``plate_window`` gives to whoever asked for a larger one."""
+    """The largest scale number, in two figures as one types it, at which the page still fills enough of this plate
+    (``size.min_map_share``): the number ``plate_window`` gives to whoever asked for a larger one."""
     w, h = o.plate_mm
 
-    def room(scale: float) -> float:  # how many times the part of the page this plate shows goes into the page
-        map_h = max(h - sum(strips(o, cfg, w, h, scale)), 1e-6)
-        return min(page_w / w, page_h / map_h) * cfg.map_scale / scale
+    def fills(scale: float) -> bool:
+        map_h, k = max(h - sum(strips(o, cfg, w, h, scale)), 1e-6), scale / cfg.map_scale
+        return page_share(w * k, map_h * k, page_w, page_h) >= cfg.size.min_map_share
 
-    n = o.scale * room(o.scale)
-    step = 10 ** max(math.floor(math.log10(n)) - 1, 0)
-    n = math.floor(n / step + 1e-6) * step
-    while n > step and room(n) < 1:  # the strips change a little with the scale (its bar, its number in the title)
+    low, high = 1.0, float(o.scale)
+    while high / low > 1.001:
+        middle = math.sqrt(low * high)
+        low, high = (middle, high) if fills(middle) else (low, middle)
+    step = 10 ** max(math.floor(math.log10(high)) - 1, 0)
+    n = math.floor(high / step) * step
+    while n > step and not fills(n):
         n -= step
     return int(n)
 
@@ -519,7 +538,11 @@ def rebuild_command(o: BuildOptions) -> str:
     if o.page:
         cmd += ["--page", str(o.page)]
     if o.crop_mm:
-        cmd += ["--crop", ",".join(f"{v:g}" for v in o.crop_mm)]
+        cmd.append("--crop=" + ",".join(f"{v:g}" for v in o.crop_mm))  # "=": the first number can be below 0
+    if o.plate_mm and o.crop_mm and past_page(o.crop_mm, *page_size_mm(o.pdf, o.page)):  # a window alone is cut to the page
+        cmd += ["--plate", ",".join(f"{v:g}" for v in o.plate_mm)]
+        for flag, v in (("--scale", o.scale), ("--map-scale", o.map_scale)):
+            cmd += [flag, f"{v:g}"] if v else []
     if o.config:
         cmd += ["-c", _arg(o.config)]
     if o.title is not None:
@@ -612,7 +635,7 @@ def build(o: BuildOptions, progress: Callable[[int, int, str], None] | None = No
         o = replace(o, crop_mm=plate_window(with_code(o, centre), cfg))
     point_on_map(o)
     step("page")
-    scene = load_scene(o.pdf, o.page, o.crop_mm, cfg.smoothing.curve_step_mm, screens=not drawing)
+    scene = load_scene(o.pdf, o.page, o.crop_mm, cfg.smoothing.curve_step_mm, screens=not drawing, whole=bool(o.plate_mm))
 
     # 3. Classify and compose: which terrain is visible where; which objects sit on top.
     step("symbols")

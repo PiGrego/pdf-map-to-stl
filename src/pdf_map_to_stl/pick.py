@@ -95,6 +95,7 @@ def picker_data(pdf: Path, page_number: int = 0) -> dict:
         "margins_by_width": {f"{w:g}": by_details if w == MARGIN_WIDTH_MM else _margins_by_details(w) for w in MARGIN_WIDTHS_MM},
         # the title, north... in a box on the map, no margins, from this plate width up (info.box_from_mm)
         "box_from_mm": cfg.info.box_from_mm,
+        "box_at_top": cfg.info.corner.startswith("top"),
         "min_map_share": cfg.size.min_map_share,  # a fixed plate must leave its map this part of its height
         # with no point put by hand, one at the middle of the plate (position.auto), where the middle of the map is known
         "auto_point": cfg.position.auto == "middle",
