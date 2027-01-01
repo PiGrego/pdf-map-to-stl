@@ -85,6 +85,7 @@
   /* What a choice does, with the pointer or the focus on it: beside the fields, over the picture. */
   #tip { position: fixed; z-index: 5; width: min(23rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
     border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; overflow: auto; }
+  .told { display: block; grid-column: 1 / -1; margin: 2px 0 8px; }
   #quickPatterns > details { margin: 4px 0; }
   .pattern { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; margin: 6px 0; }
   .pattern .warn { grid-column: 1 / -1; margin: 0; } .pattern .warn:empty { display: none; }
@@ -1079,6 +1080,49 @@ if (APP) {
   restorePage();
   languageSwitch(APP.ui, keepPage, note);
 }
+// The explanations of the fields made above, and of the buttons ("manca qualche descrizione", 1 January 2027). One text for every
+// layer: with "Show the explanations" it is written once, over the rows; the numbers of a pattern have it under each.
+function giveTip(name, where, place, ...els) {  // els: what it is about; where, place: where it is written
+  let said = $(`said-${name}`);
+  if (!said) {
+    said = Object.assign(document.createElement("span"), { id: `said-${name}`, className: "told hint", hidden: true, textContent: T(`tip_${name.replace(/-.*/, "")}`) });
+    where.insertAdjacentElement(place, said);
+    for (const el of els) if (el?.matches("button, input, select, summary")) el.setAttribute("aria-describedby", [el.getAttribute("aria-describedby"), said.id].filter(Boolean).join(" "));
+  }
+  for (const el of els) if (el) el.dataset.tip = said.id;  // a screen reader hears it on the first row only, not at every layer
+}
+function giveTips() {
+  const labelled = id => [document.querySelector(`label[for="${id}"]`), $(id)], rows = $("quickRows"), quick = [...rows.children];
+  if (APP) for (let i = 3; i < quick.length; i += 3) {
+    const [name, num, sel] = quick.slice(i, i + 3);
+    for (const [tip, el] of [["layer", name], ["height", num], [sel.id.startsWith("tx-") ? "texture" : "shape", sel]]) giveTip(tip, rows, "beforebegin", el);
+  }
+  for (const c of CLASSES) {
+    const key = c.class.replace(/\W/g, "_"), sel = (c.role === "terrain" ? "tx-" : "sh-") + key, more = $(`ps-${key}`), group = $(`on-${key}`).closest("fieldset");
+    for (const [tip, id] of [["height", `h-${key}`], [c.role === "terrain" ? "texture" : "shape", sel]])
+      giveTip(tip, $("otherTitle").closest("details"), "beforebegin", ...labelled(id).filter(e => e && !e.dataset.tip));
+    giveTip("height", group, "beforebegin", $(`h-${key}-range`));
+    giveTip("on", group, "beforebegin", $(`on-${key}`).closest("label"));
+    if (c.point_symbol) giveTip(`adjust_shape-${key}`, $(`sz-${key}`), "afterend", ...labelled(`sz-${key}`));
+    if (more) giveTip(c.role === "terrain" ? "adjust" : "adjust_shape", more.parentElement, "beforebegin", more);
+    if (c.role === "terrain") for (const [tip, f] of [["pitch", "pitch_mm"], ["size", "size_mm"], ["pattern_height", "height_mm"], ["angle", "angle_deg"],
+      ["pattern_edge", "ed"], ["border", "bd"]]) giveTip(`${tip}-${key}`, $(`${f}-${key}`), "afterend", ...labelled(`${f}-${key}`));
+    giveTip("join", group, "beforebegin", ...labelled(`jn-${key}`));
+    if ($(`vis-${key}`)) giveTip("in_view", group, "beforebegin", $(`vis-${key}`).closest("label"));
+  }
+  document.querySelectorAll("#symbolsBox .symbol select").forEach(el => giveTip("symbol", $("symUnknown"), "beforebegin", ...labelled(el.id)));
+  for (const [tip, id] of [["other", "otherTitle"], ["all", "allSettings"], ["rebuild", "appRebuild"], ["close", "appClose"], ["download", "download"],
+    ["copy", "copy"], ["reset", "reset"], ["tile_make", "tileMake"], ["tile_pick", "pick"], ["tile_clear", "clearTile"]]) {
+    const el = $(id);
+    giveTip(tip, el.closest(".buttons, details"), tip === "other" ? "beforebegin" : "afterend", el);
+  }
+  giveTip("base", $("base").firstChild, "beforebegin", ...labelled("h-__base"), $("h-__base-range"));
+  giveTip("guessed", $("symGuessed").lastElementChild, "afterbegin", $("symGuessedTitle"));
+  giveTip("toml", $("tomlTitle").parentElement, "beforebegin", $("tomlTitle"));
+  for (const id of ["tileX0", "tileY0", "tileX1", "tileY1"]) giveTip("tile_side", $("tileForm"), "beforebegin", ...labelled(id));
+  giveTip("exaggeration", $("exag"), "afterend", ...labelled("exagNum"), $("exag"));
+}
+giveTips();
 // What a choice does: only with the pointer or the focus on it (14 December 2026), or under it with "Show the explanations"; a
 // screen reader reads it as its description.
 let tipTimer = null, told = null, tipOn = null;  // told: the choice the bubble is about, shown or about to be; tipOn: the one it is open on
@@ -1136,7 +1180,8 @@ document.querySelectorAll("[data-tip]").forEach(el => {
 $("tip").addEventListener("mouseenter", () => clearTimeout(tipTimer));
 $("tip").addEventListener("mouseleave", e => { if (!still(e)) hush(100); });  // not when the bubble itself went where the focus is
 document.addEventListener("keydown", e => { if (e.key === "Escape") hush(0); });
-if (APP) helpSwitch(APP.ui, on => { hush(0); document.querySelectorAll("[data-tip]").forEach(el => { $(el.dataset.tip).hidden = !on; }); });
+// Not in the bar of "Update": it would grow over the rest, so there it is always the bubble.
+if (APP) helpSwitch(APP.ui, on => { hush(0); document.querySelectorAll("[data-tip]").forEach(el => { if (!$("appSave").contains(el)) $(el.dataset.tip).hidden = !on || el.hidden; }); });
 </script>
 
 <script type="importmap">

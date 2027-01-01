@@ -746,6 +746,16 @@ def test_the_other_options_of_the_adjust_window(context, app_url):
     _small(p)
     _build(p)
     q = _adjust(context, p)
+    # "Manca qualche descrizione quando fai hovering" (1 January 2027): every field and button says what it does. The joining of small
+    # pieces has it written under it, always.
+    assert q.evaluate("""() => [...document.querySelectorAll('#controls input, #controls select, #controls button, #controls summary')]
+        .filter(e => !e.closest('[data-tip], .uilang, #helpBtn, #smallBox, [hidden]')).map(e => e.id)""") == []
+    assert q.evaluate("() => [...document.querySelectorAll('[data-tip]')].every(e => $(e.dataset.tip).textContent && !$(e.dataset.tip).textContent.startsWith('tip_'))")
+    q.hover("#quickRows select")
+    q.wait_for_selector("#tip:not([hidden])")
+    assert "passando le dita" in q.locator("#tip").text_content()
+    q.keyboard.press("Escape")
+    q.wait_for_selector("#tip", state="hidden")
     # Opening the window changes nothing: it used to round to 0.1, 1.45 to 1.5 and 1.65 to 1.7.
     toml = q.evaluate("() => toml()")
     assert "base_mm = 1.8" in toml and "height_mm = 1.2" in toml
