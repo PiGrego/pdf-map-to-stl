@@ -60,7 +60,7 @@ def test_what_page_1_chooses_is_said_by_the_name_of_its_field():
     for code in i18n.languages():
         assert not [n for n in allsettings.PAGE_ONE.values() if f"pick.{n}" not in i18n.catalogue(code)]
     by_key = {e["key"]: e for e in _every(allsettings.page_data("it", "detailed", ""))}
-    assert "«Cono»" in by_key["position.auto"]["fixed"] and "«Piatto di stampa»" in by_key["size.bed_mm"]["fixed"]
+    assert "«Cono segnaposto»" in by_key["position.auto"]["fixed"] and "«Piatto di stampa»" in by_key["size.bed_mm"]["fixed"]
 
 
 def test_each_setting_has_its_field():

@@ -32,11 +32,14 @@ from .scene import PT_TO_MM, Primitive, Scene, load_scene
 
 NOTE = "as thin as the lines around buildings, so not a wall"
 DASH_NOTE = "a dash along the edge of paved ground, so not a wall"
+BANK_NOTE = "along the water, as thin as its bank, so not a wall"
 ROW_NOTE = "one of a row of dashes, so a path and not a wall"
 BESIDE_MM = 0.06  # how far from a line's edge its two sides are looked at
 STEP_MM = 0.3  # ...and how often along it
 AROUND = 0.8  # a line with a building on one side along this much of it goes around it
 MIN_LENGTH_MM = 60.0  # this much of such lines says how wide they are; a window with less asks the whole page
+BANK_MM = 0.19  # the black edge of a river or a lake is 0.18 wide (ISOM and ISSprOM 301); walls are wider
+BANK_SHARE = 0.8  # ...and has the water on one side for at least this much of its length: two such walls closed a canal between them
 ROW_DASH_MM = 2.5  # the dashes of a path are at most so long
 ROW_MIN = 3  # a dashed line has at least so many dashes in a row, its two ends too
 ROW_SPAN_MM = 3.0  # ...and is at least so long
@@ -113,9 +116,9 @@ def outline_width(items, scene: Scene, cfg: Config, classify) -> float:
     return width if length >= MIN_LENGTH_MM else 0.0
 
 
-def _dash(ln) -> list[tuple[np.ndarray, np.ndarray]] | None:
+def _dash(ln, longest_mm: float = ROW_DASH_MM) -> list[tuple[np.ndarray, np.ndarray]] | None:
     """The two ends of a line that can be a dash, each with the way it points; None if it is too long or turns a corner."""
-    if not 0 < np.ptp(ln.coords, axis=0).max() * PT_TO_MM <= ROW_DASH_MM:
+    if not 0 < np.ptp(ln.coords, axis=0).max() * PT_TO_MM <= longest_mm:
         return None
     a, near_a, near_b, b = shapely.get_coordinates(shapely.line_interpolate_point(ln, (0.0, 0.1, 0.9, 1.0), normalized=True))
     ends = [(end, (end - inner) / (np.hypot(*(end - inner)) or 1.0)) for end, inner in ((a, near_a), (b, near_b))]
@@ -131,10 +134,10 @@ def _standard_dashes(lengths: list[float], gaps: list[float]) -> bool:
             and all(w or abs(v - full / 2) <= PAIR_EVEN * full for w, v in zip(whole, lengths, strict=True)))
 
 
-def _dots(items) -> shapely.STRtree:
+def _dots(items, widest_mm: float = DOT_MM) -> shapely.STRtree:
     """The middles of the black dots."""
     return shapely.STRtree([c.prim.geom.centroid for c in items if c.prim.kind == "fill" and max(c.prim.rgb) < BLACK
-                            and np.ptp(np.reshape(c.prim.geom.bounds, (2, 2)), axis=0).max() * PT_TO_MM <= DOT_MM])
+                            and np.ptp(np.reshape(c.prim.geom.bounds, (2, 2)), axis=0).max() * PT_TO_MM <= widest_mm])
 
 
 def dash_rows(items, walls: list[int], cfg: Config) -> set[int]:
@@ -147,7 +150,7 @@ def dash_rows(items, walls: list[int], cfg: Config) -> set[int]:
         p = c.prim
         if i not in mine and not (c.source in ROW_ENDS and p.kind == "stroke" and p.lines and max(p.rgb) < BLACK):
             continue
-        found = [_dash(ln) for ln in p.lines]
+        found = [_dash(ln, ROW_DASH_MM * cfg.enlarged) for ln in p.lines]
         if p.width_mm > widest or None in found:
             continue
         for ln, two in zip(p.lines, found, strict=True):
@@ -167,11 +170,11 @@ def dash_rows(items, walls: list[int], cfg: Config) -> set[int]:
         return i
 
     links, next_to = [], set()
-    pairs = cKDTree(np.array(ends)).query_pairs(rec.dashed_gap_mm / PT_TO_MM)
+    pairs = cKDTree(np.array(ends)).query_pairs(rec.dashed_gap_mm * cfg.enlarged / PT_TO_MM)
     for d, a, b in sorted((float(np.hypot(*(ends[b] - ends[a]))), a, b) for a, b in pairs):
         i, j = owner[a], owner[b]
         gap = ends[b] - ends[a]
-        if (i == j or d * PT_TO_MM < ROW_TOUCH_MM
+        if (i == j or d * PT_TO_MM < ROW_TOUCH_MM * cfg.enlarged
                 or abs(items[dashes[i][0]].prim.width_mm - items[dashes[j][0]].prim.width_mm) > 0.02):
             continue
         if way[a] @ gap > ROW_STRAIGHT * d and -(way[b] @ gap) > ROW_STRAIGHT * d:
@@ -184,12 +187,12 @@ def dash_rows(items, walls: list[int], cfg: Config) -> set[int]:
         rows[first(i)].append(i)
     for i, d in links:
         gaps[first(i)].append(d)
-    at, dots, paths = np.array(ends).reshape(len(dashes), 4), _dots(items), set()
+    at, dots, paths = np.array(ends).reshape(len(dashes), 4), _dots(items, DOT_MM * cfg.enlarged), set()
     for k, members in rows.items():
         if len(members) < 2:
             continue
         xy = at[members].reshape(-1, 2)
-        long = np.hypot(*(xy.max(axis=0) - xy.min(axis=0))) * PT_TO_MM >= ROW_SPAN_MM
+        long = np.hypot(*(xy.max(axis=0) - xy.min(axis=0))) * PT_TO_MM >= ROW_SPAN_MM * cfg.enlarged
         if sum(items[dashes[i][0]].source == "dotted_line" for i in members) > max(2, len(members) / 2):
             continue  # an underpass, and the wall at its mouth
         own = sorted({dashes[i][0] for i in members})
@@ -214,15 +217,18 @@ def not_walls(items, terrain: dict[str, BaseGeometry], scene: Scene, cfg: Config
         return items, info
     width = info["width_mm"] = outline_width(items, scene, cfg, classify)
     rows = dash_rows(items, walls, cfg)
-    rec, paved, out = cfg.recognition, terrain.get("paved"), list(items)
-    if paved is not None:
-        shapely.prepare(paved)
+    rec, paved, water, out = cfg.recognition, terrain.get("paved"), terrain.get("water"), list(items)
+    for area in (paved, water):
+        if area is not None:
+            shapely.prepare(area)
     for i in walls:
         c = items[i]
         p = c.prim
         if p.width_mm <= width * rec.outline_margin:
             kind, note, cls = "outlines", NOTE, "outline"
-        elif (paved is not None and p.width_mm <= width * rec.path_dash_width and p.extent_mm <= rec.path_dash_mm
+        elif water is not None and p.width_mm <= BANK_MM * cfg.size_scale_used and beside(p, water)[0] >= BANK_SHARE:
+            kind, note, cls = "outlines", BANK_NOTE, "outline"
+        elif (paved is not None and p.width_mm <= width * rec.path_dash_width and p.extent_mm <= rec.path_dash_mm * cfg.enlarged
               and beside(p, paved)[1] >= 0.9):  # on both sides where it crosses another path
             kind, note, cls = "dashes", DASH_NOTE, "outline"
         elif i in rows:

@@ -71,7 +71,7 @@ def classify(scene: Scene, cfg: Config) -> list[Classified]:
             continue  # what is painted under it shows, as if it were not there
         shown = cfg.shown_as(source)
         out.append(Classified(p, shown or source, isom, cfg.role(shown) if shown else "ignore", source))
-    out = _north_pieces(_course_halos(out, cfg), scene, cfg)
+    out = _north_pieces(_course_halos(_sheet_frames(out, scene), cfg), scene, cfg)
     out = _lone_dashes(_object_signs(_railways(out, scene, cfg), cfg), cfg)
     return _stairs(_filled_rings(_water_signs(_symbol_discs(out, cfg), cfg), cfg), cfg)
 
@@ -171,9 +171,9 @@ def _stairs(items: list[Classified], cfg: Config, street: BaseGeometry | None = 
     rec = cfg.recognition
     if tc is None or not tc.enabled or rec.stairs_min_steps < 2:
         return items
-    cand, shape = _short_lines(items, rec.stairs_from, rec.stairs_max_step_mm)
+    cand, shape = _short_lines(items, rec.stairs_from, rec.stairs_max_step_mm * cfg.enlarged)
     least = rec.stairs_min_steps if street is None else max(2, rec.stairs_min_steps - 1)
-    rows = _side_by_side(items, cand, shape, rec.stairs_max_gap_mm, least)
+    rows = _side_by_side(items, cand, shape, rec.stairs_max_gap_mm * cfg.enlarged, least)
     if not rows:
         return items
     black = [ln for c in items if c.prim.kind == "stroke" and max(c.prim.rgb) <= DARK for ln in c.prim.lines]
@@ -304,7 +304,7 @@ def _bent_steps(items: list[Classified], street: BaseGeometry, cfg: Config) -> l
         xy = np.asarray(lines[k].coords)
         for tip, inner in ((xy[0], xy[1]), (xy[-1], xy[-2])):
             way = (tip - inner) / (np.hypot(*(tip - inner)) or 1.0)
-            for t in near_tips.query_ball_point(tip, rec.dashed_gap_mm / PT_TO_MM):
+            for t in near_tips.query_ball_point(tip, rec.dashed_gap_mm * cfg.enlarged / PT_TO_MM):
                 d = tips[t] - tip
                 if t // 2 not in mine and np.hypot(*d) * PT_TO_MM >= 0.05 and d @ way >= 0.9 * np.hypot(*d):
                     return True
@@ -406,7 +406,7 @@ def _filled_rings(items: list[Classified], cfg: Config) -> list[Classified]:
     for i, c in enumerate(items):
         p = c.prim
         if (p.kind != "stroke" or c.source not in rec.fill_rings or c.role != "terrain"
-                or len(p.lines) != 1 or not p.lines[0].is_ring or p.extent_mm + p.width_mm > rec.fill_rings_max_mm):
+                or len(p.lines) != 1 or not p.lines[0].is_ring or p.extent_mm + p.width_mm > rec.fill_rings_max_mm * cfg.enlarged):
             continue
         inside = Polygon(p.lines[0].coords)
         if not inside.is_valid or inside.area < RING_ROUND * inside.convex_hull.area:
@@ -448,7 +448,7 @@ def _water_signs(items: list[Classified], cfg: Config) -> list[Classified]:
     for i in mine:
         p = items[i].prim
         size = p.extent_mm + p.width_mm
-        if rec.fill_rings_max_mm < size <= SQUARE_MM and p.width_mm >= SQUARE_WIDE * size and len(p.lines) == 1 and _square(p.lines[0]):
+        if rec.fill_rings_max_mm * cfg.enlarged < size <= SQUARE_MM and p.width_mm >= SQUARE_WIDE * size and len(p.lines) == 1 and _square(p.lines[0]):
             sign(i, *p.lines[0].envelope.centroid.coords[0])
     return out
 
@@ -546,7 +546,7 @@ def _crosses(items: list[Classified], mine: list[int], cfg: Config, most: int = 
         i, m, u, length = bars[bar]
         for way in (u, -u):
             tip = m + way * length / 2 / PT_TO_MM
-            for k in near.query_ball_point(tip, cfg.recognition.dashed_gap_mm / PT_TO_MM):
+            for k in near.query_ball_point(tip, cfg.recognition.dashed_gap_mm * cfg.enlarged / PT_TO_MM):
                 end, along, other = ends[k]
                 gap = end - tip
                 if (abs(items[other].prim.width_mm - items[i].prim.width_mm) <= SAME_WIDTH_MM and way @ gap >= DASH_ON * np.hypot(*gap)
@@ -603,7 +603,7 @@ def _symbol_discs(items: list[Classified], cfg: Config) -> list[Classified]:
     bit of white forest: taken as ground it put a smooth step under the tree's dome (14 December 2026: "perché
     ci sono alberi con una sorta di base?"). A fill of a ground class at most ``recognition.symbol_disc_mm``
     across (page mm), with its middle on the middle of a point symbol, is not shown: what is under it is."""
-    most = cfg.recognition.symbol_disc_mm
+    most = cfg.recognition.symbol_disc_mm * cfg.enlarged
     points = [c.prim.geom.centroid for c in items if c.role == "object" and cfg.classes[c.cls].shape and not c.prim.geom.is_empty]
     if most <= 0 or not points:
         return items
@@ -620,6 +620,13 @@ def _symbol_discs(items: list[Classified], cfg: Config) -> list[Classified]:
 
 WHITE = (255, 255, 255)
 HALO_COVER = 0.1  # a halo is at least this much under a course symbol
+
+
+def _sheet_frames(items: list[Classified], scene: Scene) -> list[Classified]:
+    """A frame round the whole sheet, in a colour that no rule knows, is decoration: nobody is asked what it is."""
+    frames = {p.seqno for p in scene.frames}
+    return [replace(c, cls=NOT_SHOWN, source=NOT_SHOWN, isom="frame of the sheet", role="ignore")
+            if c.prim.seqno in frames and c.source == "unclassified" else c for c in items]
 
 
 def _course_halos(items: list[Classified], cfg: Config) -> list[Classified]:
@@ -655,6 +662,7 @@ def _north_pieces(items: list[Classified], scene: Scene, cfg: Config) -> list[Cl
     were a straight canal, across a road too (31 December 2026). A straight line of the same colour and width as the long ones,
     on their grid, is one of them."""
     north = [p for p in scene.long_lines if cfg.classify(p)[0] == NORTH]
+    north += [c.prim for c in items if c.source == NORTH and c.prim.lines and c.prim.seqno not in {p.seqno for p in north}]
     if not north:
         return items
     longest = max((ln for p in north for ln in p.lines), key=lambda ln: ln.length)
@@ -762,7 +770,7 @@ def _stairs_ground(items: list[Classified], cfg: Config, area: BaseGeometry) -> 
     steps = [c.prim.lines[0] for c in stairs if not c.isom.endswith(bent_note)]
     if not steps:
         return out
-    near = cfg.recognition.stairs_max_gap_mm / PT_TO_MM / 2  # neighbouring steps of one stairway meet
+    near = cfg.recognition.stairs_max_gap_mm * cfg.enlarged / PT_TO_MM / 2  # neighbouring steps of one stairway meet
     for piece in polygons(unary_union([ln.buffer(near) for ln in steps])):
         mine = [list(ln.coords) for ln in steps if ln.intersects(piece)]
         g = MultiLineString(mine).minimum_rotated_rectangle.intersection(area)

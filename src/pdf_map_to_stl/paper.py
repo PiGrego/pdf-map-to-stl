@@ -7,8 +7,8 @@ with more than two corners (``Scene.window``).
 
 The paper is the white that a ball as wide as ``recognition.blank_width_mm`` reaches, rolling in from outside the sheet
 without touching anything drawn. White that is closed in, or that opens on the paper less than that, stays what it was.
-Only the north lines and what is purple, the course and its frames, do not stop the ball: they run over map and paper
-alike. What stands alone on the paper (a title, a table, a logo) is no map either.
+Only the north lines, what is purple, the course and its frames, and a frame round the whole sheet in a colour that no
+symbol has do not stop the ball: they run over map and paper alike. What stands alone on the paper (a title, a table, a logo) is no map either.
 
 The edge is then made simple to follow with a finger: the white that the ball leaves behind lines that nobody feels, and in
 narrow corners, is paper too, and where the map ends in white ground the edge goes almost straight.
@@ -19,6 +19,7 @@ of the drawing, not of the picture.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 
 import numpy as np
@@ -64,7 +65,7 @@ def map_ends(m: MapModel, cfg: Config) -> MapModel:
 
     return replace(
         m,
-        scene=replace(m.scene, window=area, blank_share=1 - area.area / m.scene.area.area),
+        scene=replace(m.scene, window=area, blank_share=1 - (1 - m.scene.blank_share) * area.area / m.scene.area.area),
         items=[c for c in m.items if inside(c)],
         terrain={cls: g for cls, whole in m.terrain.items() if not (g := areal(whole.intersection(area))).is_empty},
         objects={cls: kept for cls, prims in m.objects.items() if (kept := [p for p in prims if area.intersects(p.geom)])},
@@ -133,7 +134,9 @@ def _paper(m: MapModel, cfg: Config) -> tuple[np.ndarray, np.ndarray, np.ndarray
         for ln in p.lines:
             ImageDraw.Draw(img).line([((x - s.page_origin[0]) * k, (y - s.page_origin[1]) * k) for x, y in ln.coords], fill=0,
                                      width=round(p.width_mm / PT_TO_MM * k) + 2)
-    drawn, ball = np.asarray(img), cfg.recognition.blank_width_mm / 2 / PT_TO_MM * k
+    frames = [p.geom.buffer(1.5 / k) for p in s.frames if cfg.classify(p)[0] == "unclassified"]
+    drawn = np.asarray(img) & ~_points(frames, k, *s.page_origin, img.size[::-1])
+    ball = cfg.recognition.blank_width_mm / 2 / PT_TO_MM * k
     paper = _rolled(drawn, ball)
     if not paper.any():
         return None
@@ -158,7 +161,7 @@ def _rolled(drawn: np.ndarray, radius: float, start: np.ndarray | None = None) -
     return (ndimage.distance_transform_edt(~np.isin(lab, first[first != 0] if start is not None else first)) < radius)[pad:-pad, pad:-pad]
 
 
-def _points(shapes: tuple[BaseGeometry, ...], k: float, left: float, top: float, shape: tuple[int, int]) -> np.ndarray:
+def _points(shapes: Iterable[BaseGeometry], k: float, left: float, top: float, shape: tuple[int, int]) -> np.ndarray:
     """The points of a picture that one of ``shapes`` covers: ``k`` to a PDF point, the first at ``left``, ``top``."""
     covered = np.zeros(shape, bool)
     for whole in shapes:

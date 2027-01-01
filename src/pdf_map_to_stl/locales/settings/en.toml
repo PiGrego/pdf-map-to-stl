@@ -124,7 +124,7 @@ context_mm = ["Area to tell up from down", "To know what rises and what falls th
 textures = ["Textures on the areas", "Yes: dots, ridges and waves that tell the areas apart by touch. No: every area smooth (for example to add the texture yourself in the slicer)."]
 standard_symbols = ["Symbols all alike", "Yes: every tree, boulder or object is the same symbol, easy to recognise. No: each as it is drawn on the map."]
 north_symbol = ["North symbol", "Yes: at the top right a raised sign that says where north is."]
-north_style = ["North sign", "Star with an N: a compass rose. Norwegian guide: a ring with a handle, the symbol of their guidebook for tactile orienteering maps, with an n in Braille above it."]
+north_style = ["North sign", "Star with an N: a compass rose. Ring with an n: it has a handle and an n in Braille above it, and is the sign used in Norway on tactile orienteering maps."]
 rose_mm = ["Size of the north symbol", "The star, from one long point to the opposite one; the N follows it. The ring with a handle takes the same height. Below 18 mm they are hard to feel."]
 scale_bar = ["Scale bar", "Yes: a raised bar as long as a round distance (for example 40 metres), with the number beside it."]
 legend_frames = ["Frame round smooth samples", "Yes: in the legend the flat samples (the street) have a raised frame, or they would not be found."]
@@ -311,7 +311,7 @@ style = { full = "Full", short = "Short" }
 
 [options.features]
 map_edge = { margins = "Yes", none = "No" }
-north_style = { rose = "Star with an N", guide = "Norwegian guide" }
+north_style = { rose = "Star with an N", guide = "Ring with an n" }
 
 [options.smoothing]
 line_join = { round = "Rounded", mitre = "Pointed", bevel = "Bevelled" }

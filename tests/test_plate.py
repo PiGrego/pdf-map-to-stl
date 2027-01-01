@@ -81,7 +81,7 @@ def test_a_plate_near_the_edge_of_the_page_stays_on_the_page(tmp_path):
     ({"plate_mm": (100.0, 100.0), "scale": 1000, "width_mm": 100}, "--width"),
     ({"plate_mm": (100.0, 100.0), "scale": 1000, "crop_mm": (70, 190, 120, 190, 95, 226)}, "rectangle"),
     ({"plate_mm": (100.0, 30.0), "scale": 1000}, "Altezza della tavoletta: con queste scritte servono almeno"),  # the margins take it all
-    ({"plate_mm": (200.0, 200.0), "scale": 50000}, "Scala della mappa tattile: con questa tavoletta può arrivare a"),  # more than the whole page
+    ({"plate_mm": (200.0, 200.0), "scale": 50000}, "Scala della tavoletta: la mappa è troppo piccola"),  # the page would be a small part of it
 ])
 def test_a_plate_that_cannot_be_made_says_why(tmp_path, options, message):
     with pytest.raises(ValueError, match=message):

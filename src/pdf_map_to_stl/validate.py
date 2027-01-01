@@ -11,7 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-import pymupdf
 from PIL import Image, ImageDraw
 from scipy import ndimage
 from shapely.geometry.base import BaseGeometry
@@ -21,7 +20,7 @@ from .compose import DARK, MapModel
 from .config import Config
 from .drawing import DRAWING, raised_black
 from .geometry import polygons
-from .scene import PT_TO_MM
+from .scene import PT_TO_MM, page_picture
 
 COLOUR_TOL = 6
 WHITE = (255, 255, 255)
@@ -70,11 +69,7 @@ class Validation:
 
 def _page_picture(m: MapModel, px_per_pt: float) -> np.ndarray:
     """The window of the page as the PDF itself is drawn (rows, columns, RGB)."""
-    with pymupdf.open(m.scene.path) as doc:
-        pix = doc[m.scene.page_number].get_pixmap(
-            matrix=pymupdf.Matrix(px_per_pt, px_per_pt), clip=pymupdf.Rect(m.scene.page_rect), alpha=False
-        )
-    return np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
+    return page_picture(m.scene, px_per_pt)
 
 
 def validate_drawing(m: MapModel, cfg: Config, px_per_pt: float = 5.0) -> Validation:

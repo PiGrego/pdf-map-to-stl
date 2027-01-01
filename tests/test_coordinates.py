@@ -115,7 +115,7 @@ def test_a_map_without_a_scale_asks_for_it_where_it_can_be_typed(page):
     p = fresh()
     # a map that does not say its scale: the page shows the field outside the closed part
     p.evaluate("() => { document.getElementById('mscale').value = ''; document.getElementById('more').before(document.getElementById('scaleBox')); }")
-    assert _type(p, MAP, "44.53661, 11.34964") == "Scala di questa mappa: scrivila, per esempio 4000. È stampata sul foglio."
+    assert _type(p, MAP, "44.53661, 11.34964") == "Scala della mappa: scrivila, per esempio 4000. È stampata sul foglio."
     p.locator("#mscale").fill("5000")  # no need to type the place again
     p.keyboard.press("Tab")
     assert p.locator("#buildStatus").text_content() == "Trovato." and not errors

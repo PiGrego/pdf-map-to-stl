@@ -42,7 +42,8 @@
   input[type=number], .app main .pair .decimal { width: 90px; font: inherit; padding: 2px 4px; }
   textarea { width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace; padding: 4px; }
   @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } }
-  .crop { display: grid; grid-template-columns: repeat(2, auto 90px); gap: 6px 8px; align-items: center; justify-content: start; }
+  .crop { display: grid; grid-template-columns: repeat(2, auto 76px); gap: 6px 8px; align-items: center; justify-content: start; }
+  .crop input[type=number] { width: 76px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   .row label { display: inline-flex; align-items: center; gap: 4px; margin: 0 12px 0 0; }
   :focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
@@ -58,6 +59,13 @@
   #tip { position: fixed; z-index: 5; width: min(23rem, calc(100vw - 24px)); padding: 10px 14px; background: var(--panel); color: var(--text);
     border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.28); font-size: 15px; overflow: auto; }
   #tip p { margin: 0 0 6px; } #tip p:last-child { margin: 0; } #tip .now { color: #55554f; }
+  #tip svg { display: block; width: 100%; max-width: 250px; margin: 0 auto 8px; overflow: visible; }
+  #tip .paper { fill: #fff; stroke: #8a8a84; } #tip .plate { fill: #e9e4d6; stroke: #8a8a84; } #tip .bed { fill: #d5d8dc; stroke: #55554f; }
+  #tip .grid { fill: none; stroke: #fff; } #tip .road { fill: none; stroke: #b9b6ab; stroke-width: 4; } #tip .house { fill: #97948a; } #tip .tree { fill: #b9c9a8; }
+  #tip .dim { fill: #97948a; } #tip .hot, #tip .dot { fill: #1a5fb4; } #tip .hot .tip { fill: #fff; } #tip .line, #tip .arrow { fill: none; stroke: #1a5fb4; stroke-width: 3; }
+  #tip .arrow { stroke-width: 2; stroke-linecap: round; } #tip .pick { fill: rgba(26,95,180,.15); stroke: #1a5fb4; stroke-width: 2.5; } #tip .gap { fill: none; stroke: #1a5fb4; stroke-width: 7; } #tip .tab { fill: #e9e4d6; }
+  #tip text { text-anchor: middle; font-weight: 600; }
+  @media (max-height: 560px) { #tip svg { display: none; } }
   #more { margin: 14px 0; } #more > summary { cursor: pointer; padding: 4px 0; }
   /* In the app: one page, the few things that matter first, the picture beside them. */
   .app main { font-size: 16px; } .app .hint { font-size: 14px; }
@@ -217,7 +225,7 @@
     <p class="hint" id="mscaleHint"></p>
     </div>
     <div id="windowBox" data-tip="tip_window">
-    <h2 data-t="window_heading"></h2>
+    <h2 id="windowTitle" data-t="window_heading"></h2>
     <form id="cropForm" class="crop">
       <label for="cx0" data-t="left"></label><input id="cx0" type="number" step="0.5" min="0">
       <label for="cy0" data-t="top"></label><input id="cy0" type="number" step="0.5" min="0">
@@ -312,6 +320,55 @@ $("source").textContent = APP ? T("source_app", { pdf: PAGE.pdf.split(/[\\/]/).p
   : T("source", { pdf: PAGE.pdf, page: PAGE.page + 1, pages: PAGE.pages, w: PAGE.width_mm, h: PAGE.height_mm });
 $("mscale").value = PAGE.map_scale || "";
 $("mscaleHint").textContent = PAGE.map_scale ? "" : T("mscale_missing");
+// A small picture over some of the explanations, for who sees ("e se non facesse vedere solo una descrizione ma anche un'immagine?",
+// 1 January 2027): what the choice is, in blue, on the sheet or on the plate. No words in it; a screen reader has the text, which
+// says everything. The two north signs and the dovetail are the shapes that model3d.py and pieces.py build.
+const PICTURES = (() => {
+  const STAR = "M-11.6 -6.2L-14.1 -13.5L-12.9 -14.2L-6.2 -11.6L-1.1 -30.4L0.1 -31.2L1.1 -30.4L6.2 -11.6L13.5 -14.1L14.2 -12.9L11.6 -6.2L30.4 -1.1L31.2 0.1L30.4 1.1L11.6 6.2L14.1 13.5L12.9 14.2L6.2 11.6L1.1 30.4L-0.1 31.2L-1.1 30.4L-6.2 11.6L-12.9 14.2L-14.1 13.5L-11.6 6.2L-30.4 1.1L-31.2 0.3L-31.1 -0.6L-30.4 -1.1Z";
+  const DARK = "M23.6 -0L24.1 0.5L23.8 1L9.5 5L1.6 0.5L2.1 -0ZM9.4 -5.2L3.1 -1.6L2.4 -1.9L2.5 -2.5L10.6 -10.3L11 -9.7ZM5.2 9.4L1.6 3.1L1.9 2.4L2.5 2.5L10.3 10.6L9.7 11ZM0 -23.6L0.5 -24.1L1 -23.8L5 -9.5L0.5 -1.6L0 -2.1ZM0 23.6L-0.5 24.1L-1 23.8L-5 9.5L-0.5 1.6L0 2.1ZM-23.6 0L-24.1 -0.5L-23.8 -1L-9.5 -5L-1.6 -0.5L-2.1 0ZM-10.2 -10.2L-10.2 -10.8L-9.7 -11L-5 -9.3L-1.6 -3.1L-1.7 -2.5L-2.5 -2.5ZM-10.2 10.2L-10.8 10.2L-11 9.7L-9.3 5L-3.1 1.6L-2.5 1.7L-2.5 2.5Z";
+  const RING = "M-6 25.7L-9.6 23.1L-11.7 20.3L-13.2 16.6L-13.5 12.5L-12.6 8.6L-10.9 5.5L-8.1 2.7L-4.6 0.9L-3.5 1.5L-3.4 2.8L-3.8 3.4L-7.3 5.5L-9.4 8.1L-10.6 11.1L-10.7 14.9L-9.9 18L-8.4 20.3L-6.5 22.2L-3.8 23.7L-3.3 24.5L-3.3 58.4L3.3 58.4L3.3 24.5L3.8 23.7L6.9 21.9L8.8 19.9L10.3 17L10.8 14.4L10.4 10.6L9.1 7.6L6.9 5.2L3.8 3.4L3.4 2.8L3.4 1.7L4.1 1L4.9 0.9L6.3 1.6L9.2 3.6L11.7 6.7L13 9.9L13.5 13.8L13 17.3L11.3 20.9L9.1 23.5L6 25.7L6 59.7L5.7 60.5L5.1 61L-4.6 61.1L-5.4 60.9L-5.9 60.3ZM-1.3 8.4L-1 7.7L0 7.3L1 7.7L1.3 8.4L1.4 18.4L1.1 19.1L0.3 19.7L-0.8 19.5L-1.3 18.7Z";
+  const TAB = "M0 -40.2L0.5 -20L2.1 -17.7L6.5 -15.6L10 -16.2L27.2 -23.2L31 -23L34 -21.2L36 -16.7L36 16.7L35.2 19.4L33.8 21.4L31.4 22.9L28.6 23.4L9.3 15.9L6.5 15.6L3.8 16.4L1.2 18.8L0.1 21.4L0 40.2L-6 40.2L-6 -40.2Z";
+  const dots = (x, y, cells, step = 3.4, r = 1.3) => cells.map((c, k) => [...c].map(d =>  // Braille: each cell its dots, 1 to 6
+    `<circle cx="${x + k * step * 2.5 + (d > 3) * step}" cy="${y + (d - 1) % 3 * step}" r="${r}"/>`).join("")).join("");
+  const ground = '<path class="road" d="M35 68C70 60 84 76 112 62S146 44 165 46M92 30C96 48 104 56 112 62S120 84 122 90"/>'
+    + '<path class="house" d="M46 38h16v12h-16zM68 36h12v18h-12zM130 66h22v10h-22zM52 76h20v8h-20z"/><circle class="tree" cx="118" cy="40" r="5"/><circle class="tree" cx="132" cy="36" r="5"/>';
+  const sheet = `<rect class="paper" x="35" y="6" width="130" height="92"/>${ground}`;
+  const north = '<path d="M152 10l2.6 7.4 7.4 2.6-7.4 2.6-2.6 7.4-2.6-7.4-7.4-2.6 7.4-2.6z"/>', bar = '<path d="M44 90h34v3h-34z"/>';
+  const title = dots(45, 13, ["1234", "1", "1235", "14", "135"]), cone = (x, y) => `<circle cx="${x}" cy="${y}" r="6"/><circle class="tip" cx="${x}" cy="${y}" r="1.8"/>`;
+  const edge = '<path class="line" d="M42 42L88 27 156 34 158 70 118 86 46 82z"/>';
+  const plate = hot => `<rect class="plate" x="35" y="6" width="130" height="92" rx="3"/>${ground}`
+    + Object.entries({ title, north, bar, none: "" }).map(([k, s]) => `<g class="${k === hot ? "hot" : "dim"}">${s}</g>`).join("");
+  const arrow = (x0, y0, x1, y1) => {  // with a head at both ends
+    const a = Math.atan2(y1 - y0, x1 - x0), head = (x, y, t) => `M${x + 6 * Math.cos(t + .5)} ${y + 6 * Math.sin(t + .5)}L${x} ${y}L${x + 6 * Math.cos(t - .5)} ${y + 6 * Math.sin(t - .5)}`;
+    return `<path class="arrow" d="M${x0} ${y0}L${x1} ${y1}${head(x0, y0, a)}${head(x1, y1, a + Math.PI)}"/>`;
+  };
+  const say = (x, y, words, size = 13) => `<text x="${x}" y="${y}" font-size="${size}">${words}</text>`;
+  const hot = s => `<g class="hot">${s}</g>`;
+  const poly = '<path class="pick" d="M60 30L112 22 148 52 120 84 66 72z"/>' + [[60, 30], [112, 22], [148, 52], [120, 84], [66, 72]].map(([x, y]) => `<circle class="dot" cx="${x}" cy="${y}" r="3"/>`).join("");
+  const steps = '<path class="plate" d="M30 98V82H64Q68 82 68 78V62H102Q106 62 106 58V42H140Q144 42 144 38V22H172V98z"/>';
+  const words = (braille, print) => (braille ? hot(dots(print && braille ? 62 : 62, print ? 22 : 34, ["12", "1", "1235"], 12, 4)) : "") + (print ? hot(say(100, braille ? 92 : 68, "bar", 40)) : "");
+  return {
+    tip_rect: sheet + '<rect class="pick" x="62" y="26" width="72" height="46"/>' + hot('<path d="M134 72l4 14 3.4-5.4 6 .2z"/>'),
+    tip_poly: sheet + poly, tip_points: sheet + poly,
+    tip_fixed: sheet + '<rect class="pick" x="66" y="26" width="68" height="52"/>' + arrow(84, 52, 116, 52) + arrow(100, 36, 100, 68),
+    tip_plate: plate() + arrow(35, 102, 165, 102) + arrow(28, 6, 28, 98),
+    tip_tscale: [[14, .6, "1:2000"], [108, 1.25, "1:1000"]].map(([x, k, name]) => `<rect class="plate" x="${x}" y="6" width="78" height="74" rx="3"/><path class="house" transform="translate(${x + 39} 43) scale(${k})" d="M-18 -16h36v14h-20v18h-16z"/>${say(x + 39, 97, name)}`).join(""),
+    tip_bed: '<rect class="bed" x="52" y="4" width="96" height="96" rx="4"/><path class="grid" d="M76 4v96M100 4v96M124 4v96M52 28h96M52 52h96M52 76h96"/><rect class="plate" x="64" y="24" width="72" height="56" rx="3"/>' + arrow(52, 102, 148, 102) + arrow(45, 4, 45, 100),
+    tip_mscale: sheet + `<rect class="paper" x="108" y="80" width="57" height="18"/>${hot(say(136, 94, "1:4000"))}`,
+    tip_window: sheet + '<rect class="pick" x="80" y="40" width="60" height="42"/>' + arrow(36, 60, 79, 60) + arrow(110, 7, 110, 39),
+    tip_centre: sheet + hot('<path d="M99 38h2v13h13v2h-13v13h-2v-13h-13v-2h13z"/>'), tip_me: sheet + hot(cone(104, 48)),
+    tip_title: plate("title"), tip_north: plate("north"), tip_bar: plate("bar"), tip_edge: plate() + hot(edge),
+    tip_north_style: hot(`<path transform="translate(62 62)" fill-rule="evenodd" d="${STAR}${DARK}"/>${say(62, 24, "N", 22)}<path transform="translate(140 34)" fill-rule="evenodd" d="${RING}"/>${dots(137, 9, ["1345"], 6.5, 2.2)}`),
+    tip_point_middle: plate() + hot(cone(100, 52)), tip_point_chosen: plate() + hot(cone(74, 66)), tip_place: sheet + hot(cone(74, 66)),
+    tip_qr: plate() + hot('<path fill-rule="evenodd" d="M118 10h8v8h-8zM120.5 12.5v3h3v-3zM130 10h8v8h-8zM132.5 12.5v3h3v-3zM118 22h8v8h-8zM120.5 24.5v3h3v-3zM130 22h3v3h-3zM135 22h3v3h-3zM132 26h4v4h-4z"/>'),
+    tip_only_map: plate("none").replace(/<g class="dim">.*?<\/g>/g, ""),
+    tip_writing_braille: words(true, false), tip_writing_both: words(true, true), tip_writing_letters: words(false, true),
+    tip_width: plate() + arrow(35, 102, 165, 102),
+    tip_slopes: steps, tip_step: steps + arrow(124, 42, 124, 62),
+    tip_joint_gap: '<rect class="plate" x="98" y="12" width="72" height="80"/>' + `<path class="gap" transform="translate(98 52)" d="${TAB}"/>`
+      + '<rect class="plate" x="30" y="12" width="68" height="80"/>' + `<path class="tab" transform="translate(98 52)" d="${TAB}"/>`,
+  };
+})();
 // What each choice is and does: only with the pointer or the focus on it ("solo quando si fa hoovering sopra la voce, così le
 // finestre non sono sovraffollate di scritte", 14 December 2026); a screen reader reads it as the field's description. With
 // "Show the explanations" pressed, written under each choice instead: explain(). more(el, text): what it comes to now, after it.
@@ -338,7 +395,8 @@ document.querySelectorAll("[data-tip]").forEach((el, i) => {
 function more(el, text) { tips.get(el).lastElementChild.textContent = text; if (tipOn === el) fillTip(); }
 function fillTip() {
   const [first, now] = tips.get(tipOn).children;
-  tip.innerHTML = `<p>${first.innerHTML}</p>${now.textContent ? `<p class="now">${now.innerHTML}</p>` : ""}`;
+  const picture = PICTURES[tipOn.dataset.tip];
+  tip.innerHTML = `${picture ? `<svg viewBox="0 0 200 106">${picture}</svg>` : ""}<p>${first.innerHTML}</p>${now.textContent ? `<p class="now">${now.innerHTML}</p>` : ""}`;
   putTip();
 }
 function putTip() {  // the open bubble, beside its choice wherever this goes: the panel scrolls, the bar at the bottom grows
@@ -410,17 +468,24 @@ showScale();
 // Beside the fields, or under them in a narrow window (as the style sheet puts it).
 const baseWidth = () => Math.max(200, Math.min(window.innerWidth - (window.innerWidth > 760 ? 440 : 48), 1400));
 function layout() { img.style.width = baseWidth() * zoom + "px"; draw(); }
+function room() {  // round the page for a plate larger than it, wherever one puts it: nothing moves under the pointer
+  const s = mode === "fixed" ? fixedSize() : null;
+  const past = (size, page) => s ? Math.max(0, size - page) / mmPerPx() : 0;
+  const x = past(s?.w, PAGE.width_mm), y = past(s?.h, PAGE.height_mm);
+  wrap.style.margin = x || y ? `${y}px ${x}px` : "";
+}
 function lookAt(p) { $("stage").scrollTo({ left: p.x / mmPerPx() - $("stage").clientWidth / 2, top: p.y / mmPerPx() - $("stage").clientHeight / 2 }); }
 const mmPerPx = () => PAGE.width_mm / (img.clientWidth || baseWidth() * zoom);  // not shown: as wide as it will be
 const f = v => v.toFixed(1);
 
-function toMm(ev) {
-  const r = img.getBoundingClientRect();
-  const x = Math.max(0, Math.min(r.width, ev.clientX - r.left)), y = Math.max(0, Math.min(r.height, ev.clientY - r.top));
+function toMm(ev, past = false) {  // past: also off the page, to move a plate larger than it
+  const r = img.getBoundingClientRect(), held = (v, most) => past ? v : Math.max(0, Math.min(most, v));
+  const x = held(ev.clientX - r.left, r.width), y = held(ev.clientY - r.top, r.height);
   return [x * mmPerPx(), y * mmPerPx()];
 }
 
 function draw() {
+  room();
   svg.setAttribute("viewBox", `0 0 ${PAGE.width_mm} ${PAGE.height_mm}`);
   svg.setAttribute("preserveAspectRatio", "none");
   let html = "";
@@ -450,6 +515,9 @@ function showForMode() {
   $("pointsBox").hidden = $("undo").hidden = $("close").hidden = mode !== "poly";
   $("windowBox").hidden = mode === "poly";
   for (const id of ["cx1", "cy1"]) $(id).hidden = document.querySelector(`label[for=${id}]`).hidden = mode === "fixed";
+  const fixed = mode === "fixed";  // then the two numbers left move the plate
+  $("windowTitle").textContent = T(fixed ? "window_heading_fixed" : "window_heading");
+  for (const [id, where] of [["cx0", fixed ? "from_left" : "left"], ["cy0", fixed ? "from_top" : "top"]]) document.querySelector(`label[for=${id}]`).textContent = T(where);
   $("dEdge").closest("label").hidden = mode !== "poly";
   if (APP) { $("clear").hidden = $("close").hidden = true; $("drawRow").hidden = mode !== "poly"; }  // there is always a part chosen
 }
@@ -547,8 +615,12 @@ function fixedSize() {  // the part of the page that fills a plate of the typed 
 function fixedRect() {
   const s = fixedSize();
   if (!s || s.mapH <= 0 || !centre) return null;
-  const x0 = Math.min(Math.max(centre[0] - s.w / 2, 0), Math.max(0, PAGE.width_mm - s.w));
-  const y0 = Math.min(Math.max(centre[1] - s.h / 2, 0), Math.max(0, PAGE.height_mm - s.h));
+  // Inside the page; a plate larger than the page holds all of it, and is flat beyond (pipeline.plate_window).
+  const held = (v, size, page) => Math.min(Math.max(v - size / 2, Math.min(0, page - size)), Math.max(0, page - size));
+  const x0 = held(centre[0], s.w, PAGE.width_mm);
+  // Not moved yet, with the title in a box on the map: the room past the page is for the box.
+  const waits = centre[0] === PAGE.width_mm / 2 && centre[1] === PAGE.height_mm / 2 && s.h > PAGE.height_mm && s.mapH === s.H && $("dTitle").checked;
+  const y0 = waits ? (PAGE.box_at_top ? PAGE.height_mm - s.h : 0) : held(centre[1], s.h, PAGE.height_mm);
   return [x0, y0, x0 + s.w, y0 + s.h];
 }
 
@@ -659,7 +731,7 @@ wrap.addEventListener("pointerdown", ev => {
   drag = p; dropped = rect; rect = null; wrap.setPointerCapture(ev.pointerId); update();
 });
 wrap.addEventListener("pointermove", ev => {
-  if (moving) { centre = toMm(ev); update(); return; }
+  if (moving) { centre = toMm(ev, true); update(); return; }
   if (!drag) return;
   const p = toMm(ev);
   rect = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.max(drag[0], p[0]), Math.max(drag[1], p[1])];
@@ -687,7 +759,7 @@ function command() {
   let c = `pdf-map-to-stl build ${q(PAGE.pdf)}`;
   if (PAGE.page) c += ` --page ${PAGE.page}`;
   const w = window_();
-  if (w) c += ` --crop ${w.map(f).join(",")}`;
+  if (w) c += ` --crop=${w.map(f).join(",")}`;
   const M = typed("mscale");
   if (M && M !== PAGE.map_scale) c += ` --map-scale ${M}`;
   const s = mode === "fixed" && w ? fixedSize() : null;
@@ -779,6 +851,9 @@ function show(syncFields = true) {
   $("northStyleBox").hidden = !$("dNorth").checked;
   draw();
   const w = window_();
+  const big = mode === "fixed" && fixedSize();  // a plate larger than the page starts before it
+  rectFields[0].min = big ? Math.min(0, Math.floor(PAGE.width_mm - big.w)) : 0;
+  rectFields[1].min = big ? Math.min(0, Math.floor(PAGE.height_mm - big.h)) : 0;
   if (syncFields) {
     const shown = mode === "rect" ? rect : mode === "fixed" ? w : null;
     rectFields.forEach((el, i) => { el.value = shown ? f(shown[i]) : ""; });
@@ -896,7 +971,7 @@ function tooMuch() {  // a plate with no room for the map, or larger than the pa
   if (APP) return ahead.problem && ahead.key === plateKey() ? [ahead.field, ahead.problem, false, true] : null;
   const s = mode === "fixed" ? fixedSize() : null, mg = s && margins(s.W, s.H), area = svg.querySelector("rect.shape, polygon.shape");
   if (s && s.mapH < Math.max(10, PAGE.min_map_share * s.H)) return ["plateH", T("fixed_no_room", { margins: f(mg[0] + mg[1]) })];
-  if (s && (s.w > PAGE.width_mm || s.h > PAGE.height_mm)) return ["tscale", T("fixed_too_big", { w: f(s.w), h: f(s.h) })];
+  if (s && Math.min(1, PAGE.width_mm / s.w) * Math.min(1, PAGE.height_mm / s.h) < PAGE.min_map_share) return ["tscale", T("fixed_too_big")];
   return chosen() && geo && area && !area.isPointInFill(new DOMPoint(geo.x, geo.y)) ? ["geoX", T("pipeline.point_outside")] : null;
 }
 
@@ -1072,6 +1147,7 @@ function placeOnPage(mapAt, me) {  // the place on the page (mm)
 }
 // How much of a part of the sheet is blank paper: around the map, under the title, in a table.
 function blankShare(r) {
+  r = [Math.max(r[0], 0), Math.max(r[1], 0), Math.min(r[2], PAGE.width_mm), Math.min(r[3], PAGE.height_mm)];
   const k = img.naturalWidth / PAGE.width_mm, w = Math.max(1, Math.round((r[2] - r[0]) * 4)), h = Math.max(1, Math.round((r[3] - r[1]) * 4));
   const c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d");
   g.drawImage(img, r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k, 0, 0, w, h);
